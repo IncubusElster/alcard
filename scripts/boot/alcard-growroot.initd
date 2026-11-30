@@ -1,0 +1,38 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+description="Expand Alcard ROOT to the available microSD capacity"
+
+depend() {
+    need localmount
+    after fsck
+    before bootmisc
+}
+
+start() {
+    ebegin "Checking Alcard ROOT capacity"
+    local log=/var/log/alcard-growroot.log result
+    if [ -L /var/log ] ||
+       { [ ! -d /var/log ] && ! checkpath -d -m 0755 -o root:root /var/log; }; then
+        eend 1 "Cannot prepare growroot log directory"
+        return 1
+    fi
+    # Keep just the current and previous boot. No background process and no
+    # reboot from an init script; a busy kernel table is explicitly pending.
+    if [ -L "$log" ] || [ -L "$log.1" ] ||
+       { [ -e "$log" ] && { [ ! -f "$log" ] || [ "$(stat -c %u "$log")" != 0 ]; }; } ||
+       { [ -e "$log.1" ] && { [ ! -f "$log.1" ] || [ "$(stat -c %u "$log.1")" != 0 ]; }; }; then
+        eend 1 "Unsafe growroot log path"
+        return 1
+    fi
+    [ ! -e "$log" ] || mv -f "$log" "$log.1" || { eend 1; return 1; }
+    (umask 077; /usr/libexec/alcard/growroot > "$log" 2>&1)
+    result=$?
+    case "$result" in
+        0) eend 0 ;;
+        75)
+            eend 0
+            ewarn "ROOT partition enlarged; next ordinary reboot will finish ext4 growth. See $log"
+            ;;
+        *) eend "$result" "ROOT was not accepted for automatic growth; see $log" ;;
+    esac
+}

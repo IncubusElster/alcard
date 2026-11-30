@@ -2,9 +2,40 @@
 
 **Language:** English · [Русский](../ru/installation.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-11-30
 
 Alcard targets Alpine 3.24 aarch64 on Cardputer Zero. The source implements a full initial image and three installation modes. Physical Cardputer boot, display, keyboard and device acceptance remain open; a successful package or VM check is not a hardware result. Use [Building](building.md) for the complete build sequence and [Boot and updates](boot-updates.md) for the disk layout and recovery limitations.
+
+## Write the image to microSD
+
+Keep the original factory card available for comparison and use a separate card for the first Alcard boot. Build and verify the required profile using [Building](building.md); the QEMU image is not a Cardputer image. A standard v5 image is used below. For Lite, substitute `alcard-zero-v5-lite-0.1.0` in both filenames.
+
+On the Linux host, inspect the card and verify the built image:
+
+```sh
+lsblk -o NAME,SIZE,MODEL,TRAN,MOUNTPOINTS
+(cd .alcard-local/images && sha256sum -c alcard-zero-v5-0.1.0.img.sha256)
+```
+
+Unmount any mounted partitions belonging to the selected card before continuing. Set `ALCARD_SD` to the **whole card**, for example `/dev/sdX` or `/dev/mmcblkN`, not `/dev/sdX1` or `/dev/mmcblkNp1`. Writing the image replaces the card's partition table and contents.
+
+```sh
+ALCARD_SD=/dev/sdX
+ALCARD_IMAGE=.alcard-local/images/alcard-zero-v5-0.1.0.img
+sudo dd if="$ALCARD_IMAGE" of="$ALCARD_SD" bs=4M iflag=fullblock conv=fsync status=progress
+sudo cmp -n "$(stat -c %s "$ALCARD_IMAGE")" "$ALCARD_IMAGE" "$ALCARD_SD"
+sync
+```
+
+A successful `cmp` prints nothing and returns zero. Safely eject the card, insert it while the Cardputer is powered off, and start the device. Do not rewrite the card after it contains data you want to retain: this initial-image procedure is not an in-place update.
+
+## Use the full card capacity
+
+The first boot runs the OpenRC service `alcard-growroot` before normal login. It extends partition 4 and its ext4 filesystem to the available end of the card, preserving the first three FAT partitions, the ROOT start, UUID and PARTUUID. The image's default 2048 MiB ROOT is the initial size, not the final capacity of a larger card.
+
+The service checks the expected Alcard MBR layout and the mounted `ALCARDROOT` filesystem before making changes. An unsupported layout or a resize failure is recorded without preventing boot. It does not reboot the device automatically. If the kernel cannot update the mounted partition's size immediately, a normal reboot allows the next service run to finish growing ext4. An interrupted filesystem resize is retried rather than hidden behind an already-completed marker.
+
+After setup, check the available space with `df -h /`. Diagnostic details and the supported retry route are in [Boot and updates](boot-updates.md).
 
 ## Initial image and available modes
 

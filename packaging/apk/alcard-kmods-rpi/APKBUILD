@@ -3,10 +3,10 @@
 # Only ship out-of-tree modules missing from the matching kernel. Never shadow
 # in-tree bq27xxx, BMI270 or BMC150 modules with another provider.
 pkgname=alcard-kmods-rpi
-pkgver=6.18.60
-pkgrel=3
+pkgver=6.18.64
+pkgrel=0
 _kernrel=0
-_m5rev=4f7aeee9fc103ebb03d22cac476bb191ecfb321e
+_m5rev=a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4
 _kernelabi="${pkgver}-${_kernrel}-rpi"
 pkgdesc="M5Stack Cardputer Zero out-of-tree modules for Alpine linux-rpi"
 url="https://github.com/m5stack/m5stack-linux-dtoverlays"
@@ -17,12 +17,14 @@ depends="linux-rpi=${pkgver}-r${_kernrel} kmod"
 makedepends="linux-rpi-dev=${pkgver}-r${_kernrel} make gcc kmod"
 source="m5stack-linux-dtoverlays-${_m5rev}.tar.gz
     0001-bmi270-aux-address-property.patch
+    0002-tca8418-consume-fast-modifiers.patch
+    0003-powerfail-orderly-shutdown.patch
     "
 builddir="$srcdir/m5stack-linux-dtoverlays-${_m5rev}"
 # `abuild checksum` fills this in a .alcard-local/ working copy only.
 sha512sums=""
 
-# Apply board-specific BMM150 AUX binding fix to pinned M5Stack snapshot.
+# Apply the board AUX binding and reviewed keyboard/power-switch backports.
 prepare() {
     default_prepare
 }
@@ -61,7 +63,7 @@ build() {
 
     # A source-level driver may exist but not be configured in linux-rpi.
     # These kernel interfaces are required by our out-of-tree modules.
-    for _s in CONFIG_MODULES CONFIG_I2C CONFIG_GPIOLIB CONFIG_REGMAP CONFIG_SND CONFIG_SND_SOC CONFIG_IIO; do
+    for _s in CONFIG_MODULES CONFIG_I2C CONFIG_GPIOLIB CONFIG_REGMAP CONFIG_SND CONFIG_SND_SOC CONFIG_IIO CONFIG_MAGIC_SYSRQ; do
         _kernel_has "$_s" || die "Target kernel missing $_s; change linux-rpi config, not vendor .ko"
     done
 
@@ -72,6 +74,7 @@ build() {
     # cannot replicate the Fn/Sym FSM, M5IOE1 or Cardputer audio routing.
     _copy_module_source m5ioe1-1.0 m5ioe1
     _copy_module_source CardputerZero gpio-forwarder
+    _copy_module_source CardputerZero powerfail_suo
     _copy_module_source tca8418-1.0 tca8418_keypad_m5stack
     cp "$builddir/modules/tca8418-1.0/tca8418_fsm.c" "$_kbuild/"
     _copy_module_source st7789v-1.0 pwm_bl_m5stack
@@ -79,6 +82,7 @@ build() {
     cp "$builddir/modules/es8389-1.0/es8389.h" "$_kbuild/"
     _copy_module_source CardputerZero cardputerzero-audio
     printf '%s\n' 'Core: M5Stack m5ioe1, gpio-forwarder, TCA8418, PWM, ES8390 codec and ASoC routing' >> "$_decision"
+    printf '%s\n' 'Power switch: reviewed powerfail_suo backport; orderly /sbin/poweroff with timed sync/read-only fallback' >> "$_decision"
 
     # Standard Linux provides the simple-audio-amplifier compatible when
     # CONFIG_SND_SOC_SIMPLE_AMPLIFIER is enabled. Never install both.
@@ -134,9 +138,9 @@ build() {
     cp "$builddir/modules/imu-1.0/magnetometer/bmc150_magn.h" "$_kbuild/"
     printf '%s\n' 'BMM150: M5Stack AUX bridge via BMI270; no standalone SoC I2C BMM150' >> "$_decision"
 
-    # Deliberately NOT included: LCD FBTFT/alternate DRM, GPIO powerfail
-    # (unsafe until device review), optional accessory or unrelated drivers.
-    printf '%s\n' 'Excluded: vendor FBTFT/panel override, powerfail_suo, IMX219, RTC, IR, USB, Wi-Fi/BT, unrelated CAP drivers' >> "$_decision"
+    # The internal LCD keeps the upstream DRM provider. Standard peripherals
+    # remain owned by the matching Alpine kernel.
+    printf '%s\n' 'Excluded: vendor FBTFT/panel override, IMX219, RTC, IR, USB, Wi-Fi/BT, unrelated CAP drivers' >> "$_decision"
 
     : > "$_kbuild/Makefile"
     for _module in $_modules; do

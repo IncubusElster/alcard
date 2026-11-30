@@ -2,16 +2,18 @@
 
 **Language:** English · [Русский](../ru/status.md)
 
-> Scope: current source tree · Updated: 2026-11-23
+> Scope: current source tree · Updated: 2026-11-30
 
 **Alcard is an experimental project at the hardware bring-up stage.** The source contains the system components described below. A supported public device image and Alcard APK update channel are not available yet. Current verification results belong to the exact source and artifacts checked by [Alcard CI](https://github.com/IncubusElster/alcard/actions/workflows/ci.yml).
 
 ## Implemented capabilities
 
+Installed-package and VM passes in the table refer to the historical baseline identified below. They do not automatically apply to the current kernel/BSP or rebuilt images.
+
 | Area | Current implementation | Remaining acceptance or feature boundary |
 | --- | --- | --- |
-| Board and image tooling | v5/v5-lite profiles, pinned kernel/BSP, firmware, signed APK builders and regular-file image construction | Complete physical Cardputer boot/device acceptance is open |
-| Installation | Hello, administrative account policy and Graphics, Graphics Minimal, Console choices | All three VM login modes and interactive Hello passed on the same signed APK set; physical boot and input remain open |
+| Board and image tooling | v5/v5-lite profiles, Linux 6.18.64, BSP `a3fd3e8` with tracked backports, signed APK/image builds, source/package manifests and separate dev images | Complete physical Cardputer boot/device acceptance is open |
+| Installation | Automatic p4/ext4 expansion, Hello, administrative account policy and Graphics, Graphics Minimal, Console choices | All three VM login modes and interactive Hello passed on the same signed APK set; physical boot and input remain open |
 | Settings and networking | Eight Ratatui sections, shared settings core, NetworkManager profiles, BlueZ and one system-language setting | Installed doas/su, Ethernet NetworkManager profile changes, locale and reboot persistence passed in VM; physical Wi-Fi, bluetoothd and real pairing remain open |
 | Desktop | Application menu, Recent, notifications, themes, search and quick settings | Installed runtime, login modes, live locale/theme settings and persistence passed in VM; Cardputer display/input and real hardware behavior remain open |
 | Authentication and recovery | Separate graphical polkit agent, native PAM session lock, login/session supervision and recovery | Real PAM/compositor/VM checks and physical sleep/wake have different scopes |
@@ -22,9 +24,9 @@
 
 The feature contracts are in [overview](overview.md), [settings](settings.md), [desktop](desktop.md), [security](security.md), [power and audio](power-audio.md) and [hardware](hardware.md). This page records readiness boundaries; it is not a second specification for those components.
 
-## Accepted software baseline
+## Historical accepted software baseline
 
-The last full sequential software acceptance is [Alcard CI run 45096681285](https://github.com/IncubusElster/alcard/actions/runs/45096681285) for `164878f686511ed63d6471da30f2cd818e667829`. Its machine-readable `result.json` records all seven stages with exit code 0 and unchanged inputs. Nine signed APKs, five installed runtime groups, three login-mode VMs, Hello and 26 installed Settings scenarios passed. The VM checked ordinary-user doas/su, failed/cancelled authorization and terminal restoration, real NetworkManager virtual Ethernet DHCP/static IPv4, service recovery, EN/ES/RU locale, Shell theme and reboot persistence. The source is an **accepted software baseline**; subsequent documentation changes do not require claiming a new image or device acceptance. Keep the original run artifacts as evidence; Actions artifact retention is limited.
+The last full sequential software acceptance is [Alcard CI run 45096681285](https://github.com/IncubusElster/alcard/actions/runs/45096681285) for `164878f686511ed63d6471da30f2cd818e667829`. Its machine-readable `result.json` records all seven stages with exit code 0 and unchanged inputs. Nine signed APKs, five installed runtime groups, three login-mode VMs, Hello and 26 installed Settings scenarios passed. The VM checked ordinary-user doas/su, failed/cancelled authorization and terminal restoration, real NetworkManager virtual Ethernet DHCP/static IPv4, service recovery, EN/ES/RU locale, Shell theme and reboot persistence. This source remains a **historical accepted software baseline**. Kernel/BSP changes, automatic ROOT expansion, diagnostics and image identity are newer production inputs and require fresh build/image verification. The earlier nine APKs and VM result do not accept the current physical-device image. Keep the original run artifacts as evidence; Actions artifact retention is limited.
 
 ## How to read verification results
 
@@ -42,7 +44,7 @@ Use the run summary and artifacts to distinguish PASS, FAIL, BLOCKED, NOT RUN an
 ## Release limitations
 
 - The [full Alpine aarch64 acceptance on source commit `164878f`](https://github.com/IncubusElster/alcard/actions/runs/45096681285) passed: nine signed APKs, five runtime groups, all three login modes, interactive Hello, 26 installed Settings scenarios and reboot persistence. This is a software acceptance, not a physical Cardputer certification. Private-bus BlueZ/NetworkManager tests use simulated service peers; installed Settings uses real NetworkManager on isolated virtual Ethernet. Physical Wi-Fi and Bluetooth pairing and real bluetoothd service policy are untested.
-- The image verifier does not yet enforce a strict locked-root release policy. Explicit developer-root images share the ordinary output filename and do not record that mode in the manifest.
+- The current image verifier requires the intended normal/developer root state, and developer images use a distinct filename and manifest mode. This source-level contract still requires acceptance of each freshly built image; it does not certify the historical image retroactively.
 - There is no configured public Alcard APK channel or implemented automatic BOOT update/recovery mechanism.
 - Physical display/input, interfaces, audio, charging, sleep/wake and energy measurements remain open for the intended board revision.
 

@@ -2,11 +2,13 @@
 
 **Language:** English · [Русский](../ru/roadmap.md)
 
-> Scope: current source tree · Updated: 2026-11-23
+> Scope: current source tree · Updated: 2026-11-30
 
 This is the single plan for the current source tree. [Current status](status.md) describes implemented capabilities and readiness boundaries. Opening the source repository as an experimental project and publishing a supported device image are separate milestones.
 
 Package versions come from APKBUILD through the shared metadata reader. The single CI workflow uses one runner with sequential stages; full package, VM and Hello acceptance is an explicit manual mode. Keep those constraints while completing the work below. See [building](building.md), [packaging](packaging.md) and [testing](testing.md).
+
+**Current priority:** build the updated device image and establish the first physical Cardputer baseline using the new kernel/BSP, ROOT expansion and diagnostics. GUI Settings follows this bring-up pass. The older nine-APK software receipt remains historical evidence for its own inputs.
 
 ## 1. Finish source-publication preparation
 
@@ -48,8 +50,9 @@ Reuse the common `alcard_l10n::Locale` and settings operations. Keep feature-spe
 
 The following are release-image requirements, not claims that the current default image has an unlocked root account:
 
-- [ ] Correct [the root-state verifier](../../tools/verify-image-deep-zero.py): an absent `root` record or empty password field is not proof of a locked account.
-- [ ] Distinguish explicit `ALCARD_DEV_ROOT=1` images by filename and manifest. They currently share the ordinary image filename. Add a strict release check for the intended locked-root/pending-Hello state and absence of development credentials.
+- [x] Correct [the root-state verifier](../../tools/verify-image-deep-zero.py): absent/empty root credentials are rejected, and normal images require locked root.
+- [x] Distinguish explicit `ALCARD_DEV_ROOT=1` images using `-dev.img`, a manifest mode and the corresponding root-state check.
+- [x] Add guarded automatic expansion of partition 4/ext4, first-boot diagnostics and one-command sequential profile builds. Physical larger-card and interruption acceptance remains open.
 - [ ] Ensure complete applicable licence texts/notices accompany distributed source and binary artifacts. Record the source commit, lockfiles, toolchain/container identity, installed package list and output hashes for each distributed build.
 - [ ] Publish and document a signed Alcard APK channel, public-key fingerprint and bootstrap configuration. Current images list only official Alpine repositories.
 - [ ] Define normal application updates and the coordinated kernel/BSP update unit; review exact-version pins in `world` accordingly.
@@ -63,7 +66,8 @@ The following are release-image requirements, not claims that the current defaul
 Follow the [hardware matrix](hardware.md), recording the actual SKU/revision. The minimum bring-up result is cold boot into the built-in DRM/fbcon display with built-in keyboard input. Continue with:
 
 - correct v5 versus v5-lite device population and no competing resource owners;
-- persistent ROOT, first-run setup and all selected login/session behavior;
+- automatic ROOT expansion on a larger card, retry after interrupted expansion, persistent data and unchanged first three FAT partitions;
+- first-run setup and all selected login/session behavior;
 - LCD orientation/offset, reset, backlight and reliable input/soft keys;
 - real battery readings, low/critical policy, safe power-off and power-fail behavior;
 - Wi-Fi, Bluetooth, Ethernet USB identity/mode and USB host/gadget constraints;

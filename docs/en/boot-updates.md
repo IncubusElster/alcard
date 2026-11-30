@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/boot-updates.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-11-30
 
 Alcard uses persistent Alpine sys-mode: one ext4 ROOT holds the operating system, the APK database, configuration, and user data. The image builder creates three FAT partitions beside ROOT. Currently, all three FAT partitions contain the same boot files and the image boots through the first partition. **A/B boot transactions, automatic trial boot, health confirmation, and rollback are design work; the updater is not implemented.**
 
@@ -19,15 +19,34 @@ The implementation is [build-image-zero.sh](../../scripts/build-image-zero.sh) w
 | 3 — BOOT-B | `ALCARDB` | FAT32 | 128 MiB | The same payload; intended future independent slot B |
 | 4 — ROOT | `ALCARDROOT` | ext4 | 2048 MiB | Persistent `/`, including `/usr`, `/etc`, `/var`, the APK database, and `/home` |
 
-The build-time controls are `ALCARD_SELECT_MIB`, `ALCARD_BOOT_MIB`, and `ALCARD_ROOT_MIB`. `ALCARD_BOOT_MIB` applies to both boot slots. The full-image wrapper requires ROOT to be at least 1024 MiB and checks that staged rootfs usage fits within 75% of the selected capacity. These are development defaults and a capacity check, not a measured release sizing or old/new kernel retention budget. The image does not automatically assign the remainder of a physical card to ROOT.
+The build-time controls are `ALCARD_SELECT_MIB`, `ALCARD_BOOT_MIB`, and `ALCARD_ROOT_MIB`. `ALCARD_BOOT_MIB` applies to both boot slots. The full-image wrapper requires ROOT to be at least 1024 MiB and checks that staged rootfs usage fits within 75% of the selected capacity. These are development defaults and a capacity check, not a measured release sizing or old/new kernel retention budget. On the device, `alcard-growroot` expands ROOT to the available end of the physical card; the FAT partition sizes stay unchanged.
 
 There is no alternate ROOT, separate home partition, Btrfs deployment, OSTree deployment, or rootfs snapshot mechanism. Future per-user `fscrypt` support is a separate storage feature. It would not turn the boot layout into full-system rollback or replace backups.
 
 The writer works with regular files, creates the filesystems without host loop mounts, verifies a temporary image, and replaces the output file. It refuses block-device output and unsafe symlink destinations. Producing the file is separate from writing a microSD card; follow [installation](installation.md) for that boundary.
 
+## Automatic ROOT expansion
+
+The image installs `/etc/init.d/alcard-growroot` in the OpenRC boot runlevel. It depends on `localmount`, runs after filesystem checks and before `bootmisc`, and calls `/usr/libexec/alcard/growroot` before the normal Hello/login path. `cloud-utils-growpart` and `e2fsprogs-extra` provide the partition and filesystem tools.
+
+The helper accepts the mounted ext4 root only when it is the fourth partition of the expected 512-byte-sector MBR disk, with the three preceding FAT32 partitions and Alcard labels. It grows partition 4 and then runs `resize2fs`, preserving the first three partitions, ROOT start, MBR identifier, PARTUUID and ext4 UUID. It neither formats an existing partition nor shrinks ROOT. No operation is needed when the card is already fully used.
+
+The persistent status and MBR backup are under `/var/lib/alcard/growroot/`. `/var/log/alcard-growroot.log` records the current run and `.log.1` retains the preceding log. Errors or unsupported layouts do not prevent normal boot. There is no unconditional completion marker: every run checks whether the filesystem still needs to grow, so a partition-only partial success can be completed later.
+
+If the kernel cannot expose the new size for the mounted root immediately, the service records that a normal reboot is required. It never reboots automatically. After reboot, it completes the remaining filesystem growth. As the configured administrator, inspect or retry it with:
+
+```sh
+df -h /
+doas /usr/libexec/alcard/growroot --status
+# After correcting a reported failure:
+doas /usr/libexec/alcard/growroot
+```
+
+Use a root shell instead if Hello was configured without doas. A successful offline image check confirms that the service and its dependencies are installed; only a larger-card boot and reboot test confirms the real kernel's partition-refresh behavior.
+
 ## Boot files and configuration ownership
 
-The image uses the Alpine kernel and Raspberry Pi boot firmware. Alcard supplies its board DT overlays, device firmware, and external modules. The current kernel package is pinned to `linux-rpi=6.18.60-r0`, with module ABI `6.18.60-0-rpi`; see [packaging](packaging.md) for the complete source package inventory.
+The image uses the Alpine kernel and Raspberry Pi boot firmware. Alcard supplies its board DT overlays, device firmware, and external modules. The current kernel package is pinned to `linux-rpi=6.18.64-r0`, with module ABI `6.18.64-0-rpi`; see [packaging](packaging.md) for the complete source package inventory.
 
 | Component | Owner and current location |
 | --- | --- |
@@ -82,7 +101,7 @@ bash build.sh image-verify-lite
 
 The standard image is `.alcard-local/images/alcard-zero-v5-0.1.0.img`; the Lite image is `.alcard-local/images/alcard-zero-v5-lite-0.1.0.img`. Each has a `.img.sha256` sidecar and a JSON manifest with the same basename and `.json` extension.
 
-The `Alcard-image-v1` JSON records the profile, MBR disk ID, root PARTUUID, root UUID, partition layout, and the note that automatic tryboot is disabled. It is not yet a complete release provenance manifest: it does not enumerate all package versions, source commits, build inputs, or the developer-root mode. Disk IDs and root UUIDs are generated for each build, so the current workflow does not promise byte-identical images from two invocations.
+The `Alcard-image-v2` JSON manifest records the partition layout, MBR disk ID, root PARTUUID/UUID and disabled automatic tryboot. Its nested `identity` is also installed as `/etc/alcard/image.json`: profile, `normal`/`developer` variant, developer SSH flag, build time, source commit/dirty state/tree hash, Alpine version, kernel package/ABI, M5Stack module revision and separate `firmware_revision`, installed package versions, local APK filenames/revisions/SHA-256, tracked patch hashes and boot-file hashes. The verifier compares the on-image identity with the sidecar. These records do not freeze all upstream Alpine APK bytes or capture the build container/toolchain; retaining those release inputs remains separate work. Keep it with the exact image and checksum; it identifies a build but does not certify physical hardware or create an APK update channel. Disk IDs and root UUIDs are generated for each build, so the current workflow does not promise byte-identical images from two invocations.
 
 [verify-image-zero.sh](../../scripts/verify-image-zero.sh) checks the checksum and runs structural and deep verification. [verify-image-deep-zero.py](../../tools/verify-image-deep-zero.py) examines the final image, including FAT contents, profile selection, ext4 consistency, installed packages and services, permissions, module ABI/indexes, firmware, and the initramfs archive. This is stronger evidence than inspecting only the staging directory. It remains offline evidence and must be associated with the exact image that passed it.
 
@@ -94,12 +113,16 @@ The default is `ALCARD_DEV_ROOT=0`. A normal image keeps root locked for initial
 
 Setting `ALCARD_DEV_ROOT=1` enables the existing local development path. It requires `.alcard-local/dev-root-password.hash` to be a nonsymlink regular file with mode `0600` and a single SHA-512 crypt hash beginning with `$6$`. The builder installs that hash into root's shadow entry. This unlocks root and prevents automatic Hello on first boot; it is not the normal onboarding image. No default plaintext developer password is defined by this path.
 
-Two implementation gaps must be addressed before release artifacts can be distinguished reliably:
+Developer images use the separate `-dev.img` filename, with matching checksum/manifest names and an explicit developer mode in the manifest. Normal images keep the ordinary filename. Offline verification rejects a missing or empty root password field and requires a locked root in normal mode; developer mode is accepted only when the manifest and the intended developer-root state agree. Developer verification is not normal-image acceptance.
 
-- Developer and normal builds use the same image filename, checksum filename, and manifest filename. A build can replace the other mode's artifacts, and the manifest has no developer-root flag.
-- The deep verifier does not enforce a release policy of a present, locked root entry. Its current warning branch classifies a missing or empty root password field together with locked values, and an unlocked developer hash does not make verification fail. A successful image verification is therefore insufficient evidence that developer credentials are absent.
+For an explicit developer image, SSH is a separate opt-in. Supply `ALCARD_DEV_SSH_KEY` as an absolute path to one regular, nonsymlink OpenSSH public-key file accessible inside the builder. The private key stays on the host. The existing developer password-hash prerequisite still applies. For example, with the public key already saved at the following local path:
 
-These observations concern artifact identity and verification. They do not mean that the builder enables developer root by default. Keep development artifacts clearly separated in release handling until distinct naming, explicit manifest state, and a strict credential gate are implemented.
+```sh
+ALCARD_DEV_ROOT=1 ALCARD_DEV_SSH_KEY="$PWD/.alcard-local/dev-root.pub" bash build.sh image-v5
+ALCARD_DEV_ROOT=1 bash build.sh image-verify-v5
+```
+
+Only this developer/key combination installs `openssh-server` and `openssh-server-common-openrc`, enables `sshd`, and permits root public-key authentication. SSH password and keyboard-interactive authentication are disabled. Normal images and developer images without the key do not enable SSH. A reachable network must still be configured; a public key alone does not provide network access.
 
 ## Update invariants
 
@@ -183,6 +206,6 @@ Before enabling automated A/B updates, complete these gates:
 5. Preserve the previous kernel ABI and compatible firmware on the common ROOT throughout a trial.
 6. Implement independent slot manifests, health confirmation, safe-power checks, and recoverable selector writes.
 7. Test interrupted writes, failed health checks, damaged selectors, and documented SD-card recovery on real devices.
-8. Strengthen release artifact identity and the locked-root verifier, then accept the exact candidate image under those rules.
+8. Accept the exact candidate image against the implemented identity and normal/developer root-state checks, and retain its manifest and hashes.
 
-No runtime updater, hardware acceptance, or release verification is added by this documentation update. The remaining engineering work is tracked in the [roadmap](roadmap.md).
+The runtime BOOT updater and physical recovery acceptance remain unfinished. ROOT expansion and offline image verification do not implement A/B updates. The remaining engineering work is tracked in the [roadmap](roadmap.md).

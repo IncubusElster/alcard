@@ -2,9 +2,9 @@
 
 **Language:** English · [Русский](../ru/hardware.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-11-30
 
-The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Module 0 / RP3A0 (BCM2837)**. The selected software base is Alpine `v3.24`, `linux-rpi=6.18.60-r0`, ABI `6.18.60-0-rpi`. Driver provenance and package/DT contracts are described below. Physical device acceptance remains open.
+The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Module 0 / RP3A0 (BCM2837)**. The selected software base is Alpine `v3.24`, `linux-rpi=6.18.64-r0`, ABI `6.18.64-0-rpi`. Driver provenance and package/DT contracts are described below. Physical device acceptance remains open.
 
 A driver existing in Linux source, an enabled Alpine Kconfig option, a successful package build and a working physical device are four different claims. This page identifies the implementation and the remaining checks without treating one as evidence for another.
 
@@ -18,7 +18,19 @@ A driver existing in Linux source, an enabled Alpine Kconfig option, a successfu
 
 The two shipped profiles are mutually exclusive. Revision labels v3/v5 describe board/DT revisions, not Linux versions. Confirm the actual SKU, board marking and probe results before enabling optional nodes: public product descriptions and production batches may differ. There is no automatic board-revision detector.
 
-The fixed upstream input is [M5Stack overlays/modules at `4f7aeee9`](https://github.com/m5stack/m5stack-linux-dtoverlays/tree/4f7aeee9fc103ebb03d22cac476bb191ecfb321e). The original image-build reference is [CardputerZero pi-gen at `791a985d`](https://github.com/CardputerZero/pi-gen/tree/791a985d4efca7327ae1fdb6c48230ac0d1ee1bc/stage2/05-cardputerzero); product wiring is described in [M5Stack's hardware documentation](https://docs.m5stack.com/en/CardputerZero). These sources guide integration; their Debian binaries/services are not copied into Alpine.
+The current external-module and board-reference input is [M5Stack overlays/modules at `a3fd3e8`](https://github.com/m5stack/m5stack-linux-dtoverlays/tree/a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4). The current manufacturer image-build reference is [CardputerZero pi-gen at `3b0e6f6`](https://github.com/CardputerZero/pi-gen/tree/3b0e6f61520afb59598b188c803c1b9e8d63737f/stage2/05-cardputerzero); product wiring is described in [M5Stack's hardware documentation](https://docs.m5stack.com/en/CardputerZero). These sources guide integration; their Debian binaries/services are not copied into Alpine.
+
+## Tracked changes on the current M5Stack base
+
+The source pin is supplemented by explicit local patches. The keyboard and power-switch changes below come from open upstream pull requests at the recorded commits; they are not implied to be part of the pinned M5Stack release.
+
+| Input | Alcard integration | Remaining device check |
+| --- | --- | --- |
+| [Keyboard PR 19](https://github.com/m5stack/m5stack-linux-dtoverlays/pull/19), `afd3a786ca5514c1c4c6b3dadd1fe92836bd8158` | [Patch 0002](../../patches/m5stack/0002-tca8418-consume-fast-modifiers.patch) consumes fast modifier taps/chords. An additional guard prevents a held ordinary key from rearming one-shot at the 300 ms boundary. Hardware key maps are retained. | Sym/Fn/Aa tap, hold, double-tap and release ordering on the physical keyboard |
+| [Power-switch PR 20](https://github.com/m5stack/m5stack-linux-dtoverlays/pull/20), `3b6d2738d8606581cddf3f34e213e7682ad9d23d` | [Patch 0003](../../patches/m5stack/0003-powerfail-orderly-shutdown.patch) requests orderly `/sbin/poweroff` through BusyBox/OpenRC and configures a 20-second M5IOE1 hold. The fallback syncs/remounts read-only four seconds before power cut; final shutdown reduces the hold to 200 ms. Local cleanup stops IRQ/delayed work before I²C teardown. | Slider debounce, actual expander timing, service shutdown and filesystem integrity |
+| Wi-Fi country mapping | The integrated `wifi@1` DT node enables `brcm,ccode-map-trivial`; no country is hardcoded into the image. | Inspect `iw reg get` and verify connectivity with the actual operating country configured |
+
+The power-switch node does not use the optional LCD-reset GPIO as a power latch. The LCD remains on the upstream DRM driver and the existing verified initialization bytes. Battery profile changes are described with the module policy below.
 
 ## Complete device/provider matrix
 
@@ -36,7 +48,7 @@ The fixed upstream input is [M5Stack overlays/modules at `4f7aeee9`](https://git
 | M5IOE1 GPIO/PWM | M5Stack `m5ioe1` | GPIO/PWM enumeration, shared reset and safe power defaults |
 | Extra SPI chip select | M5Stack `gpio-forwarder` | External SPI does not conflict with LCD CS0 |
 | BQ27220 battery gauge | M5Stack BQ27xxx additions under one coordinated provider | Voltage, capacity and charging state through power_supply |
-| Physical power-switch signal | M5Stack `powerfail_suo` source studied; module omitted and DT node disabled | Graceful sync/readonly/power-cut and bounce behaviour before activation |
+| Physical power-switch signal | M5Stack `powerfail_suo` with the tracked shutdown backport, OpenRC integration and an active DT node | Orderly shutdown, contact bounce and the hold-power interval on the actual board |
 | RX8130CE RTC | Standard `rtc-ds1307` family | RTC device and valid clock read/write |
 | IR RX/TX | Standard gpio-ir/rc-core | Receive events and verified transmit waveform/interface |
 | ES8389 codec, `everest,es8390` compatible | M5Stack `es8389_m5stack` | ALSA sound card, clocks, playback and capture |
@@ -93,7 +105,7 @@ Slave mode changes physical USB routing to USB-A, USB-C1, Ethernet and HAT. A fu
 
 | Function | Selection rule |
 | --- | --- |
-| M5IOE1, GPIO-forwarder, TCA8418, PWM backlight, ES8389, audio machine | Compile the pinned M5Stack implementations |
+| M5IOE1, GPIO-forwarder, TCA8418, PWM backlight, ES8389, audio machine, power-fail handler | Compile the pinned M5Stack implementations |
 | Simple amplifier | Prefer stock `CONFIG_SND_SOC_SIMPLE_AMPLIFIER=y/m`; compile vendor fallback only when absent |
 | BQ27220 | Compile vendor BQ27xxx core/I²C only when the stock family is disabled; stop if stock is enabled, pending a coordinated backport/replacement |
 | BMI270 | Use stock core and I²C when both are present; compile the vendor pair when both are absent; reject an inconsistent partial configuration |
@@ -101,13 +113,13 @@ Slave mode changes physical USB routing to USB-A, USB-C1, Ethernet and HAT. A fu
 
 The common Kbuild/MODPOST pass resolves cross-module symbols. Do not suppress undefined symbols or install duplicate stock/vendor modules. The BMM150 bridge patch reads `bosch,aux-i2c-addr`, matching the Alcard platform-node DTS; the original vendor `reg` lookup was unsuitable for that root-level platform device. See [the tracked patch](../../patches/m5stack/0001-bmi270-aux-address-property.patch).
 
-Before changing BQ27220 capacity, NTC or initialization parameters in DT, review the exact vendor driver path for writes to the gauge's nonvolatile memory (NVM). The nominal battery values are not permission to reprogram the gauge. Persistent writes, initialization order and power-loss behaviour have no hardware acceptance yet. The gauge interface also does not establish that a separate Linux-controlled charger chip exists.
+The BQ27220 input now uses M5Stack's 19 November profile changes: a 1350 mAh initial full-charge-capacity value, clamped to design capacity, while the v5 design capacity remains 1750 mAh. The local battery overlay no longer requests `ti,use-external-ntc`. The removed raw `bq27xxx_fcc` attribute is not a userspace contract; use the standard `power_supply` attributes. These values describe the driver profile, not a measured battery capacity. Review the driver's actual configuration-write paths before changing capacity/NTC or forcing initialization; gauge initialization, temperature readings and charging still need physical acceptance. The gauge interface does not establish that a separate Linux-controlled charger chip exists.
 
-The current kernel/package contract selects 12 external `.ko`. The image verifier expects that set; a provider/Kconfig change requires updating and revalidating the package/image contract, not just changing a table. Lite still installs the common module bundle; it omits absent-device **active DT nodes**, rather than having a separate stripped module APK.
+The current kernel/package contract selects 13 external `.ko`, including `powerfail_suo`. The image verifier expects that set; a provider/Kconfig change requires updating and revalidating the package/image contract, not just changing a table. Lite still installs the common module bundle; it omits absent-device **active DT nodes**, rather than having a separate stripped module APK.
 
-Do not add unrelated vendor `aw882xx`, `tpa6130`, `lsm6ds3tr` or CM4 modules merely because they exist upstream. The standard RTC, IR, USB/Ethernet, Wi-Fi/Bluetooth and DRM drivers remain Alpine-owned. `powerfail_suo`, alternate ST7789 drivers and the vendor `panel-mipi-dbi-m` implementation are not additional default providers.
+Do not add unrelated vendor `aw882xx`, `tpa6130`, `lsm6ds3tr` or CM4 modules merely because they exist upstream. The standard RTC, IR, USB/Ethernet, Wi-Fi/Bluetooth and DRM drivers remain Alpine-owned. Alternate ST7789 drivers and the vendor `panel-mipi-dbi-m` implementation are not additional default providers.
 
-The separate BMI270 initialization blob is 8,192 bytes, SHA-256 `2d75e68e343a13ff99be98261dfbd99d9e8c6f267da9e3c5aeb883276ad178db`. Its pinned M5Stack source is `modules/imu-1.0/bmi270-init-data.fw`; provenance review matched it to Bosch's `bmi270_config_file[]`. The firmware APK installs it at `/usr/lib/firmware/bmi270-init-data.fw` with the Bosch BSD-3-Clause notice. This exact-byte provenance does not establish permission or compatibility for arbitrary other vendor blobs; see [licensing](licensing.md).
+The separate BMI270 initialization blob is 8,192 bytes, SHA-256 `2d75e68e343a13ff99be98261dfbd99d9e8c6f267da9e3c5aeb883276ad178db`. Its M5Stack source remains `modules/imu-1.0/bmi270-init-data.fw` at `4f7aeee9fc103ebb03d22cac476bb191ecfb321e`; provenance review matched it to Bosch's `bmi270_config_file[]`. The firmware APK installs it at `/usr/lib/firmware/bmi270-init-data.fw` with the Bosch BSD-3-Clause notice. This exact-byte provenance does not establish permission or compatibility for arbitrary other vendor blobs; see [licensing](licensing.md).
 
 ## Internal LCD: the selected DRM/KMS path
 
@@ -135,13 +147,23 @@ Do not hardcode `/dev/dri/card0` or `/dev/fb0`: SPI LCD and VC4/HDMI can be sepa
 
 Only the chosen board-profile owns `/boot/alcard.cfg`. It contains device settings; root PARTUUID and `console=tty1` belong in `cmdline.txt`. Packages and boot staging are described in [packaging](packaging.md) and [boot and updates](boot-updates.md).
 
+## Collect a device report
+
+From a root shell on the booted device:
+
+```sh
+alcard-diag > /root/alcard-diag.txt
+```
+
+`alcard-diag` is installed by `alcard-boot-zero`. It reads image identity and package versions, kernel/DT, partition and growroot state, OpenRC services, modules, input/display/backlight/battery/IIO, radio status, audio enumeration and recent kernel messages. It does not change radio or power state. Failed command probes are reported; this is a diagnostic snapshot, not an automated pass of the acceptance checklist. Attach it to the observations for the exact image/card.
+
 ## Physical acceptance checklist
 
 For each actual board/profile, record the source/package versions and verify:
 
-1. Cold boot, selected CM0 base DTB, kernel ABI, persistent ext4 and normal reboot.
+1. Cold boot, selected CM0 base DTB, kernel ABI, partition 4/ext4 expansion on a larger card, preserved FAT partitions/identifiers/data, persistent root and normal reboot. Repeated boot must not redo completed work.
 2. Internal DRM/fbcon output, readable Hello/login, panel geometry/colour, backlight cycle and HDMI coexistence.
-3. Built-in keyboard, Fn/Sym/Shift/Meta, LEDs and shared hub-reset effects.
+3. Built-in keyboard, Fn/Sym/Shift/Meta, fast chords and the 300 ms boundary, LEDs and shared hub-reset effects.
 4. Battery readings/charging, RTC, power-off and the physical switch without filesystem corruption.
 5. Audio playback/capture, headphone routing, amplifier and headset microphone mode.
 6. Equipped sensors and camera with correct IIO/media topology; absent Lite devices do not repeatedly probe.

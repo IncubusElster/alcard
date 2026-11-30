@@ -133,8 +133,8 @@ build_package() {
   mkdir -p "$WORK_DIR" "$(dirname "$expected")"
   cp -- "$RECIPE" "$WORK_DIR/APKBUILD"
   cp -- "$cached" "$WORK_DIR/$archive"
-  # Out-of-tree M5Stack bridge is patched reproducibly; never modify cached Git sources.
-  cp -- "$ROOT/patches/m5stack/0001-bmi270-aux-address-property.patch" "$WORK_DIR/"
+  # Board/backport patches are build inputs; never modify cached Git sources.
+  cp -- "$ROOT"/patches/m5stack/*.patch "$WORK_DIR/"
   (
     cd "$WORK_DIR"
     abuild checksum

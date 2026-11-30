@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/packaging.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-11-30
 
 Alcard uses Alpine APK for both image construction and installed software. The repository contains 15 recipes: six hardware/BSP/profile recipes and nine user/session recipes. An image selects one of the two board profiles. This count excludes the ordinary Alpine dependencies resolved by APK.
 
@@ -23,7 +23,7 @@ python3 tools/package_metadata.py kernel-abi
 | --- | --- |
 | `alcard-kmods-rpi` | External M5Stack modules for the exact Raspberry Pi kernel ABI |
 | `alcard-firmware-zero` | ST7789 MIPI DBI initialization and BMI270 data firmware |
-| `alcard-boot-zero` | Four shared v5 DTBO files |
+| `alcard-boot-zero` | Four shared v5 DTBO files, guarded ROOT expansion and hardware diagnostics |
 | `alcard-bsp-zero` | Dependency-only hardware bundle |
 | `alcard-board-zero-v5` | Standard v5 active boot configuration |
 | `alcard-board-zero-v5-lite` | Alternative v5 Lite boot configuration |
@@ -41,7 +41,7 @@ There is no current `alcard-repository`, `alcard-base`, `alcard-board-zero`, v3 
 
 ## Hardware package boundary
 
-The fixed kernel base is `linux-rpi=6.18.60-r0`, with ABI `6.18.60-0-rpi`. The kmods package revision `r3` is unrelated to the kernel package revision `r0`. Matching `linux-rpi-dev` is a build dependency and is not installed on the target merely to support modules.
+The fixed kernel base is `linux-rpi=6.18.64-r0`, with ABI `6.18.64-0-rpi`. The external-module package is `alcard-kmods-rpi=6.18.64-r0`; its revision is maintained separately from the kernel package revision. Matching `linux-rpi-dev` is a build dependency and is not installed on the target merely to support modules.
 
 | Owner | Installed material |
 | --- | --- |
@@ -50,13 +50,15 @@ The fixed kernel base is `linux-rpi=6.18.60-r0`, with ABI `6.18.60-0-rpi`. The k
 | Alpine firmware packages | Standard firmware, including Broadcom resources required by the selected platform |
 | `alcard-kmods-rpi` | `/usr/lib/modules/<ABI>/extra/alcard/*.ko` and `/usr/share/alcard/kmods-rpi-selection.txt` |
 | `alcard-firmware-zero` | `/usr/lib/firmware/cardputerzero,st7789v.bin`, `/usr/lib/firmware/bmi270-init-data.fw`, source description and Bosch notice |
-| `alcard-boot-zero` | Shared overlays under `/boot/overlays/`, without active `alcard.cfg` |
+| `alcard-boot-zero` | Shared overlays under `/boot/overlays/`, `/usr/libexec/alcard/growroot`, its OpenRC service and `/usr/sbin/alcard-diag`; no active `alcard.cfg` |
 | One board-profile APK | `/boot/alcard.cfg` |
 | `alcard-bsp-zero` | Exact dependencies only; no duplicated payload |
 
 Both board profiles depend on the common BSP and conflict with one another. The common BSP does not select a profile. The standard profile enables the BMI270/BMM150 overlay; Lite omits the absent sensors. Camera support is described by the hardware sources, but the IMX219 line in the standard boot configuration remains commented until a matching physical camera is verified. See [hardware](hardware.md).
 
-The kmods build chooses stock or vendor providers from the exact kernel configuration and exported symbols. It must fail on unresolved duplicate providers or ABI mismatches. `powerfail_suo` is not packaged. Firmware, DT and layout data have separate owners; no factory `.ko` from another kernel is copied into the system. Alpine's kmod integration supplies dependency indexes; isolated verification also invokes `depmod` explicitly against the target `/usr/lib/modules` tree.
+The kmods build chooses stock or vendor providers from the exact kernel configuration and exported symbols. It must fail on unresolved duplicate providers or ABI mismatches. `powerfail_suo` is included with the tracked shutdown backport; its userspace handoff is adapted for OpenRC. Firmware, DT and layout data have separate owners; no factory `.ko` from another kernel is copied into the system. Alpine's kmod integration supplies dependency indexes; isolated verification also invokes `depmod` explicitly against the target `/usr/lib/modules` tree.
+
+The boot APK depends on OpenRC and the partition/filesystem tools needed on the device, including `cloud-utils-growpart` and `e2fsprogs-extra`. The image builder enables `alcard-growroot` in the boot runlevel; installing the APK alone is not evidence that its service has run. The package contains separate GPL-2.0-only DT material and GPL-3.0-or-later Alcard helpers. See [boot and updates](boot-updates.md) for the expansion guard and [hardware](hardware.md) for diagnostics.
 
 ## User and session package boundary
 
@@ -82,7 +84,7 @@ The host [build entry point](../../build.sh) dispatches to dedicated scripts in 
 
 Rust builders use native Alpine tools, committed lockfiles and `cargo build --release --locked --bins`. They stage the resulting ELF binaries and selected runtime assets into deterministic tar/gzip archives. The Rust APKBUILD recipes package those prebuilt artifacts; the recipe alone is not the complete Rust compilation procedure. Publish the source commit, locks and builder provenance alongside a future binary release.
 
-Tracked APKBUILD files are recipe templates. Their empty `sha512sums` are filled by `abuild checksum` in the disposable recipe copy, then `abuild` creates signed packages and indexes. This does not disable signature verification. Upstream M5Stack input is fixed to commit `4f7aeee9fc103ebb03d22cac476bb191ecfb321e`; patches apply to extracted build sources, not to the cached upstream checkout.
+Tracked APKBUILD files are recipe templates. Their empty `sha512sums` are filled by `abuild checksum` in the disposable recipe copy, then `abuild` creates signed packages and indexes. This does not disable signature verification. External M5Stack modules use commit `a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4`; patches apply to extracted build sources, not to the cached upstream checkout. The firmware recipe retains `4f7aeee9fc103ebb03d22cac476bb191ecfb321e` for the unchanged, hash-checked BMI270 bytes; the local LCD table also retains its original provenance.
 
 [Production verification](../../tools/verify-production-build.py) rejects test, benchmark and example artifacts, validates expected release binary paths, and compares installed binaries with the release build. Its installed-package check uses an exact file allowlist. Separate test sources remain in Git and are not installed as runtime payload.
 

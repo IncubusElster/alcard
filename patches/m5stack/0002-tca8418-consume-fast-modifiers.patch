@@ -1,0 +1,154 @@
+From: Alcard contributors
+Subject: [PATCH] tca8418: consume modifiers used before the one-shot timeout
+
+Source: https://github.com/m5stack/m5stack-linux-dtoverlays/pull/19
+Upstream-head: afd3a786ca5514c1c4c6b3dadd1fe92836bd8158 (open PR)
+Base: a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4
+License: GPL-2.0-only (same as the modified driver)
+
+Backport the fast tap/chord fix without changing hardware key maps. Also
+consume the layer when an ordinary key remains held across the 300 ms
+boundary; otherwise the original PR re-arms one-shot in that window.
+
+--- a/modules/tca8418-1.0/tca8418_fsm.c
++++ b/modules/tca8418-1.0/tca8418_fsm.c
+@@ -20,6 +20,7 @@
+     EV_KEY_RELE,
+     EV_OTHER_KEY_RELE,
+     EV_TIMEOUT_300,
++    EV_OTHER_KEY_PRES,
+     EV_COUNT
+ } Event;
+ 
+@@ -29,6 +30,7 @@
+     State state;       // Current state
+     /* Per-device timer counters or private data can be added here later. */
+ 	int layer_active;
++	int used;          // an ordinary key was pressed after this modifier's press (so it went through the layer)
+ 	void *ctx;
+ } tca8418_t;
+ 
+@@ -47,6 +49,7 @@
+ {
+     switch (s) {
+     case ST_ACTIVE:
++        me->used = 0;
+         enable_layer(me);
+         emit_key_pres_status(me);
+         led_ON(me);
+@@ -60,6 +63,13 @@
+     default:
+         break;
+     }
++}
++
++static void leave_layer(tca8418_t *me)
++{
++    disable_layer(me);
++    emit_key_release_status(me);
++    led_OFF(me);
+ }
+ 
+ static void state_exit(tca8418_t *me, State s)
+@@ -68,13 +78,25 @@
+     case ST_ONESHOT:
+     case ST_HOLD:
+     case ST_LOCKED_LEAVE:
+-        disable_layer(me);
+-        emit_key_release_status(me);
+-        led_OFF(me);
++        leave_layer(me);
+         break;
+     default:
+         break;
+     }
++}
++
++/*
++ * A key pressed while the modifier was held, or within the 300ms after its
++ * release, went through the layer and used it up: go idle instead of arming a
++ * one-shot for the next key (the "Sym stays on" bug). Keys already down before
++ * the modifier was pressed do not count (used is only set by EV_OTHER_KEY_PRES).
++ * ACTIVE and WAIT_ACTIVE_LEAVE have no exit actions, so leaving them this way
++ * skips nothing.
++ */
++static void consume_layer(tca8418_t *me)
++{
++    leave_layer(me);
++    me->state = ST_IDLE;
+ }
+ 
+ /* ================== State transition ================== */
+@@ -102,7 +124,12 @@
+ 
+     case ST_ACTIVE:
+         if (e == EV_KEY_RELE) {
+-            transition(me, ST_WAIT_ACTIVE_LEAVE);
++            if (me->used)
++                consume_layer(me);
++            else
++                transition(me, ST_WAIT_ACTIVE_LEAVE);
++        } else if (e == EV_OTHER_KEY_PRES) {
++            me->used = 1;
+         } else if (e == EV_TIMEOUT_300) {
+             transition(me, ST_HOLD);
+         }
+@@ -110,7 +137,15 @@
+ 
+     case ST_WAIT_ACTIVE_LEAVE:
+         if (e == EV_TIMEOUT_300) {
+-            transition(me, ST_ONESHOT);
++            /* A held ordinary key also consumes the tap before timeout. */
++            if (me->used)
++                consume_layer(me);
++            else
++                transition(me, ST_ONESHOT);
++        } else if (e == EV_OTHER_KEY_PRES) {
++            me->used = 1;
++        } else if (e == EV_OTHER_KEY_RELE && me->used) {
++            consume_layer(me);
+         } else if (e == EV_KEY_PRES) {
+             transition(me, ST_LOCKED);
+         }
+--- a/modules/tca8418-1.0/tca8418_keypad_m5stack.c
++++ b/modules/tca8418-1.0/tca8418_keypad_m5stack.c
+@@ -461,12 +461,27 @@
+ {
+ 	int i;
+ 
++	/* Ends ONESHOT, and WAIT_ACTIVE_LEAVE once a key went through the layer. */
+ 	for (i = 0; i < 3; i++) {
+-		if (keypad_data->_key[i]->fsm.state != ST_ONESHOT)
++		tca8418_t *fsm = &keypad_data->_key[i]->fsm;
++		State before = fsm->state;
++
++		if (before != ST_ONESHOT && before != ST_WAIT_ACTIVE_LEAVE)
+ 			continue;
+-		tca8418_dispatch(&keypad_data->_key[i]->fsm,
+-					 EV_OTHER_KEY_RELE);
+-	}
++		tca8418_dispatch(fsm, EV_OTHER_KEY_RELE);
++		if (fsm->state != before)
++			tca8418_fsm_update_timer(keypad_data, fsm);
++	}
++}
++
++/* An ordinary key went down: modifiers pressed before it count as used. */
++static void tca8418_dispatch_other_key_press(
++		struct tca8418_keypad *keypad_data)
++{
++	int i;
++
++	for (i = 0; i < 3; i++)
++		tca8418_dispatch(&keypad_data->_key[i]->fsm, EV_OTHER_KEY_PRES);
+ }
+ 
+ static void tca8418_process_ordinary_key(struct tca8418_keypad *keypad_data,
+@@ -492,6 +507,7 @@
+ 
+ 		record->keycode = keycode;
+ 		record->pressed = true;
++		tca8418_dispatch_other_key_press(keypad_data);
+ 	} else {
+ 		if (!record->pressed)
+ 			return;

@@ -2,7 +2,7 @@
 
 **Язык:** Русский · [English](../en/licensing.md)
 
-> Область: текущее дерево исходников · Обновлено: 2026-11-22
+> Область: текущее дерево исходников · Обновлено: 2026-11-30
 
 ## Лицензия проекта
 
@@ -16,13 +16,13 @@
 
 | Материал | Лицензия и сохранённое происхождение |
 | --- | --- |
-| DTS и исходники внешних модулей ядра на основе M5Stack | GPL-2.0-only с исходными уведомлениями; commit M5Stack `4f7aeee9fc103ebb03d22cac476bb191ecfb321e`. Основная GPL v3 Alcard не перелицензирует этот материал. |
+| DTS и исходники внешних модулей ядра на основе M5Stack | GPL-2.0-only с исходными уведомлениями; текущий загружаемый commit M5Stack — `a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4`; сохранённые уведомления DTS/LCD указывают первоначальный импорт `4f7aeee9` и последующие изменения. Основная GPL v3 Alcard не перелицензирует этот материал. |
 | Инициализационные данные ST7789v3 | GPL-2.0-or-later; адаптированы из зафиксированного M5Stack `st7789v_m5stack.c`, upstream SPDX `GPL-2.0+`, copyright Dennis Menschel, 2015. |
 | Конфигурационная firmware BMI270 | BSD-3-Clause для конкретного blob, происходящего от Bosch, размером 8192 байта; [уведомление Bosch](../../licenses/Bosch-BMI270-BSD-3-Clause.txt) сохранено и устанавливается соответствующим APK. |
 | Шрифтовые данные Alcard Pixel Regular и Bold | CC0-1.0, включая существующие правки Regular; сохранены [декларация UNSCII](../../licenses/UNSCII-CC0-notice.txt) и [текст CC0](../../licenses/CC0-1.0.txt). |
 | Пакеты Alpine, Rust crates и другие внешние инструменты | Собственные лицензии upstream; ссылка на исходник или зависимость времени выполнения не передаёт права на компонент Alcard. |
 
-Для аппаратных материалов включён [текст GPL v2](../../licenses/GPL-2.0.txt). Составная декларация firmware APK `GPL-2.0-or-later AND BSD-3-Clause` отражает два разных источника данных. Она не означает, что у всех байтов firmware одна взаимозаменяемая лицензия.
+Для аппаратных материалов включён [текст GPL v2](../../licenses/GPL-2.0.txt). Boot APK объявляет `GPL-2.0-only AND GPL-3.0-or-later`, поскольку устанавливает отдельные DT-файлы на основе M5Stack и оригинальные утилиты расширения ROOT/диагностики Alcard. Это пакет файлов с разными лицензиями, а не перелицензирование DTS. Составная декларация firmware APK `GPL-2.0-or-later AND BSD-3-Clause` отражает два разных источника данных. Она не означает, что у всех байтов firmware одна взаимозаменяемая лицензия.
 
 ### Шрифты
 
@@ -34,7 +34,7 @@ GPL генератора распространяется на программ�
 
 ### Данные BMI270 и LCD
 
-Байты BMI270 из зафиксированного дерева M5Stack совпадают с `bmi270_config_file[]` в Bosch [bmi270.c](https://github.com/boschsensortec/BMI270_SensorAPI/blob/41129fcfe39c583ee5462d79195741945d51c1fe/bmi270.c) на commit `41129fcfe39c583ee5462d79195741945d51c1fe`. Их SHA-256 — `2d75e68e343a13ff99be98261dfbd99d9e8c6f267da9e3c5aeb883276ad178db`. Рецепт проверяет именно это совпадение; проверка не распространяется на произвольную firmware производителя.
+Байты BMI270 из сохранённой в рецепте firmware версии M5Stack `4f7aeee9fc103ebb03d22cac476bb191ecfb321e` совпадают с `bmi270_config_file[]` в Bosch [bmi270.c](https://github.com/boschsensortec/BMI270_SensorAPI/blob/41129fcfe39c583ee5462d79195741945d51c1fe/bmi270.c) на commit `41129fcfe39c583ee5462d79195741945d51c1fe`. Их SHA-256 — `2d75e68e343a13ff99be98261dfbd99d9e8c6f267da9e3c5aeb883276ad178db`. Рецепт проверяет именно это совпадение; проверка не распространяется на произвольную firmware производителя.
 
 Таблица дисплея адаптирована из M5Stack и преобразована в формат инициализации Linux MIPI DBI. Исходный файл и выбранные функции панели записаны в [st7789v3.toml](../../board/cardputer-zero/firmware/st7789v3.toml). Указание происхождения и успешная конвертация не заменяют ещё не пройденную приёмку физического дисплея.
 
@@ -49,6 +49,6 @@ GPL генератора распространяется на программ�
 ## Первичные источники
 
 - [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html) и [применение лицензий GNU](https://www.gnu.org/licenses/gpl-howto.html).
-- [M5Stack COPYING в зафиксированной редакции](https://github.com/m5stack/m5stack-linux-dtoverlays/blob/4f7aeee9fc103ebb03d22cac476bb191ecfb321e/COPYING).
+- [M5Stack COPYING в зафиксированной редакции](https://github.com/m5stack/m5stack-linux-dtoverlays/blob/a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4/COPYING).
 - [Лицензия Bosch BSD-3-Clause в проверенной редакции](https://github.com/boschsensortec/BMI270_SensorAPI/blob/41129fcfe39c583ee5462d79195741945d51c1fe/LICENSE).
 - [Декларация UNSCII в проверенной редакции](https://github.com/viznut/unscii/blob/257b4dfeb50651510fe8b9cf4f151a148a4490e4/README.md).

@@ -19,6 +19,7 @@ import tempfile
 import uuid
 
 from package_metadata import Catalog, GROUPS
+from image_identity import BOOT_FILES, SSH_CONFIG, public_key, validate_root
 
 SECTOR = 512
 CATALOG = Catalog()
@@ -28,7 +29,7 @@ MODULES = (
     "m5ioe1", "gpio-forwarder", "tca8418_keypad_m5stack",
     "pwm_bl_m5stack", "es8389_m5stack", "cardputerzero-audio",
     "simple-amplifier", "bq27xxx_battery", "bq27xxx_battery_i2c",
-    "bmi270_core", "bmi270_i2c", "bmc150_magn_bmi270",
+    "bmi270_core", "bmi270_i2c", "bmc150_magn_bmi270", "powerfail_suo",
 )
 
 
@@ -95,13 +96,15 @@ def get_partitions(image):
     for i, kind in enumerate((0x0C, 0x0C, 0x0C, 0x83)):
         offset = 446 + 16 * i
         ensure(sector[offset + 4] == kind, f"Wrong partition type #{i + 1}")
+        ensure(sector[offset] == (0x80 if i == 0 else 0), f"Wrong boot flag for partition #{i + 1}")
         start, length = struct.unpack_from("<II", sector, offset + 8)
         ensure(start >= 2048 and length and start % 2048 == 0,
                f"Invalid partition #{i + 1} alignment")
         parts.append((start * SECTOR, length * SECTOR))
     for i in range(3):
-        ensure(parts[i][0] + parts[i][1] <= parts[i + 1][0],
-               "Overlapping MBR partitions")
+        ensure(parts[i][0] + parts[i][1] == parts[i + 1][0],
+               "Alcard MBR partitions must be contiguous")
+    ensure(parts[0][0] == 1024 * 1024, "First Alcard FAT must start at 1 MiB")
     ensure(parts[-1][0] + parts[-1][1] <= image.stat().st_size,
            "Truncated partition table")
     return disk_id, parts
@@ -232,7 +235,7 @@ class Ext4:
         return self.cat(path).decode("utf-8")
 
 
-def root_metadata(ext4, manifest, disk_id, profile):
+def root_metadata(ext4, manifest, disk_id, profile, parts):
     with ext4.open("rb") as inp:
         inp.seek(1024 + 0x68)
         root_uuid = uuid.UUID(bytes=inp.read(16))
@@ -243,7 +246,12 @@ def root_metadata(ext4, manifest, disk_id, profile):
     ensure(manifest.get("root_partuuid") == f"{disk_id:08x}-04",
            "Root PARTUUID mismatches MBR")
     ensure(manifest.get("profile") == profile, "Image profile mismatches manifest")
+    ensure(manifest.get("format") == "Alcard-image-v2", "Missing current image provenance")
+    ensure(manifest.get("disk_id") == f"{disk_id:08x}", "Manifest disk ID mismatch")
     ensure(len(manifest.get("partitions", [])) == 4, "Invalid manifest partitions")
+    for declared, actual in zip(manifest["partitions"], parts):
+        ensure((declared.get("start", 0) * SECTOR, declared.get("sectors", 0) * SECTOR) == actual,
+               "Manifest partition bounds differ from MBR")
     print(f"PASS: ext4 label/UUID, manifest profile and PARTUUID {disk_id:08x}-04")
 
 
@@ -274,9 +282,21 @@ def profile_valid(text, profile):
                "Lite enables absent IMU/camera")
 
 
-def check_boot(image, parts, profile, disk_id, fs, temp):
+def check_boot(image, parts, profile, disk_id, fs, temp, identity):
     configs = []
     for i, (start, _) in enumerate(parts[:3], 1):
+        with image.open("rb") as stream:
+            stream.seek(start + 71)  # FAT32 BPB volume label
+            label = stream.read(11).rstrip(b" ")
+        ensure(label == (b"ALCARDSEL", b"ALCARDA", b"ALCARDB")[i - 1],
+               f"FAT #{i}: wrong Alcard volume label for growroot")
+        for name in BOOT_FILES:
+            expected = identity.get("boot_sha256", {}).get(name)
+            ensure(isinstance(expected, str) and re.fullmatch(r"[a-f0-9]{64}", expected),
+                   f"Missing boot payload digest: {name}")
+            data = run(["mtype", "-i", f"{image}@@{start}", f"::/{name}"])
+            ensure(hashlib.sha256(data).hexdigest() == expected,
+                   f"FAT #{i}: payload differs from manifest: {name}")
         config = fat_text(image, start, "/config.txt")
         cmdline = fat_text(image, start, "/cmdline.txt")
         board = fat_text(image, start, "/alcard.cfg")
@@ -296,11 +316,17 @@ def check_boot(image, parts, profile, disk_id, fs, temp):
            "Selected FAT profile does not match APK-owned /boot/alcard.cfg in ROOT")
     initramfs = temp / "initramfs-rpi"
     fat_copy(image, parts[1][0], "/initramfs-rpi", initramfs)
-    print("PASS: 3 FAT boot configurations, mutually exclusive board profile, root PARTUUID")
+    print("PASS: 3 FAT payload hashes/configurations, board profile, root PARTUUID")
     return initramfs
 
 
-def inspect_root(fs, profile):
+def inspect_root(fs, profile, identity, variant):
+    ensure(identity.get("profile") == profile and identity.get("variant") == variant,
+           "Image identity profile/variant mismatch")
+    ensure(json.loads(fs.text("/etc/alcard/image.json")) == identity,
+           "Rootfs identity differs from external manifest")
+    ensure(identity.get("kernel") == {"version": CATALOG.kernel_version, "abi": ABI},
+           "Image identity kernel differs from recipe")
     world = set(fs.text("/etc/apk/world").splitlines())
     ensure(KERNEL_PKG in world, "Kernel not pinned in /etc/apk/world")
     ensure("alpine-base" in world, "Missing alpine-base in world")
@@ -362,8 +388,19 @@ def inspect_root(fs, profile):
     for package in ("greetd", "greetd-agreety", "labwc", "foot", "dbus", "elogind",
                     "eudev", "eudev-openrc", "udev-init-scripts-openrc",
                     "linux-pam", "polkit-elogind", "polkit-common", "polkit-elogind-libs",
-                    "pipewire", "wireplumber", "pipewire-tools", "pipewire-pulse", "pipewire-alsa", "flock"):
+                    "pipewire", "wireplumber", "pipewire-tools", "pipewire-pulse", "pipewire-alsa", "flock",
+                    "cloud-utils-growpart", "sfdisk", "partx", "e2fsprogs-extra",
+                    "util-linux-misc", "findmnt", "blkid", "musl-utils", "iw"):
         ensure(package in packages, f"Full image is missing {package}")
+    ensure(identity.get("packages") == packages, "Installed APK versions differ from provenance")
+    for package, version in CATALOG.versions((
+            "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
+            "alcard-bsp-zero", active, *GROUPS["user"],
+    )).items():
+        entry = identity.get("local_apks", {}).get(package, {})
+        ensure(entry.get("version") == version and entry.get("filename") == CATALOG[package].filename
+               and re.fullmatch(r"[a-f0-9]{64}", entry.get("sha256", "")),
+               f"Missing exact APK provenance: {package}")
     for owner, required in {
         "alcard-shell": {"wireplumber", "pipewire-tools"},
         "alcard-desktop-shell": {"pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"},
@@ -415,6 +452,17 @@ def inspect_root(fs, profile):
         fs.stat(firmware_path)
         actual = hashlib.sha256(fs.cat(firmware_path)).hexdigest()
         ensure(actual == checksum, f"Firmware SHA256 mismatch: {firmware_path}")
+    for name in (
+        "BCM4343A2.raspberrypi,0-compute-module.hcd.zst",
+        "brcmfmac43439-sdio.raspberrypi,0-compute-module.bin.zst",
+        "brcmfmac43439-sdio.raspberrypi,0-compute-module.txt.zst",
+        "brcmfmac43439-sdio.raspberrypi,0-compute-module.clm_blob.zst",
+    ):
+        fs.stat("/usr/lib/firmware/brcm/" + name)
+    for command in ("growpart", "resize2fs", "blockdev", "sfdisk", "partx", "findmnt", "blkid", "getconf"):
+        ensure(any(fs.stat(folder + command, required=False) is not None
+                   for folder in ("/usr/bin/", "/usr/sbin/", "/sbin/")),
+               f"Missing growroot executable: {command}")
     expected_world = {CATALOG[name].pin for name in GROUPS["session-roots"]}
     expected_world.update({
         "greetd", "greetd-agreety",
@@ -432,6 +480,8 @@ def inspect_root(fs, profile):
         "/usr/libexec/alcard/shell-session",
         "/usr/libexec/alcard/session-client",
         "/usr/libexec/alcard/audio-session",
+        "/usr/libexec/alcard/growroot", "/etc/init.d/alcard-growroot",
+        "/usr/sbin/alcard-diag", "/sbin/poweroff",
         "/usr/bin/alcard-shell", "/usr/bin/alcard-polkit-agent", "/usr/bin/alcard-lock",
         "/etc/alcard/labwc-shell/rc.xml",
         "/etc/alcard/labwc-shell/environment",
@@ -471,8 +521,11 @@ def inspect_root(fs, profile):
                     "/etc/runlevels/sysinit/udev",
                     "/etc/runlevels/sysinit/udev-trigger", "/etc/runlevels/sysinit/udev-settle",
                     "/etc/runlevels/boot/modules",
+                    "/etc/runlevels/boot/fsck", "/etc/runlevels/boot/root",
+                    "/etc/runlevels/boot/localmount", "/etc/runlevels/boot/alcard-growroot",
+                    "/etc/runlevels/shutdown/mount-ro", "/etc/runlevels/shutdown/killprocs",
                     "/etc/runlevels/default/udev-postmount", "/etc/runlevels/default/cgroups",
-                    "/etc/runlevels/default/dbus"):
+                    "/etc/runlevels/default/dbus", "/etc/runlevels/default/networkmanager"):
         fs.stat(service)  # mandatory: without these, early device/module setup is incomplete
     for level in ("sysinit", "boot", "default"):
         for service in ("mdev", "mdevd", "mdevd-init", "hwdrivers"):
@@ -505,11 +558,35 @@ def inspect_root(fs, profile):
     }, "Unexpected vendor elogind D-Bus activation")
     print("PASS: vendor D-Bus activation owns elogind; no competing OpenRC autostart")
     shadow = fs.text("/etc/shadow")
-    root_entry = next((line.split(":")[1] for line in shadow.splitlines()
-                       if line.startswith("root:")), None)
-    if root_entry in (None, "", "!", "*") or (root_entry is not None and
-                                              root_entry.startswith("!")):
-        warnings.append("root login is locked; no dev password provisioned")
+    validate_root(shadow, variant)
+    uid_zero = [row.split(":")[0] for row in passwd
+                if len(row.split(":")) >= 4 and row.split(":")[2] == "0"]
+    ensure(uid_zero == ["root"], "Unexpected UID 0 account in fresh image")
+    ssh_enabled = identity.get("developer_ssh")
+    ensure(type(ssh_enabled) is bool, "Missing explicit developer SSH policy")
+    if ssh_enabled:
+        ensure(variant == "developer", "SSH is only supported in an explicit developer image")
+        ensure("openssh-server" in packages and "openssh-server-common-openrc" in packages,
+               "Missing developer SSH packages")
+        fs.stat("/etc/runlevels/default/sshd")
+        ensure(fs.text("/etc/ssh/sshd_config") == SSH_CONFIG, "Developer SSH must use key-only policy")
+        key = fs.text("/root/.ssh/authorized_keys")
+        ensure(public_key(key) == key, "Unexpected developer authorized_keys")
+        metadata = fs.lstat("/root/.ssh/authorized_keys")
+        ensure(re.search(r"\bType:\s*regular\b", metadata)
+               and re.search(r"\bMode:\s*0600\b", metadata)
+               and re.search(r"\bUser:\s*0\b", metadata), "Unsafe developer authorized_keys")
+    else:
+        ensure("openssh-server" not in packages, "Unexpected SSH server in image")
+        ensure(fs.stat("/root/.ssh/authorized_keys", required=False) is None,
+               "Unexpected preloaded root SSH key")
+        for level in ("sysinit", "boot", "default"):
+            ensure(fs.lstat(f"/etc/runlevels/{level}/sshd", required=False) is None,
+                   "Unexpected SSH service autostart")
+    for key_type in ("rsa", "ecdsa", "ed25519"):
+        ensure(fs.lstat(f"/etc/ssh/ssh_host_{key_type}_key", required=False) is None,
+               "Images must not share pre-generated SSH host private keys")
+    print(f"PASS: strict {variant} root credentials and explicit SSH policy")
     return warnings
 
 
@@ -552,8 +629,13 @@ def inspect_initramfs(file, temp):
             ensure(any(name.endswith("/ext4.ko") or name == "ext4.ko" for name in names),
                    "CONFIG_EXT4_FS=m but ext4.ko is missing from initramfs")
             print("PASS: CONFIG_EXT4_FS=m and ext4.ko included in initramfs")
+        for option in ("CONFIG_MMC", "CONFIG_MMC_BLOCK", "CONFIG_MMC_BCM2835",
+                       "CONFIG_BLK_DEV_INITRD", "CONFIG_DEVTMPFS", "CONFIG_FW_LOADER_COMPRESS_ZSTD"):
+            ensure(re.search(r"^" + option + r"=y$", kconfig, re.M),
+                   f"Matching kernel must provide built-in {option} for CM0 boot/firmware")
+        print("PASS: built-in CM0 microSD drivers, devtmpfs and compressed firmware support")
     else:
-        warnings.append("Matching linux-rpi-dev .config not available; cannot establish built-in EXT4_FS")
+        raise VerificationError("Matching linux-rpi-dev .config is required to establish boot driver support")
     return warnings
 
 
@@ -561,6 +643,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--profile", required=True, choices=("v5", "v5-lite"))
+    parser.add_argument("--variant", default="normal", choices=("normal", "developer"))
     args = parser.parse_args()
     img = args.image.resolve(strict=True)
     ensure(img.is_file() and not args.image.is_symlink(), "Refusing non-regular image")
@@ -579,10 +662,11 @@ def main():
         ext4 = temporary / "root.ext4"
         extract_partition(img, *parts[3], ext4)
         fsck(ext4)
-        root_metadata(ext4, manifest, disk_id, args.profile)
+        root_metadata(ext4, manifest, disk_id, args.profile, parts)
         fs = Ext4(ext4)
-        warnings = inspect_root(fs, args.profile)
-        initramfs = check_boot(img, parts, args.profile, disk_id, fs, temporary)
+        identity = manifest.get("identity", {})
+        warnings = inspect_root(fs, args.profile, identity, args.variant)
+        initramfs = check_boot(img, parts, args.profile, disk_id, fs, temporary, identity)
         warnings.extend(inspect_initramfs(initramfs, temporary))
         for message in warnings:
             print(f"WARN: {message}")

@@ -15,6 +15,8 @@ import subprocess
 import sys
 import uuid
 
+from image_identity import BOOT_FILES, checksum, validate_root
+
 SECTOR = 512
 SPM = 2048
 NAMES = ("BOOT-SELECT", "BOOT-A", "BOOT-B", "ROOT")
@@ -115,6 +117,17 @@ def pack(args):
         if not stage.is_dir() or stage.is_symlink():
             raise ValueError(f"Missing or unsafe staging directory: {stage}")
 
+    identity = json.loads(Path(args.identity).read_text())
+    if identity.get("profile") != args.profile or identity.get("variant") not in ("normal", "developer"):
+        raise ValueError("Image identity has the wrong profile or variant")
+    if json.loads((stages[3] / "etc/alcard/image.json").read_text()) != identity:
+        raise ValueError("Rootfs image identity differs from manifest input")
+    validate_root((stages[3] / "etc/shadow").read_text(), identity["variant"])
+    for stage in stages[:3]:
+        for name in BOOT_FILES:
+            if checksum(stage / name) != identity.get("boot_sha256", {}).get(name):
+                raise ValueError(f"Divergent boot payload: {stage.name}/{name}")
+
     destination = Path(args.output).absolute()
     check_regular(destination)
     if str(destination).startswith("/dev/"):
@@ -155,12 +168,13 @@ def pack(args):
         destination.parent.mkdir(parents=True, exist_ok=True)
         os.replace(temporary, destination)
         metadata = {
-            "format": "Alcard-image-v1",
+            "format": "Alcard-image-v2",
             "profile": args.profile,
             "disk_id": f"{disk_id:08x}",
             "root_partuuid": f"{disk_id:08x}-04",
             "root_uuid": str(ext4_uuid),
             "partitions": partitions,
+            "identity": identity,
             "note": "BOOT-SELECT holds a bootable copy of BOOT-A until CM0 A/B is validated; automatic tryboot disabled",
         }
         manifest = destination.with_suffix(".json")
@@ -252,10 +266,11 @@ def main():
     p.add_argument("--output", required=True)
     p.add_argument("--disk-id", required=True)
     p.add_argument("--root-uuid", required=True)
+    p.add_argument("--identity", required=True, type=Path)
     p.add_argument("--profile", choices=("v5", "v5-lite"), required=True)
     p.add_argument("--select-mib", type=int, default=64)
     p.add_argument("--boot-mib", type=int, default=128)
-    p.add_argument("--root-mib", type=int, default=768)
+    p.add_argument("--root-mib", type=int, default=2048)
     v = commands.add_parser("verify")
     v.add_argument("image", type=Path)
     staging = commands.add_parser("stage-boot")

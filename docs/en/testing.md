@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/testing.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-11-30
 
 Alcard records what a check actually exercised. Source tests, installed packages, a real login in a VM and a physical device are separate levels of evidence. A green result at one level does not imply success at the next.
 
@@ -34,6 +34,35 @@ This dispatches to [audit-build.sh](../../scripts/audit-build.sh). It checks Bas
 [package_metadata.py](../../tools/package_metadata.py) reads current recipe versions and kernel identity without executing APKBUILD. The audit checks exact own-package/kernel dependency pins for consistency. The recipes remain the source of version choices; a stale dependency pin fails rather than being silently accepted.
 
 For a documentation-only change, check both language copies, local links/anchors, commands, identifiers and validation boundaries. The documentation checker compares all topic pairs and the root entry points. Generated CI results remain run artifacts.
+
+## ROOT expansion, image identity and keyboard regressions
+
+The focused image/boot helper checks are:
+
+```sh
+python3 tools/test-growroot.py
+python3 tools/test-image-identity.py
+```
+
+The growroot suite checks layout admission, identity preservation and failure/retry behavior. Its real integration cases need `sfdisk`, `growpart`, `mkfs.ext4`, `mkfs.vfat`, `resize2fs`, `dumpe2fs`, `debugfs`, `blkid` and `e2fsck`. Without them, those cases are explicitly skipped. Require the real sparse-file cases in an environment with those tools:
+
+```sh
+python3 tools/test-growroot.py --require-tools
+python3 tools/test-image-identity.py --require-tools
+```
+
+These cases use real partition/ext4 tools on temporary regular files and check the first three FAT partitions, ROOT UUID and existing ext4 data. They replace mounted-root discovery and the kernel partition-size boundary; they neither mount loop devices nor write a real card. They cannot establish the running Raspberry Pi kernel’s response when enlarging its mounted root partition. The image identity suite covers normal/developer credentials, public-key validation, source identity, a small real FAT/ext4 image and rejection of changed BOOT-B content. Its integration also requires `mcopy`, `mdir` and `mtype` from mtools; missing tools are explicit skips unless `--require-tools` is set. It does not build or accept the full production image.
+
+The keyboard regression harness compiles the patched M5Stack modifier state machine with a host C compiler and stub input/LED callbacks. Point it at the extracted upstream tree **after** the tracked patches have been applied:
+
+```sh
+ALCARD_PATCHED_M5=/absolute/path/to/patched-m5stack-source
+python3 tools/test-bsp-keyboard.py "$ALCARD_PATCHED_M5"
+```
+
+This checks tap/chord/hold/double-tap ordering, the 300 ms boundary and independent modifier state. It does not load a kernel module or exercise TCA8418 IRQs and physical LEDs. The module builder does not run this harness automatically.
+
+Use `bash build.sh all-v5` or `all-v5-lite` to rebuild the complete current package/image inputs and run deep offline image verification. Retain the resulting image, checksum and manifest. Historical acceptance of the nine user/session APKs does not accept a changed kernel, BSP, ROOT expansion helper or full Cardputer image.
 
 ## Rust source checks
 
@@ -186,6 +215,8 @@ Open/protected Wi-Fi, wrong credentials, the actual adapter's saved-profile reco
 ## Physical acceptance and release evidence
 
 For each board test, record SKU/revision, source SHA, image/package hashes, kernel release/ABI and relevant firmware. Start with cold boot, persistent ROOT, built-in DRM/TTY and keyboard; then verify the hardware matrix, login/UI, network/audio/power behavior and recovery. The [hardware guide](hardware.md) and [boot/update guide](boot-updates.md) contain the acceptance details.
+
+For first-card acceptance, collect `alcard-diag` from a root shell as described in [hardware](hardware.md). Use a card larger than the image, compare the first three FAT partitions and stable root identifiers before/after expansion, check `df -h /` and `/var/log/alcard-growroot.log`, then reboot normally and confirm persistent data and idempotent behavior. Separately test the pending-reboot path and interruption recovery on a disposable test card. Those are physical acceptance tasks; sparse-file results do not mark them passed.
 
 A release receipt should distinguish PASS, FAIL, BLOCKED, NOT RUN and CANCELLED, identify the tested SHA and package set, and retain failures instead of editing them away. An ignored integration test is not a pass. A composite result must name the successful subsets and prove the package/source relationship; it must not change the overall result of an earlier failed run.
 

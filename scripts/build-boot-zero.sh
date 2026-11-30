@@ -53,6 +53,9 @@ paths = [
     "board/cardputer-zero/device-tree/bmi270-bmm150.dts",
     "board/cardputer-zero/device-tree/bmi270-only.dts",
     "packaging/apk/alcard-boot-zero/README.md",
+    "scripts/boot/alcard-growroot",
+    "scripts/boot/alcard-growroot.initd",
+    "scripts/boot/alcard-diag",
 ]
 with target.open("wb") as output:
     with gzip.GzipFile(fileobj=output, mode="wb", filename="", compresslevel=9, mtime=0) as zipped:

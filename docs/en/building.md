@@ -2,9 +2,25 @@
 
 **Language:** English · [Русский](../ru/building.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-11-30
 
 This is the complete path from a checkout to signed packages and an offline Cardputer image. It uses the existing build scripts and a persistent **Alpine 3.24 aarch64** Distrobox. A successful build is not physical Cardputer acceptance; see [testing](testing.md).
+
+## Rebuild in an existing container
+
+With an already provisioned `alcard-arm64`, its existing signing key, and an updated checkout on `main`, run the following on the host. Update the matching kernel and headers together; no new container or branch is needed.
+
+```sh
+ALCARD_KERNEL_VERSION="$(python3 tools/package_metadata.py kernel-version)"
+podman exec --user 0 alcard-arm64 apk update
+podman exec --user 0 alcard-arm64 apk add --upgrade \
+  "linux-rpi=$ALCARD_KERNEL_VERSION" "linux-rpi-dev=$ALCARD_KERNEL_VERSION"
+ALCARD_DEV_ROOT=0 bash build.sh all-v5
+```
+
+Use `all-v5-lite` instead of `all-v5` for Lite. These commands build the hardware and all nine user/session APKs sequentially, create the selected full image, and run offline verification of that image. They reuse source and Cargo caches but rebuild the current packages; they do not reuse the historical CI APK set as proof of a fresh build. A missing prerequisite is an error to resolve using the setup below.
+
+The standard output is `.alcard-local/images/alcard-zero-v5-0.1.0.img`; Lite uses `alcard-zero-v5-lite-0.1.0.img`. Keep the adjacent manifest and checksum. [Installation](installation.md) contains the whole-card write commands. After writing and booting, ROOT grows to the card's available space automatically.
 
 ## Build environment
 
@@ -218,4 +234,4 @@ The builder writes `.alcard-local/qemu-aarch64/`, uses `linux-virt` and generate
 
 Do not bypass a signature, ABI or package-conflict check to obtain an image. Keep the source commit, Cargo locks, toolchain versions, resolved APK inventory, image manifest and output hashes together for acceptance. The current `alpine:3.24` tag and branch repositories can change, and disk IDs/UUIDs are generated afresh; the builder does not promise bit-for-bit identical full images.
 
-Normal images leave root locked for Hello. The explicit developer-root path is documented in [boot and updates](boot-updates.md); it currently shares the normal output filename and is not suitable for indistinguishable public release artifacts. No SD flashing command is part of this build sequence.
+Normal images leave root locked for Hello. The explicit developer-root path is documented in [boot and updates](boot-updates.md); it uses a separate `-dev.img` filename and an explicit developer-mode manifest. Card writing is a separate host action described in [installation](installation.md).

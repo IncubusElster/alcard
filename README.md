@@ -4,7 +4,7 @@
 
 Alcard is a compact **Alpine Linux distribution for M5Stack Cardputer Zero**, built around OpenRC, APK, a keyboard-operated interface and a software-rendered Wayland desktop.
 
-**Development status: experimental, hardware bring-up.** Source, signed APKs, installed services, login modes, Hello and Settings passed the full Alpine aarch64 software acceptance on commit `164878f` ([CI evidence](https://github.com/IncubusElster/alcard/actions/runs/45096681285)). Physical Cardputer Zero acceptance remains open. This repository does not yet provide a supported public image or an operational Alcard APK update channel.
+**Development status: experimental, hardware bring-up.** The historical software baseline on commit `164878f` passed full Alpine aarch64 acceptance of source, signed APKs, installed services, login modes, Hello and Settings ([CI evidence](https://github.com/IncubusElster/alcard/actions/runs/45096681285)). Physical Cardputer Zero acceptance remains open. This repository does not yet provide a supported public image or an operational Alcard APK update channel.
 
 ## What is implemented
 
@@ -15,6 +15,7 @@ Alcard is a compact **Alpine Linux distribution for M5Stack Cardputer Zero**, bu
 - Separate **graphical polkit agent** and **PAM-backed session locker**.
 - **PipeWire / WirePlumber** audio in the main Graphics session, brightness and volume controls, idle/display handling, suspend coordination and battery policy.
 - Cardputer Zero board profiles, keyboard data, Alcard Pixel fonts and signed APK/image build tooling.
+- Automatic growth of the persistent ROOT partition/filesystem to the card size, separate developer-image identity and an installed hardware diagnostics command.
 
 The user interface currently supports English, Russian and Spanish. This documentation has an English primary edition and a maintained Russian translation. The standalone graphical Settings application remains planned; the desktop Settings entry currently opens the same TUI in a terminal.
 
@@ -53,7 +54,7 @@ These checks do not build APKs or boot a VM. Builds use a prepared Alpine aarch6
 
 [Alcard CI](https://github.com/IncubusElster/alcard/actions/workflows/ci.yml) is the single verification entry point. It uses one runner, runs static/documentation preflight on changes, and adds Alpine source checks when code or build inputs change. Full package, VM and Hello acceptance is an explicit manual mode with sequential stages.
 
-**Software acceptance:** [full Alpine aarch64 acceptance on `164878f`](https://github.com/IncubusElster/alcard/actions/runs/45096681285) passed with nine freshly signed APKs, Graphics/Graphics Minimal/Console login, interactive Hello, installed Settings/NetworkManager and reboot persistence. Real daemon and virtual Ethernet behavior are distinguished from simulated BlueZ peers and device-specific fixtures in the CI receipts. Later documentation-only commits do not revalidate the binary image. Physical Cardputer display/input, radio, audio, suspend, battery and energy acceptance remain open.
+**Historical software acceptance:** [full Alpine aarch64 acceptance on `164878f`](https://github.com/IncubusElster/alcard/actions/runs/45096681285) passed with nine freshly signed APKs, Graphics/Graphics Minimal/Console login, interactive Hello, installed Settings/NetworkManager and reboot persistence. Real daemon and virtual Ethernet behavior are distinguished from simulated BlueZ peers and device-specific fixtures in the CI receipts. The current kernel/BSP, ROOT expansion and image-tooling changes are newer than that baseline. Fresh package/image checks must identify the new source and artifacts; the old nine APKs do not validate them. Physical Cardputer display/input, radio, audio, suspend, battery and energy acceptance remain open.
 
 The [source preview notes](RELEASE_NOTES.md) describe the first source-only publication. The [current status](docs/en/status.md) separates implemented features, automated checks and release limitations. Follow the [roadmap](docs/en/roadmap.md) for remaining work and [packaging](docs/en/packaging.md) for current package inputs.
 

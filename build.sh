@@ -11,6 +11,8 @@ usage() {
 Usage: ./build.sh <command>
 
 Commands:
+  all-v5            Rebuild all v5 APKs, build the image, then verify it
+  all-v5-lite       Rebuild all v5 Lite APKs, build the image, then verify it
   audit             Static check of scripts, APKBUILD and full-image package graph
   doctor            Check ARM64 Distrobox/kernel-module build environment
   kmods             Build alcard-kmods-rpi in persistent Distrobox
@@ -66,6 +68,8 @@ HELP
 case "$1" in
   help|-h|--help) usage; exit 0 ;;
   audit)          exec bash "$PROJECT_ROOT/scripts/audit-build.sh" ;;
+  all-v5)         exec bash "$PROJECT_ROOT/scripts/build-all-zero.sh" v5 ;;
+  all-v5-lite)    exec bash "$PROJECT_ROOT/scripts/build-all-zero.sh" v5-lite ;;
   doctor)         worker='build-kmods-rpi.sh'; stage='check' ;;
   kmods)          worker='build-kmods-rpi.sh'; stage='build' ;;
   firmware-check) worker='build-firmware-zero.sh'; stage='check' ;;

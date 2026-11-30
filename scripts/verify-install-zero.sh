@@ -121,7 +121,7 @@ EOF
     base="$TESTROOT/usr/lib/modules/$ABI/extra/alcard"
     [[ -d "$base" ]] || fail 'Wrong module install directory'
     count="$(find "$base" -type f -name '*.ko' | wc -l | tr -d ' ')"
-    [[ "$count" -eq 12 ]] || fail "Expected 12 external modules, found $count"
+    [[ "$count" -eq 13 ]] || fail "Expected 13 external modules, found $count"
     for mod in "$base"/*.ko; do
         [[ "$(modinfo -F vermagic "$mod" | cut -d ' ' -f1)" == "$ABI" ]] ||
             fail "Kernel ABI mismatch: $mod"
@@ -141,12 +141,12 @@ EOF
     # --no-scripts prevents package hooks and trigger execution in the
     # non-bootable rootfs; generate and inspect module dependency metadata here.
     log "Running depmod against isolated rootfs, ABI $ABI"
-    depmod -b "$TESTROOT" -a "$ABI" ||
+    depmod -b "$TESTROOT" -m /usr/lib/modules -a "$ABI" ||
         fail 'depmod failed for the isolated rootfs'
     [[ -s "$TESTROOT/usr/lib/modules/$ABI/modules.dep" ||
        -s "$TESTROOT/lib/modules/$ABI/modules.dep" ]] ||
         fail 'modules.dep not generated'
-    log "PASS: $BOARD pulled common BSP, all 12 modules and depmod"
+    log "PASS: $BOARD pulled common BSP, all 13 modules and depmod"
     log "Test rootfs remains at: ${TESTROOT#"$ROOT"/}"
     log 'This rootfs is not a bootable installed image; boot FAT, initramfs and hardware remain unverified.'
 }

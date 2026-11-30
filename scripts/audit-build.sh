@@ -13,6 +13,7 @@ echo "==> Checking POSIX firstboot and Wayland scripts"
 for script in scripts/hello/tty1-dispatch scripts/hello/firstboot-init \
   scripts/hello/start-session scripts/wayland/autostart \
   scripts/wayland/wayland-session scripts/wayland/shell-session \
+  scripts/boot/alcard-growroot scripts/boot/alcard-growroot.initd scripts/boot/alcard-diag \
   scripts/wayland/session-client scripts/wayland/audio-session scripts/test-session-apk-native.sh; do
   sh -n "$script" || fail "POSIX syntax: $script"
 done
@@ -32,7 +33,7 @@ for path in (list(root.glob("tools/**/*.py")) + list(root.glob("scripts/**/*.py"
              + list(root.glob("keyboard-zero/*.py"))):
     ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 main = (root/"build.sh").read_text()
-for name in ("keyboard", "keyboard-check", "hello", "fonts", "fonts-gui", "desktop", "qemu-hello",
+for name in ("all-v5", "all-v5-lite", "keyboard", "keyboard-check", "hello", "fonts", "fonts-gui", "desktop", "qemu-hello",
              "shell-apk-check", "shell-apks", "shell-install-verify",
              "image-v5", "image-v5-lite", "image-verify-v5", "image-verify-lite"):
     if f"{name})" not in main:
@@ -40,6 +41,9 @@ for name in ("keyboard", "keyboard-check", "hello", "fonts", "fonts-gui", "deskt
 required = [
     "tools/build-alcard-fonts.py", "tools/ensure-greetd-user.py",
     "tools/package_metadata.py", "scripts/package-metadata.sh",
+    "tools/image_identity.py", "tools/test-image-identity.py", "tools/test-growroot.py",
+    "scripts/build-all-zero.sh", "scripts/boot/alcard-growroot", "scripts/boot/alcard-growroot.initd",
+    "scripts/boot/alcard-diag",
     "scripts/hello/tty1-dispatch", "scripts/hello/firstboot-init",
     "scripts/hello/start-session", "scripts/hello/alcard-greetd.toml",
     "scripts/wayland/foot.ini", "scripts/wayland/wayland-session",

@@ -49,7 +49,8 @@ check_packages() {
     local mods="$PAYLOAD/usr/lib/modules/$ABI/extra/alcard"
     [ -d "$mods" ] || fail 'Missing kernel module directory'
     n="$(find "$mods" -type f -name '*.ko' | wc -l | tr -d ' ')"
-    [ "$n" -eq 12 ] || fail "Expected 12 kernel modules; got $n"
+    [ "$n" -eq 13 ] || fail "Expected 13 kernel modules; got $n"
+    [ -f "$mods/powerfail_suo.ko" ] || fail 'Missing physical power-switch driver'
     for f in "$mods"/*.ko; do
         v="$(modinfo -F vermagic "$f" | cut -d ' ' -f1)"
         [ "$v" = "$ABI" ] || fail "Invalid vermagic $v: $f"
@@ -78,7 +79,7 @@ check_packages() {
         ! grep -Eq '^dtoverlay=(alcard-bmi270|imx219)' "$cfg" ||
             fail 'Lite profile enables absent IMU/camera'
     fi
-    log "PASS: $BOARD, signatures, 12 modules, firmware, notices and DTBO"
+    log "PASS: $BOARD, signatures, 13 modules, firmware, notices and DTBO"
 }
 
 check_dt() {
@@ -99,6 +100,20 @@ check_dt() {
         fail "Wrong LCD compatible: $compat"
     [ "$(fdtget -t x "$t" "$bus/display@0" reg)" = 0 ] || fail 'LCD not on CS0'
     [ "$(fdtget -t s "$t" "$bus/spidev@0" status)" = disabled ] || fail 'spidev@0 active'
+    [ "$(fdtget -t s "$t" /powerfail status)" = okay ] || fail 'Power-switch node disabled'
+    [ "$(fdtget -t s "$t" /powerfail compatible)" = cardputerzero,powerfail-suo ] ||
+        fail 'Wrong power-switch driver binding'
+    [ "$(fdtget -t u "$t" /powerfail m5stack,power-hold-ms)" = 20000 ] ||
+        fail 'Physical power-switch hold must be 20 seconds'
+    [ "$(fdtget -t x "$t" /powerfail m5stack,power-controller)" = \
+        "$(fdtget -t x "$t" /soc/i2c@7e804000/gpio@4f phandle)" ] ||
+        fail 'Power-switch controller must reference the M5IOE1'
+    ! fdtget "$t" /powerfail disabled-gpios >/dev/null 2>&1 ||
+        fail 'Power-switch driver must not claim the LCD reset GPIO'
+    fdtget -p "$t" /soc/mmcnr@7e300000/wifi@1 | grep -qx 'brcm,ccode-map-trivial' ||
+        fail 'Missing CYW43439 ISO country mapping'
+    ! fdtget "$t" /soc/i2c@7e804000/fuel-gauge@55 ti,use-external-ntc >/dev/null 2>&1 ||
+        fail 'v5 battery must use the reviewed upstream temperature profile'
     if [[ "$PROFILE" == v5 ]]; then
         [ "$(fdtget -t s "$t" /magnetometer compatible)" = bosch,bmm150-bmi270 ] ||
             fail 'BMM150 bridge missing'
@@ -110,7 +125,7 @@ check_dt() {
         ! fdtget "$t" /soc/i2c@7e804000/imu@68 compatible >/dev/null 2>&1 ||
             fail 'Lite has unexpected BMI270'
     fi
-    log "PASS: CM0 DT + $PROFILE overlays (LCD CS0, spidev disabled, IMU as specified)"
+    log "PASS: CM0 DT + $PROFILE overlays (LCD, power switch, battery, Wi-Fi and IMU)"
 }
 
 kconfig() {
@@ -127,7 +142,7 @@ check_kernel() {
         CONFIG_DRM CONFIG_DRM_MIPI_DBI CONFIG_DRM_PANEL_MIPI_DBI \
         CONFIG_DRM_FBDEV_EMULATION CONFIG_FRAMEBUFFER_CONSOLE \
         CONFIG_VT CONFIG_VT_CONSOLE CONFIG_SPI CONFIG_SPI_BCM2835 \
-        CONFIG_FW_LOADER CONFIG_BACKLIGHT_CLASS_DEVICE CONFIG_PWM; do
+        CONFIG_FW_LOADER CONFIG_BACKLIGHT_CLASS_DEVICE CONFIG_PWM CONFIG_MAGIC_SYSRQ; do
         v="$(kconfig "$key")"
         printf '    %-39s %s\n' "$key" "$v"
         case "$v" in y|m) ;; *) bad=1 ;; esac

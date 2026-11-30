@@ -2,7 +2,7 @@
 
 ## English
 
-Builds the twelve external vendor modules against the pinned Alpine linux-rpi ABI from M5Stack revision 4f7aeee9fc103ebb03d22cac476bb191ecfb321e, with the retained local patch. It does not replace upstream DRM with the vendor fbdev display driver. Kernel/BSP updates must stay coordinated, and the BQ27xxx/BQ27220 binding conflict requires the checks described in the hardware guide.
+Builds the thirteen external vendor modules against the pinned Alpine linux-rpi ABI from M5Stack revision a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4, with tracked AUX-address, keyboard and OpenRC power-switch patches. It does not replace upstream DRM with the vendor fbdev display driver. Kernel/BSP updates must stay coordinated, and the BQ27xxx/BQ27220 binding conflict requires the checks described in the hardware guide.
 
 - [Current component guide](https://github.com/IncubusElster/alcard/blob/main/docs/en/hardware.md).
 - [Related contract](https://github.com/IncubusElster/alcard/blob/main/docs/en/building.md).
@@ -11,7 +11,7 @@ Builds the twelve external vendor modules against the pinned Alpine linux-rpi AB
 
 ## Русский
 
-Собирает двенадцать внешних модулей производителя под зафиксированный ABI Alpine linux-rpi из M5Stack revision 4f7aeee9fc103ebb03d22cac476bb191ecfb321e с сохранённым локальным патчем. Не заменяет upstream DRM драйвером fbdev производителя. Обновления ядра/BSP должны оставаться согласованными; конфликт binding BQ27xxx/BQ27220 требует проверок из аппаратного руководства.
+Собирает тринадцать внешних модулей производителя под зафиксированный ABI Alpine linux-rpi из M5Stack revision a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4 с отслеживаемыми патчами AUX-адреса, клавиатуры и физического выключателя для OpenRC. Не заменяет upstream DRM драйвером fbdev производителя. Обновления ядра/BSP должны оставаться согласованными; конфликт binding BQ27xxx/BQ27220 требует проверок из аппаратного руководства.
 
 - [Действующее руководство компонента](https://github.com/IncubusElster/alcard/blob/main/docs/ru/hardware.md).
 - [Связанный контракт](https://github.com/IncubusElster/alcard/blob/main/docs/ru/building.md).

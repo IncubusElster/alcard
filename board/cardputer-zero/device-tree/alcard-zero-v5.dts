@@ -1,9 +1,9 @@
-/* Alcard Zero v5 board overlay, adapted from M5Stack BSP 4f7aeee9fc103ebb03d22cac476bb191ecfb321e.
+/* Alcard Zero v5 board overlay, adapted from M5Stack BSP a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4.
  * Original: modules/CardputerZero/cardputerzero-v5-overlay.dts
  * SPDX-License-Identifier: GPL-2.0-only
  * DRM: upstream panel-mipi-dbi, firmware in alcard-firmware-zero.
  * No LCD reset GPIO is asserted until physical wiring is verified.
- * Powerfail driver intentionally disabled pending ext4 power-off review.
+ * Power switch: reviewed orderly-shutdown backport with M5IOE1 hold-up.
  */
 // Definitions for ES8389 Audio HAT
 /dts-v1/;
@@ -293,15 +293,19 @@
         __overlay__ {
 
             powerfail {
-                /* Disabled: vendor power-loss handler is not approved for ext4 yet. */
-                status = "disabled";
+                status = "okay";
                 compatible = "cardputerzero,powerfail-suo";
                 debounce-ms = <500>;
                 interrupt-parent = <&gpio>;
                 interrupts = <6 2>; /* Interrupt IO, falling-edge trigger  */
                 irq-gpios = <&gpio 6 0>; /* Interrupt IO, falling-edge trigger */
                 backlight = <&backlight_pwm>;
-                disabled-gpios = <&m5ioe1 11 1>;
+                /* Hold power while /sbin/poweroff runs OpenRC shutdown.
+                 * M5IOE1 GPIO11 is LCD reset, not the power latch; leave it
+                 * unclaimed here, as on the upstream DRM panel path.
+                 */
+                m5stack,power-controller = <&m5ioe1>;
+                m5stack,power-hold-ms = <20000>;
             };
 
             es8390_mclk: es8390_mclk {
@@ -506,6 +510,16 @@
                 spi-chip-select = <2>;
                 status = "okay";
             };
+        };
+    };
+
+    /* CYW43439 needs an explicit ISO country mapping. The configured radio
+     * country comes from userspace, independently of locale and timezone.
+     */
+    fragment@7 {
+        target-path = "/soc/mmcnr@7e300000/wifi@1";
+        __overlay__ {
+            brcm,ccode-map-trivial;
         };
     };
 };

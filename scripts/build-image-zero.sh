@@ -16,6 +16,13 @@ case "$2" in
   *) die 'Usage: build-image-zero.sh check|build v5|v5-lite' ;;
 esac
 case "$1" in check|build) ;; *) die 'Unknown operation' ;; esac
+case ${ALCARD_DEV_ROOT:-0} in
+  0) VARIANT=normal; IMAGE_SUFFIX= ;;
+  1) VARIANT=developer; IMAGE_SUFFIX=-dev ;;
+  *) die 'ALCARD_DEV_ROOT must be 0 or 1' ;;
+esac
+[[ -z ${ALCARD_DEV_SSH_KEY:-} || "$VARIANT" == developer ]] ||
+    die 'ALCARD_DEV_SSH_KEY requires ALCARD_DEV_ROOT=1'
 
 # Root is confined to the existing rootless Podman container. No host sudo.
 if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
@@ -24,6 +31,7 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
     [[ -n "$box" ]] || die "Empty ALCARD_BUILD_BOX"
     exec podman exec --user 0 -e ALCARD_IMAGE_CONTAINER_ROOT=1 \
         -e "ALCARD_DEV_ROOT=${ALCARD_DEV_ROOT:-0}" \
+        -e "ALCARD_DEV_SSH_KEY=${ALCARD_DEV_SSH_KEY:-}" \
         -e "ALCARD_ROOT_MIB=${ALCARD_ROOT_MIB:-2048}" \
         -e "ALCARD_SELECT_MIB=${ALCARD_SELECT_MIB:-64}" \
         -e "ALCARD_BOOT_MIB=${ALCARD_BOOT_MIB:-128}" \
@@ -31,7 +39,7 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
 fi
 [[ "$(id -u)" == 0 && "$(apk --print-arch)" == aarch64 ]] ||
     die 'Requires root within Alpine aarch64 rootless Podman container'
-for cmd in apk mkfs.vfat mkfs.ext4 mcopy mtype python3 sha256sum depmod mkinitfs du awk; do
+for cmd in apk mkfs.vfat mkfs.ext4 mcopy mtype python3 sha256sum depmod mkinitfs du awk git; do
     command -v "$cmd" >/dev/null || die "Missing build dependency: $cmd"
 done
 alcard_package_array USER_PACKAGES group user
@@ -74,6 +82,11 @@ apk --root "$SYSROOT" --arch aarch64 \
   e2fsprogs kmod util-linux eudev eudev-openrc udev-init-scripts-openrc \
   greetd greetd-agreety ||
   die 'Real sys-mode apk installation failed'
+if [[ -n ${ALCARD_DEV_SSH_KEY:-} ]]; then
+  apk --root "$SYSROOT" --arch aarch64 \
+    --keys-dir /etc/apk/keys --repositories-file "$WORK/repositories" \
+    add openssh-server openssh-server-common-openrc || die 'Developer SSH APK installation failed'
+fi
 python3 "$ROOT/tools/ensure-greetd-user.py" "$SYSROOT" ||
   die 'Could not provision isolated greetd greeter account'
 [[ -s "$SYSROOT/etc/passwd" ]] || die 'Target passwd missing'
@@ -91,13 +104,13 @@ done
 for module in m5ioe1 gpio-forwarder tca8418_keypad_m5stack \
               pwm_bl_m5stack es8389_m5stack cardputerzero-audio \
               simple-amplifier bq27xxx_battery bq27xxx_battery_i2c \
-              bmi270_core bmi270_i2c bmc150_magn_bmi270; do
+              bmi270_core bmi270_i2c bmc150_magn_bmi270 powerfail_suo; do
   [[ -s "$MODDIR/extra/alcard/$module.ko" ]] ||
     die "Target vendor kernel module absent: $module"
   grep -Eq "(^|/)extra/alcard/$module[.]ko:" "$MODDIR/modules.dep" ||
     die "modules.dep lacks entry for $module"
 done
-echo "==> Verified depmod: 12 vendor modules and dependency indexes at /usr/lib/modules/$ABI"
+echo "==> Verified depmod: 13 vendor modules and dependency indexes at /usr/lib/modules/$ABI"
 # The full image now ships labwc, Foot, greetd, fonts and runtime services.
 # Fail before image packing if the root staging tree exceeds available ext4
 # capacity. The estimate conservatively leaves 25% free for filesystem
@@ -131,6 +144,9 @@ eudev-openrc
 udev-init-scripts-openrc
 EOF
 printf '%s\n' "${SESSION_PINS[@]}" >> "$SYSROOT/etc/apk/world"
+if [[ -n ${ALCARD_DEV_SSH_KEY:-} ]]; then
+  printf '%s\n' openssh-server openssh-server-common-openrc >> "$SYSROOT/etc/apk/world"
+fi
 printf 'alcard\n' > "$SYSROOT/etc/hostname"
 cat > "$SYSROOT/etc/fstab" <<'EOF'
 LABEL=ALCARDROOT / ext4 rw,noatime 0 1
@@ -181,12 +197,12 @@ root = Path(sys.argv[1])
 # services are actually installed.
 required = {
     "sysinit": ("devfs",),
-    "boot": ("modules",),
+    "boot": ("modules", "fsck", "root", "localmount", "alcard-growroot"),
+    "shutdown": ("mount-ro", "killprocs"),
 }
 optional = {
     "sysinit": ("dmesg",),
-    "boot": ("sysctl", "hostname", "bootmisc", "fsck"),
-    "shutdown": ("mount-ro", "killprocs"),
+    "boot": ("sysctl", "hostname", "bootmisc"),
 }
 services = {level: [(name, True) for name in names]
             for level, names in required.items()}
@@ -223,36 +239,16 @@ python3 "$ROOT/tools/configure-session-services.py" "$SYSROOT"
     die "Missing Wayland session or Foot configuration"
 python3 "$ROOT/tools/verify-session-install.py" --root "$SYSROOT" --mode graphics
 # Ignore leftover local credentials unless this build explicitly enables them.
-case ${ALCARD_DEV_ROOT:-0} in 0|1) ;; *) die 'ALCARD_DEV_ROOT must be 0 or 1' ;; esac
-if [[ ${ALCARD_DEV_ROOT:-0} == 1 ]]; then
-    [[ -f "$LOCAL/dev-root-password.hash" ]] || die 'Missing developer root password hash'
-    echo 'WARNING: local dev-root-password.hash unlocks root and prevents automatic Hello on first boot' >&2
-    [[ ! -L "$LOCAL/dev-root-password.hash" ]] || die 'Unsafe password hash symlink'
-    [[ "$(stat -c %a "$LOCAL/dev-root-password.hash")" == 600 ]] ||
-        die 'dev-root-password.hash must have permission mode 0600'
-    python3 - "$SYSROOT/etc/shadow" "$LOCAL/dev-root-password.hash" <<'PY'
-from pathlib import Path
-import sys
-shadow, source = map(Path, sys.argv[1:])
-value = source.read_text().strip()
-if not value.startswith("$6$") or ":" in value or "\n" in value:
-    raise SystemExit("Expected a single SHA-512 crypt hash beginning with $6$")
-lines = shadow.read_text().splitlines()
-found = False
-for i, line in enumerate(lines):
-    fields = line.split(":")
-    if fields[0] == "root":
-        fields[1] = value
-        lines[i] = ":".join(fields)
-        found = True
-if not found:
-    raise SystemExit("Missing root shadow entry")
-shadow.write_text("\n".join(lines) + "\n")
-PY
-    echo '==> Installed developer root password hash (local console use only)'
-else
-    echo '==> Root remains locked until initial setup'
+CREDENTIAL_ARGS=(--root "$SYSROOT" --variant "$VARIANT")
+if [[ "$VARIANT" == developer ]]; then
+    CREDENTIAL_ARGS+=(--password-file "$LOCAL/dev-root-password.hash")
+    echo '==> Developer image: console root is unlocked; Hello will not run automatically'
 fi
+if [[ -n ${ALCARD_DEV_SSH_KEY:-} ]]; then
+    CREDENTIAL_ARGS+=(--ssh-key-file "$ALCARD_DEV_SSH_KEY")
+fi
+python3 "$ROOT/tools/image_identity.py" credentials "${CREDENTIAL_ARGS[@]}"
+[[ -x "$SYSROOT/sbin/poweroff" ]] || die 'Missing orderly shutdown /sbin/poweroff'
 
 
 mkinitfs -b "$SYSROOT" -o "$SYSROOT/boot/initramfs-rpi" "$ABI" || die 'Initramfs build failed'
@@ -276,14 +272,20 @@ EOF
     printf 'console=tty1 root=PARTUUID=%s-04 rootfstype=ext4 rootwait rw\n' \
         "$DISK_ID" > "$WORK/$slot/cmdline.txt"
 done
-OUTPUT="$DEST/alcard-zero-$2-$IMAGE_VERSION.img"
+IDENTITY_ARGS=(--root "$ROOT" --sysroot "$SYSROOT" --boot "$WORK/select"
+               --repo "$REPO/aarch64" --profile "$2" --variant "$VARIANT"
+               --output "$WORK/identity.json")
+[[ -z ${ALCARD_DEV_SSH_KEY:-} ]] || IDENTITY_ARGS+=(--dev-ssh)
+python3 "$ROOT/tools/image_identity.py" manifest "${IDENTITY_ARGS[@]}"
+OUTPUT="$DEST/alcard-zero-$2-$IMAGE_VERSION$IMAGE_SUFFIX.img"
 [[ ! -L "$OUTPUT" ]] || die 'Refusing symlinked output'
 python3 "$ROOT/tools/image-zero.py" pack --work "$WORK" \
   --output "$OUTPUT" --profile "$2" --disk-id "$DISK_ID" \
   --root-uuid "$ROOT_UUID" \
+  --identity "$WORK/identity.json" \
   --select-mib "$(printenv ALCARD_SELECT_MIB || echo 64)" \
   --boot-mib "$(printenv ALCARD_BOOT_MIB || echo 128)" \
   --root-mib "$(printenv ALCARD_ROOT_MIB || echo 2048)"
-(cd "$DEST"; sha256sum "alcard-zero-$2-$IMAGE_VERSION.img" > "alcard-zero-$2-$IMAGE_VERSION.img.sha256")
+(cd "$DEST"; sha256sum "$(basename "$OUTPUT")" > "$(basename "$OUTPUT").sha256")
 echo "==> Image built: $OUTPUT"
 echo '==> CM0 boot and tryboot remain unverified on hardware'
