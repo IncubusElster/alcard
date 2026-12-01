@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 pkgname=alcard-board-zero-v5
 pkgver=0.1.0
-pkgrel=4
-pkgdesc="Cardputer Zero v5 board profile (BMI270/BMM150, optional IMX219)"
+pkgrel=9
+pkgdesc="Cardputer Zero v5 board profile (BMI270/BMM150, IMX219)"
 url="https://github.com/IncubusElster/alcard"
 arch="noarch"
 license="GPL-2.0-only"
 options="!strip"
-depends="alcard-bsp-zero=0.1.0-r4 !alcard-board-zero-v5-lite"
+depends="alcard-bsp-zero=0.1.0-r6 !alcard-board-zero-v5-lite"
 source="$pkgname-$pkgver.tar.gz"
 builddir="$srcdir/$pkgname-$pkgver"
 sha512sums=""
@@ -23,8 +23,10 @@ check() {
         die "Full v5 must enable BMI270+BMM150"
     ! grep -Eq '^dtoverlay=alcard-bmi270-only(,|$)' "$cfg" ||
         die "Conflicting BMI270-only profile enabled"
-    ! grep -Eq '^dtoverlay=imx219(,|$)' "$cfg" ||
-        die "IMX219 must be opt-in until hardware test"
+    grep -qx 'dtoverlay=vc4-kms-v3d,cma-128' "$cfg" ||
+        die "Missing VC4 HDMI audio/video configuration"
+    grep -qx 'dtoverlay=imx219,rotation=0' "$cfg" ||
+        die "Missing standard v5 camera configuration"
 }
 
 package() {

@@ -41,8 +41,8 @@ if [ "${ALCARD_CI_ACCEPTANCE:-}" = 1 ]; then
 fi
 # These optional package names are a fixed list above, not caller input.
 # shellcheck disable=SC2086
-apk add --no-cache alpine-sdk cargo rust pkgconf libxkbcommon-dev wayland-dev \
-    glib-dev polkit-elogind-dev linux-pam-dev python3 py3-fonttools py3-pillow \
+apk add --no-cache alpine-sdk cargo rust pkgconf libxkbcommon-dev gstreamer-dev wayland-dev \
+    glib-dev polkit-elogind-dev linux-pam-dev python3 python3-dev py3-setuptools py3-fonttools py3-pillow \
     kbd bash dbus labwc foot grim wlr-randr wtype util-linux $acceptance_dependencies
 python3 /work/tools/test-session-client.py --shell /bin/ash > "$EVIDENCE/supervisor.log" 2>&1 || {
     cat "$EVIDENCE/supervisor.log"
@@ -104,6 +104,7 @@ bash scripts/build-fonts-console.sh build
 bash scripts/build-wayland-apk.sh build fonts-gui
 bash scripts/build-wayland-apk.sh build desktop
 bash scripts/build-hello.sh build
+bash scripts/build-meshterm.sh build
 bash scripts/build-shell-apk.sh build all
 BUILD
 chmod 755 /tmp/alcard-build-session-packages
@@ -121,12 +122,21 @@ cat "$EVIDENCE/install.log"
 python3 "$SOURCE/tools/verify-production-build.py" installed \
     "$SOURCE/.alcard-local/session-install/rootfs" "$SOURCE/.alcard-local/cargo-target"
 
+# The packaged client must resolve its Python, radio and font dependencies in
+# the clean installed root without user site-packages, a Wayland session or RF.
+chroot "$SOURCE/.alcard-local/session-install/rootfs" sh -ec '
+    meshterm --version
+    PYTHONPATH=/usr/lib/alcard/meshterm python3 -Ps -c "import spidev, periphery, usb.core; from openhop_core.hardware import sx1262_wrapper; from bleak.backends.bluezdbus.client import BleakClientBlueZDBus"
+    FONTCONFIG_FILE=/usr/share/alcard/meshterm/fonts.conf fc-match -f "%{file}" Terminus:pixelsize=12 | grep -q "/ter-u12n.otb$"
+'
+
 # Install the same signed artifacts into this disposable container for a real
 # Wayland smoke. The preceding rootfs verification still tests a clean solver.
 session_pins="$(python3 "$SOURCE/tools/package_metadata.py" pin --group session-roots)"
 # Metadata contains validated APK tokens; split its one-token-per-line output.
 # shellcheck disable=SC2086
 apk --repositories-file "$SOURCE/.alcard-local/session-install/repositories" add $session_pins
+gst-launch-1.0 -q videotestsrc num-buffers=3 is-live=true ! alcardcaptureclock ! fakesink
 # A successful Shell build is not proof that its separate radio helper was
 # staged, signed and installed. Tie both binaries and every radio asset to
 # this build, the exact package archive, the clean solver root and runtime.
@@ -417,4 +427,4 @@ for _ in range(100):
     time.sleep(.1)
 assert not alive, f'Installed session left live test-user processes: {alive}'
 PY
-printf '%s\n' 'PASS: nine signed runtime APKs, clean rootfs installation and installed-session smoke.' >> "$EVIDENCE/manifest.txt"
+printf '%s\n' 'PASS: eleven signed runtime APKs, clean rootfs installation and installed-session smoke.' >> "$EVIDENCE/manifest.txt"

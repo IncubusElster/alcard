@@ -468,7 +468,7 @@ class Acceptance:
             'GUI removal is allowed only after the actual session has logged out')
         # This is a disposable package-removal condition, not a second Hello
         # Apply or an assertion that Settings offers session migration.
-        targets = ('alcard-desktop-shell', 'alcard-shell', 'alcard-polkit-agent',
+        targets = ('alcard-meshterm', 'alcard-camera', 'alcard-desktop-shell', 'alcard-shell', 'alcard-polkit-agent',
                    'alcard-lock', 'alcard-desktop-minimal', 'alcard-fonts-gui',
                    'greetd-agreety', 'greetd')
         installed = [name for name in targets if self.command(

@@ -1,0 +1,45 @@
+#!/bin/sh
+# Each invocation owns one GStreamer pipeline. stdout carries only RGBA pixels.
+set -eu
+umask 077
+case "$1" in
+photo)
+    export LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/still.yaml
+    exec gst-launch-1.0 -qe libcamerasrc src::stream-role=still-capture ! video/x-raw,format=I420,width=3280,height=2464 ! identity eos-after=13 ! jpegenc ! multifilesink max-files=1 location=frame-%02d.jpg
+    ;;
+view-photo|view-video)
+    width=256
+    [ "$1" = view-video ] || width=192
+    set -- libcamerasrc ! "video/x-raw,format=I420,width=$width,height=144,framerate=15/1" ! queue leaky=downstream max-size-buffers=1
+    ;;
+720p|1080p)
+    export LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/video.yaml
+    case "$1" in 720p) w=1280; h=720; profile=high;; 1080p) w=1920; h=1080; profile=baseline;; esac
+    mic=$(pactl get-default-source)
+    case "$mic" in ''|*.monitor) echo 'No microphone input' >&2; exit 1;; esac
+    # Calibrated for the onboard MEMS mic with the v5 no-jack PGA preset.
+    # Keep samples floating point through gain and soft limiting.
+    set --
+    case "$mic" in
+        alsa_input.platform-sound.*)
+            if LC_ALL=C amixer -c ES8389Audio cget "iface=CARD,name=Headphones Jack" 2>/dev/null | grep -q ': values=off$'; then
+                set -- audiocheblimit mode=high-pass cutoff=70 poles=2 ! volume volume-full-range=12.59 ! rglimiter ! volume volume=0.89 !
+            fi
+            ;;
+    esac
+    # Stamp camera frames before queuing on the same system clock as audio.
+    # This also handles the unsigned timestamp wrap seen at stream startup.
+    # Release encoded buffers promptly to keep the V4L2 DMA pool bounded.
+    set -- libcamerasrc name=c c.src ! "video/x-raw,format=I420,width=$w,height=$h,framerate=36/1,colorimetry=bt709" ! alcardcaptureclock ! capssetter caps=video/x-raw,framerate=30/1 ! queue max-size-buffers=2 ! v4l2h264enc extra-controls="controls,repeat_sequence_header=1,video_bitrate=6000000" ! "video/x-h264,profile=$profile,level=(string)4" ! h264parse ! queue max-size-buffers=2 ! mux.video_0 \
+      pulsesrc provide-clock=false "device=$mic" ! queue ! audioconvert ! audioresample ! audio/x-raw,format=F32LE,rate=48000,channels=1 ! "$@" audioconvert ! audio/x-raw,format=S16LE ! voaacenc bitrate=96000 ! aacparse ! queue ! mux.audio_0 mp4mux interleave-time=0 name=mux ! filesink location=record.mp4 \
+      c.src_0 ! video/x-raw,format=I420,width=256,height=144,framerate=36/1,colorimetry=bt709 ! queue leaky=downstream max-size-buffers=1 ! alcardcaptureclock ! videorate drop-only=true ! video/x-raw,framerate=15/1
+    ;;
+thumbnail)
+    exec gst-launch-1.0 -qe playbin flags=video "uri=$2" 'video-sink=videoconvert ! videoscale add-borders=true ! video/x-raw,format=RGBA,width=72,height=40,pixel-aspect-ratio=1/1 ! identity eos-after=2 ! fdsink fd=1 sync=false'
+    ;;
+show)
+    exec gst-launch-1.0 -qe playbin "uri=$2" 'video-sink=videoconvert ! videoscale add-borders=true ! video/x-raw,format=RGBA,width=256,height=144,pixel-aspect-ratio=1/1 ! fdsink fd=1 sync=true' audio-sink=pulsesink
+    ;;
+*) exit 2 ;;
+esac
+exec gst-launch-1.0 -qe "$@" ! videoconvert ! video/x-raw,format=RGBA ! fdsink fd=1 sync=false

@@ -12,22 +12,27 @@ app = root / 'rust/apps/alcard-shell'
 errors = []
 
 
-def production_source(project):
+def production_source(directory, *, exclude=None):
     """Inspect nested implementation modules as well as crate-root modules."""
     return '\n'.join(
         path.read_text()
-        for path in sorted((project / 'src').rglob('*.rs'))
+        for path in sorted(directory.rglob('*.rs'))
+        if exclude not in path.parents
         if 'unit_tests' not in path.parts and path.name != 'integration.rs'
     )
 
 
-source = production_source(app)
+camera_dir = app / 'src/bin/alcard-camera'
+shell_source = production_source(app / 'src', exclude=camera_dir)
+camera_source = production_source(camera_dir)
+source = shell_source + '\n' + camera_source
 for pattern in (r'\bwinit\b', r'\bsoftbuffer\b', r'\bstruct\s+Canvas\b',
                 r'\bdraw_scaled\b', r'\bEventLoopProxy\b', r'\bmemfd_create\b', r'\bnix::poll\b'):
     if re.search(pattern, source):
         errors.append(f'legacy source pattern: {pattern}')
-if source.count('Connection::connect_to_env(') != 1:
-    errors.append('Shell must have exactly one Wayland connection')
+for client, implementation in [('Shell', shell_source), ('Camera', camera_source)]:
+    if implementation.count('Connection::connect_to_env(') != 1:
+        errors.append(f'{client} must have exactly one Wayland connection')
 for name in ('wayland.rs', 'render.rs', 'input.rs'):
     if not (app / 'src' / name).is_file():
         errors.append(f'missing module: {name}')
@@ -59,7 +64,7 @@ locker = root / 'rust/apps/alcard-lock'
 for name in ('main.rs', 'gui.rs', 'render.rs', 'ui.rs', 'authentication.rs', 'protocol.rs', 'secret.rs'):
     if not (locker / 'src' / name).is_file():
         errors.append(f'missing locker module: {name}')
-lock_source = production_source(locker)
+lock_source = production_source(locker / 'src')
 if lock_source.count('Connection::connect_to_env(') != 1:
     errors.append('Locker must have exactly one Wayland connection')
 lock_metadata = resolve(locker)

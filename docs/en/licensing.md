@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/licensing.md)
 
-> Scope: current source tree · Updated: 2026-11-30
+> Scope: current source tree · Updated: 2026-12-01
 
 ## Project license
 
@@ -37,6 +37,8 @@ The generator's GPL license covers the software; it does not replace the CC0 des
 The BMI270 bytes fetched from the firmware recipe’s retained M5Stack pin `4f7aeee9fc103ebb03d22cac476bb191ecfb321e` match `bmi270_config_file[]` in Bosch [bmi270.c](https://github.com/boschsensortec/BMI270_SensorAPI/blob/41129fcfe39c583ee5462d79195741945d51c1fe/bmi270.c) at `41129fcfe39c583ee5462d79195741945d51c1fe`. Their SHA-256 is `2d75e68e343a13ff99be98261dfbd99d9e8c6f267da9e3c5aeb883276ad178db`. The recipe checks this exact identity; the verification does not cover arbitrary vendor firmware.
 
 The display table is adapted from M5Stack and converted to the Linux MIPI DBI initialization format. Its original source and selected panel functions are recorded in [st7789v3.toml](../../board/cardputer-zero/firmware/st7789v3.toml). Source attribution and successful conversion are independent from the still-open physical display acceptance.
+
+MeshTerm retains its upstream Apache-2.0 license, NOTICE and bundled font license. Its private MIT/BSD Python dependencies and the separate Alpine Terminus package are identified in the [third-party notices](../../THIRD_PARTY_NOTICES.md).
 
 ## Publishing source and distributing binaries
 

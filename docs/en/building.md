@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/building.md)
 
-> Scope: current source tree · Updated: 2026-11-30
+> Scope: current source tree · Updated: 2026-12-01
 
 This is the complete path from a checkout to signed packages and an offline Cardputer image. It uses the existing build scripts and a persistent **Alpine 3.24 aarch64** Distrobox. A successful build is not physical Cardputer acceptance; see [testing](testing.md).
 
@@ -18,7 +18,7 @@ podman exec --user 0 alcard-arm64 apk add --upgrade \
 ALCARD_DEV_ROOT=0 bash build.sh all-v5
 ```
 
-Use `all-v5-lite` instead of `all-v5` for Lite. These commands build the hardware and all nine user/session APKs sequentially, create the selected full image, and run offline verification of that image. They reuse source and Cargo caches but rebuild the current packages; they do not reuse the historical CI APK set as proof of a fresh build. A missing prerequisite is an error to resolve using the setup below.
+Use `all-v5-lite` instead of `all-v5` for Lite. These commands build the hardware and all eleven user/session APKs sequentially, create the selected full image, and run offline verification of that image. They reuse source and Cargo caches but rebuild the current packages; they do not reuse the historical CI APK set as proof of a fresh build. A missing prerequisite is an error to resolve using the setup below.
 
 The standard output is `.alcard-local/images/alcard-zero-v5-0.1.0.img`; Lite uses `alcard-zero-v5-lite-0.1.0.img`. Keep the adjacent manifest and checksum. [Installation](installation.md) contains the whole-card write commands. After writing and booting, ROOT grows to the card's available space automatically.
 
@@ -70,8 +70,8 @@ podman exec --user 0 alcard-arm64 apk add \
   bc perl bison flex openssl-dev elfutils-dev \
   "linux-rpi=$ALCARD_KERNEL_VERSION" "linux-rpi-dev=$ALCARD_KERNEL_VERSION" \
   cargo rust rustfmt rust-clippy pkgconf \
-  libxkbcommon-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
-  py3-fonttools py3-pillow kbd \
+  libxkbcommon-dev gstreamer-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
+  python3-dev py3-setuptools py3-fonttools py3-pillow kbd \
   dosfstools e2fsprogs e2fsprogs-extra mtools mkinitfs cpio
 ```
 
@@ -160,7 +160,7 @@ The module builder selects providers from the exact kernel `.config` and `Module
 
 For a QEMU-only userland exercise, the next section is sufficient; the Cardputer BSP is not the kernel used by the virtual machine.
 
-## Build all nine user/session packages
+## Build all eleven user/session packages
 
 Run these commands from the repository root on the host, as the normal user:
 
@@ -175,20 +175,23 @@ bash build.sh desktop-check
 bash build.sh desktop
 bash build.sh hello-check
 bash build.sh hello
+bash build.sh meshterm-apk
 bash build.sh shell-apk-check
 bash build.sh shell-apks
 bash build.sh shell-install-verify
 ```
 
-The first five build commands produce keyboard, console fonts, GUI fonts, minimal desktop and Hello. `shell-apks` adds Shell, polkit-agent, locker and the primary desktop session. These nine packages are all required by the current full image builders; choosing Console is a firstboot action, not a separate image-build toggle.
+The first five build commands produce keyboard, console fonts, GUI fonts, minimal desktop and Hello. `meshterm-apk` builds the pinned MeshTerm client and its SPI extension. `shell-apks` adds Shell, Camera, polkit-agent, locker and the primary desktop session. These eleven packages are all required by the current full image builders; choosing Console is a firstboot action, not a separate image-build toggle.
 
 Output is `.alcard-local/packages/alcard/aarch64/`, including architecture-independent packages stored in the aarch64 repository. The metadata commands in [packaging](packaging.md) show expected revisions and filenames directly from APKBUILD. `shell-install-verify` verifies signatures and performs a real isolated installation into `.alcard-local/session-install/rootfs/`, checking package ownership, permissions, AArch64/musl ELF, libraries and authentication helpers. It uses container root, not host root.
 
-Release builds use committed Cargo locks and `--release --locked --bins`. The production verifier rejects test/example/benchmark artifacts and compares installed programs with the release outputs. Native test compilation is a separate activity; use [testing](testing.md) rather than changing production build flags.
+Release builds use committed Cargo locks and `--release --locked`. The production verifier rejects test/example/benchmark artifacts and compares installed programs with the release outputs. Native test compilation is a separate activity; use [testing](testing.md) rather than changing production build flags.
+
+Use `bash build.sh camera-apk` to rebuild just the standalone camera package.
 
 ## Build and verify Cardputer images
 
-After both the hardware packages and the nine user/session packages are available:
+After both the hardware packages and the eleven user/session packages are available:
 
 ```sh
 bash build.sh image-check-v5

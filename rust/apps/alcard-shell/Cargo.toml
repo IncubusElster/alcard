@@ -13,6 +13,7 @@ publish = false
 resolver = "2"
 
 [dependencies]
+alcard-input = { path = "../../crates/alcard-input" }
 alcard-l10n = { path = "../../crates/alcard-l10n" }
 alcard-settings-core = { path = "../../crates/alcard-settings-core" }
 smithay-client-toolkit = { version = "=0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
@@ -23,7 +24,7 @@ alcard-lock-state = { path = "../../crates/alcard-lock-state" }
 futures-lite = "2.6.1"
 wayland-client = "0.31.15"
 wayland-protocols-wlr = { version = "0.3.12", features = ["client"] }
-nix = { version = "0.32.0", default-features = false, features = ["socket", "user", "net"] }
+nix = { version = "0.32.0", default-features = false, features = ["socket", "user", "net", "signal", "fs"] }
 zbus = { version = "6.3.0", default-features = false, features = ["default-rt", "proxy", "service"] }
 zruntime = { version = "0.2.3", default-features = false, features = ["runtime", "helper"] }
 png = "=0.18.1"

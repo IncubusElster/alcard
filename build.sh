@@ -36,7 +36,9 @@ Commands:
   polkit-check      Test graphical polkit agent in the existing ARM64 Distrobox
   lock-check        Test session locker and PAM client in the existing ARM64 Distrobox
   shell-apk-check   Check native Shell, agent, locker and session APK prerequisites
-  shell-apks        Build signed Shell, agent, locker and desktop-shell APKs
+  meshterm-apk       Build the Cardputer Zero MeshTerm APK
+  camera-apk        Build the standalone camera APK
+  shell-apks        Build signed Shell, camera, agent, locker and desktop-shell APKs
   shell-install-verify Install signed session APKs in a disposable Alpine rootfs
   desktop-check     Check optional labwc / foot profile dependencies
   desktop           Build signed alcard-desktop-minimal Wayland package
@@ -92,6 +94,8 @@ case "$1" in
   polkit-check)    worker='check-polkit.sh'; stage='check' ;;
   lock-check)      worker='check-lock.sh'; stage='check' ;;
   shell-apk-check)  worker='build-shell-apk.sh'; stage='check'; profile='all' ;;
+  meshterm-apk)     worker='build-meshterm.sh'; stage='build' ;;
+  camera-apk)       worker='build-shell-apk.sh'; stage='build'; profile='camera' ;;
   shell-apks)       worker='build-shell-apk.sh'; stage='build'; profile='all' ;;
   shell-install-verify) worker='verify-session-install.sh'; stage='install' ;;
   desktop-check)   worker='build-wayland-apk.sh'; stage='check'; profile='desktop' ;;

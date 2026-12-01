@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Cardputer Zero expansion ports. SPI0 CS0 belongs to the built-in display.
+ACTION!="add|change", GOTO="alcard_cap_end"
+SUBSYSTEM=="spidev", KERNEL=="spidev0.1", KERNELS=="3f204000.spi", GROUP="alcard-cap", MODE="0660"
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-1", KERNELS=="3f804000.i2c", GROUP="alcard-cap", MODE="0660"
+SUBSYSTEM=="gpio", KERNEL=="gpiochip[0-9]*", KERNELS=="3f200000.gpio", GROUP="alcard-cap", MODE="0660"
+# Keep dialout access for the header UART and USB serial adapters.
+SUBSYSTEM=="tty", KERNEL=="ttyS[0-9]*", KERNELS=="3f215040.serial", RUN+="/usr/bin/setfacl -m g:alcard-cap:rw $devnode"
+# The internal hub routes port 1 to Ethernet and ports 2/3/4 to USB-A, USB-C1 and EXT.
+DEVPATH!="/devices/platform/soc/3f980000.usb/*", GOTO="alcard_cap_leds"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{devpath}=="1.[234]|1.[234].*", RUN+="/usr/bin/setfacl -m g:alcard-cap:rw $devnode"
+SUBSYSTEM=="tty", KERNEL=="ttyUSB[0-9]*|ttyACM[0-9]*", ATTRS{devpath}=="1.[234]|1.[234].*", RUN+="/usr/bin/setfacl -m g:alcard-cap:rw $devnode"
+LABEL="alcard_cap_leds"
+# Apply after brightnessctl sets the input group. Leave power and mux values to the app.
+SUBSYSTEM=="leds", KERNEL=="ext_5v_out|ext_usb_gpio_fun|grove_5v_out|grove_fun", RUN+="/bin/chgrp alcard-cap /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"
+LABEL="alcard_cap_end"

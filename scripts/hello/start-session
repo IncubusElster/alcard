@@ -10,7 +10,16 @@ fi
 case "$session" in
     alcard-shell)
         [ -x /usr/libexec/alcard/shell-session ] || exit 1
-        exec /usr/libexec/alcard/shell-session
+        # agreety leaves the Linux VT caret visible after authentication.
+        # Keep the fd for the same tty across the compositor session.
+        if [ -t 0 ]; then
+            exec 3>/dev/tty
+            trap 'printf "\033[?25h" >&3' EXIT
+            trap 'exit 1' HUP INT TERM
+            printf '\033[?25l' >&3
+        fi
+        . /etc/profile.d/alcard-user-dirs.sh
+        /bin/setpriv --pdeathsig TERM /usr/libexec/alcard/shell-session 3>&-
         ;;
     console)
         exec "${SHELL:-/bin/ash}" -l
@@ -18,6 +27,7 @@ case "$session" in
     labwc)
         # Graphics Minimal remains available independently of Shell.
         [ -x /usr/libexec/alcard/wayland-session ] || exit 1
+        . /etc/profile.d/alcard-user-dirs.sh
         exec /usr/libexec/alcard/wayland-session
         ;;
     *)

@@ -395,7 +395,7 @@ class ReceiptTests(unittest.TestCase):
         self.write(self.repo / "tools/package_metadata.py", tool.read_text())
         users = ("alcard-hello", "alcard-keyboard-zero", "alcard-fonts-console", "alcard-fonts-gui",
                  "alcard-desktop-minimal", "alcard-shell", "alcard-polkit-agent", "alcard-lock",
-                 "alcard-desktop-shell")
+                 "alcard-desktop-shell", "alcard-camera", "alcard-meshterm")
         for name in (*users, "alcard-kmods-rpi", *(f"extra-recipe-{index}" for index in range(5))):
             recipe = f"pkgname={name}\npkgver=0.1.0\npkgrel=0\ndepends=\nmakedepends=\n"
             if name == "alcard-kmods-rpi":
@@ -498,7 +498,7 @@ class ReceiptTests(unittest.TestCase):
         return BASELINE.validate_receipts(self.artifact, self.meta, self.repo)
 
     def test_prepare_preserves_failed_full_result_and_stages_exact_apk_input(self):
-        self.assertEqual(len(self.catalog["packages"]), 15)
+        self.assertEqual(len(self.catalog["packages"]), 17)
         archive = self.repo / ".alcard-local/baseline.zip"
         with zipfile.ZipFile(archive, "w") as output:
             for path in self.artifact.rglob("*"):

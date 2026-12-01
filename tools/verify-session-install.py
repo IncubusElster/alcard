@@ -143,8 +143,11 @@ def main():
         expected.update(shell)
         ensure("setpriv" in packages, "Session parent-death helper package missing: setpriv")
         for owner, required in {
+            "alcard-camera": {"setpriv", "xdg-user-dirs", "pulseaudio-utils", "libcamera-raspberrypi",
+                             "libcamera-ipa", "libcamera-gstreamer", "gstreamer-tools",
+                             "gst-plugins-base", "gst-plugins-good", "gst-plugins-bad"},
             "alcard-shell": {"wireplumber", "pipewire-tools", "networkmanager-cli", "bluez", "dbus", "polkit-elogind"},
-            "alcard-desktop-shell": {"pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"},
+            "alcard-desktop-shell": {"kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"},
         }.items():
             declared = {re.split(r"[<>=~]", dep, maxsplit=1)[0] for dep in dependencies.get(owner, [])}
             ensure(required <= declared, f"Installed {owner} misses runtime dependencies: {sorted(required - declared)}")
@@ -167,6 +170,12 @@ def main():
     for name, version in expected.items():
         ensure(packages.get(name) == version, f"Expected {name}={version}, got {packages.get(name)}")
     print("PASS: installed versions " + ", ".join(f"{p}={v}" for p, v in sorted(expected.items())))
+    ensure(any(row.startswith("alcard-cap:") for row in target("/etc/group").read_text().splitlines()),
+           "Missing CAP access group")
+    for name, source in (("/usr/lib/udev/rules.d/99-alcard-cap.rules", "99-alcard-cap.rules"),
+                         ("/etc/modules-load.d/alcard-cap.conf", "alcard-cap.conf")):
+        ensure(owned(name, 0o644).read_bytes() == (args.source / "scripts/hello" / source).read_bytes(),
+               f"Incorrect CAP access policy: {name}")
     for binary in ("/usr/bin/alcard-settings", "/usr/sbin/alcard-setupd"):
         owned(binary, 0o700 if binary.endswith("setupd") else 0o755)
     for pkg in ("dbus", "networkmanager", "networkmanager-cli", "networkmanager-wifi", "networkmanager-openrc", "bluez"):
@@ -258,8 +267,25 @@ def main():
     }, "Unexpected vendor elogind D-Bus activation")
     print("PASS: vendor D-Bus activation owns elogind; no competing OpenRC autostart")
     if args.mode == "graphics":
+        for name in ("vc4-hdmi.conf", "HiFi.conf"):
+            assets[f"/usr/share/alsa/ucm2/conf.d/vc4-hdmi/{name}"] = (f"scripts/wayland/vc4-hdmi/{name}", 0o644)
         owned("/bin/setpriv", 0o755)
+        owned("/usr/lib/gstreamer-1.0/libgstalcardcamera.so", 0o755)
         assets.update({
+            "/usr/libexec/alcard/camera-pipeline": ("scripts/camera/pipeline", 0o755),
+            "/usr/share/alcard/camera/video.yaml": ("scripts/camera/video.yaml", 0o644),
+            "/usr/share/alcard/camera/still.yaml": ("scripts/camera/still.yaml", 0o644),
+            "/usr/share/applications/meshterm.desktop": ("scripts/meshterm/meshterm.desktop", 0o644),
+            "/usr/bin/meshterm": ("scripts/meshterm/cli", 0o755),
+            "/usr/bin/alcard-meshterm": ("scripts/meshterm/launch", 0o755),
+            "/usr/share/alcard/meshterm/fonts.conf": ("scripts/meshterm/fonts.conf", 0o644),
+            "/usr/share/alcard/meshterm/foot.ini": ("scripts/meshterm/foot.ini", 0o644),
+            "/usr/share/applications/alcard-camera.desktop": ("scripts/camera/alcard-camera.desktop", 0o644),
+            "/usr/lib/udev/rules.d/70-alcard-camera.rules": ("scripts/camera/70-alcard-camera.rules", 0o644),
+            "/etc/alcard/kanshi.conf": ("scripts/wayland/kanshi.conf", 0o644),
+            "/usr/libexec/alcard/restore-pointer": ("scripts/wayland/restore-pointer", 0o755),
+            **{f"/usr/share/alcard/startup-pointer/cursors/{arrow}": ("scripts/wayland/startup.xcursor", 0o644)
+               for arrow in ("default", "left_ptr")},
             "/usr/libexec/alcard/shell-session": ("scripts/wayland/shell-session", 0o755),
             "/usr/libexec/alcard/session-client": ("scripts/wayland/session-client", 0o755),
             "/usr/libexec/alcard/audio-session": ("scripts/wayland/audio-session", 0o755),
@@ -272,7 +298,7 @@ def main():
         assets.update({f"/usr/share/alcard/icons/{path}": (f"assets/icons/{path}", 0o644)
                        for path in icon_paths()})
         assets.update(radio_assets)
-        for name in ("alcard-shell", "alcard-radio-helper", "alcard-polkit-agent", "alcard-lock", *audio_helpers):
+        for name in ("alcard-shell", "alcard-camera", "alcard-radio-helper", "alcard-polkit-agent", "alcard-lock", *audio_helpers):
             if name == "pipewire-pulse":
                 # Upstream 1.6 installs this alias; Alpine moves the link to
                 # pipewire-pulse while its target remains owned by pipewire.

@@ -54,6 +54,8 @@ The system language choices are English, Russian and Spanish. The backend writes
 
 Settings, Shell, locker and polkit-agent share `alcard_l10n::Locale`. Automatic fallback uses the first non-empty variable in `LC_ALL`, `LC_MESSAGES`, `LANG` order, recognizes supported language prefixes without case sensitivity and falls back to English for an unsupported value. An explicit system/CLI language still takes precedence. The JSON catalogs and application-specific labels retain EN/RU/ES text.
 
+Camera also reads the system language when opened. Shell passes its current language to every new application, including programs launched through Foot. Gettext applications receive English as the fallback. MeshTerm 1.0.2 ships an English-only interface. Messages from other nodes keep their original text.
+
 Original US cannot be removed and stays first. RU/ES/DE can be enabled or disabled. Their letter mappings change while the original symbol layer is retained. The saved selection is `/etc/alcard-keyboards`; generated XKB settings are in `/etc/alcard/keyboard-xkb.env`. Multiple graphical layouts use Alt+Shift after the next login. The boot console remains US. On a numbered Linux VT, Settings can temporarily load one of the retained console layouts and records it in `/run/alcard-active-layout`; a terminal emulator does not expose this VT-only row. See [Fonts and keyboard](fonts-keyboard.md).
 
 ## Date and time

@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+export PYTHONPATH=/usr/lib/alcard/meshterm
+exec /usr/bin/python3 -Ps -m meshterm "$@"

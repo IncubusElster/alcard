@@ -37,7 +37,7 @@ impl Application {
         let name = app.map(|app| app.name.as_str()).unwrap_or(&old_name);
         let spawn = || {
             app.ok_or(desktop::LaunchError::MissingDesktopEntry)
-                .and_then(desktop::DesktopApp::launch)
+                .and_then(|app| app.launch(self.hdmi_connected, self.state.locale))
         };
         let outcome = match retry {
             Some(attempt) => {
@@ -117,7 +117,14 @@ impl Application {
             .iter()
             .map(|status| LaunchStatus {
                 desktop_id: status.desktop_id.clone(),
-                name: status.name.clone(),
+                name: self
+                    .state
+                    .applications
+                    .iter()
+                    .find(|app| app.desktop_id == status.desktop_id)
+                    .map(|app| &app.name)
+                    .unwrap_or(&status.name)
+                    .clone(),
                 attempt: status.attempt,
                 phase: match status.phase {
                     launch::Phase::Starting => LaunchPhase::Starting,

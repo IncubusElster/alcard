@@ -41,8 +41,9 @@ pub trait ShellLabels {
     fn radio_empty(self, kind: RadioKind) -> &'static str;
     fn radio_list_hint(self) -> &'static str;
     fn radio_details_title(self, kind: RadioKind) -> &'static str;
-    fn radio_details_text(self, entry: &radios::Entry) -> String;
-    fn radio_details_lines(self, entry: &radios::Entry) -> Vec<String>;
+    fn radio_detail(self, kind: RadioKind, detail: &str) -> String;
+    fn radio_details_text(self, kind: RadioKind, entry: &radios::Entry) -> String;
+    fn radio_details_lines(self, kind: RadioKind, entry: &radios::Entry) -> Vec<String>;
     fn lock_hint(self) -> &'static str;
     fn lock_status(self, phase: crate::locking::Phase) -> &'static str;
     fn system_operation(self, operation: Operation) -> &'static str;
@@ -515,7 +516,22 @@ impl ShellLabels for Locale {
             (_, RadioKind::Bluetooth) => "Bluetooth device",
         }
     }
-    fn radio_details_text(self, entry: &radios::Entry) -> String {
+    fn radio_detail(self, kind: RadioKind, detail: &str) -> String {
+        if kind == RadioKind::Wifi {
+            return detail.to_owned();
+        }
+        // The Bluetooth helper emits the device address followed by BlueZ properties.
+        detail
+            .split(" · ")
+            .map(|field| match field {
+                "Paired" => self.text("Paired", "Сопряжено", "Emparejado"),
+                "Connected" => self.text("Connected", "Подключено", "Conectado"),
+                value => value,
+            })
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+    fn radio_details_text(self, kind: RadioKind, entry: &radios::Entry) -> String {
         // These are display strings from untrusted network/device names. They
         // never become terminal escapes or commands, and the full bounded ID
         // remains readable in the scrolled details even when a row is shortened.
@@ -535,11 +551,14 @@ impl ShellLabels for Locale {
             "{name}: {}\nID: {}\n\n{}",
             clean(&entry.name),
             clean(&entry.id),
-            clean(&entry.detail)
+            clean(&self.radio_detail(kind, &entry.detail))
         )
     }
-    fn radio_details_lines(self, entry: &radios::Entry) -> Vec<String> {
-        crate::model::wrap_text(&self.radio_details_text(entry), crate::modal::MODAL_COLUMNS)
+    fn radio_details_lines(self, kind: RadioKind, entry: &radios::Entry) -> Vec<String> {
+        crate::model::wrap_text(
+            &self.radio_details_text(kind, entry),
+            crate::modal::MODAL_COLUMNS,
+        )
     }
     fn lock_hint(self) -> &'static str {
         match self {

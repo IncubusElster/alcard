@@ -134,7 +134,7 @@ fn direct_spawn_executes_a_known_binary_without_shell() {
     );
     let apps = discover_in(std::slice::from_ref(&t.0), Locale::En, &[]);
     assert_eq!(apps.len(), 1);
-    let status = apps[0].launch().unwrap().wait().unwrap();
+    let status = apps[0].launch(false, Locale::En).unwrap().wait().unwrap();
     assert!(status.success());
 }
 
@@ -165,7 +165,7 @@ fn explicit_working_directory_is_preserved_and_never_silently_ignored() {
         )
         .unwrap();
         assert_eq!(app.cwd.as_deref(), Some(path.as_path()));
-        assert_eq!(app.launch().unwrap_err(), expected);
+        assert_eq!(app.launch(false, Locale::En).unwrap_err(), expected);
     }
 }
 
@@ -184,7 +184,12 @@ fn valid_explicit_working_directory_is_used_by_the_child() {
         &[],
     )
     .unwrap();
-    assert!(app.launch().unwrap().wait().unwrap().success());
+    assert!(app
+        .launch(false, Locale::En)
+        .unwrap()
+        .wait()
+        .unwrap()
+        .success());
 }
 
 #[test]
@@ -218,6 +223,7 @@ fn foot_adapter_preserves_identity_title_and_literal_argv() {
         "org.alcard.Hello.desktop",
         "Привет, мир / Hola",
         Path::new("/usr/bin/alcard-hello"),
+        false,
     )
     .unwrap();
     command.args(["two words", "$(not-executed)", "--flag=value"]);
@@ -239,6 +245,26 @@ fn foot_adapter_preserves_identity_title_and_literal_argv() {
         ]
         .map(OsStr::new)
     );
+    let docked = terminal_command(
+        Path::new("/usr/bin/foot"),
+        Path::new("/etc/alcard/foot.ini"),
+        "alcard-settings.desktop",
+        "Settings",
+        Path::new("/usr/bin/alcard-settings"),
+        true,
+    )
+    .unwrap();
+    assert!(docked.get_args().collect::<Vec<_>>().ends_with(
+        &[
+            "-o",
+            "initial-window-mode=windowed",
+            "-o",
+            "initial-window-size-chars=80x30",
+            "--",
+            "/usr/bin/alcard-settings"
+        ]
+        .map(OsStr::new)
+    ));
     for invalid in ["", ".desktop", "bad\nidentity"] {
         assert!(matches!(
             terminal_command(
@@ -246,7 +272,8 @@ fn foot_adapter_preserves_identity_title_and_literal_argv() {
                 Path::new("/etc/alcard/foot.ini"),
                 invalid,
                 "Title",
-                Path::new("/usr/bin/true")
+                Path::new("/usr/bin/true"),
+                false,
             ),
             Err(LaunchError::InvalidDesktopIdentity)
         ));
@@ -411,4 +438,47 @@ fn desktop_exec_preserves_empty_arguments_and_decodes_both_escape_layers() {
     )
     .unwrap();
     assert_eq!(argv, ["--name", "", "$HOME", "\\"]);
+}
+
+#[test]
+fn launched_application_receives_current_message_language_and_english_fallback() {
+    let tmp = Tmp::new();
+    let probe = tmp.0.join("probe");
+    fs::write(
+        &probe,
+        r#"#!/bin/sh
+printf '%s|%s|%s|%s' "$LANG" "$LC_MESSAGES" "$LANGUAGE" "${LC_ALL-unset}" > observed
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&probe, fs::Permissions::from_mode(0o700)).unwrap();
+    tmp.add("probe.desktop", &format!(
+        "[Desktop Entry]\nType=Application\nName=Probe\nName[en]=English probe\nName[ru]=Проба\nExec={}\nPath={}\n",
+        probe.display(), tmp.0.display()));
+    for (locale, name, expected) in [
+        (Locale::Ru, "Проба", "ru_RU.UTF-8|ru_RU.UTF-8|ru:en|unset"),
+        (
+            Locale::Es,
+            "English probe",
+            "es_ES.UTF-8|es_ES.UTF-8|es:en|unset",
+        ),
+        (
+            Locale::En,
+            "English probe",
+            "en_US.UTF-8|en_US.UTF-8|en|unset",
+        ),
+    ] {
+        let apps = discover_in(std::slice::from_ref(&tmp.0), locale, &[]);
+        assert_eq!(apps[0].name, name);
+        assert!(apps[0]
+            .launch(false, locale)
+            .unwrap()
+            .wait()
+            .unwrap()
+            .success());
+        assert_eq!(
+            fs::read_to_string(tmp.0.join("observed")).unwrap(),
+            expected
+        );
+    }
 }

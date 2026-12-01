@@ -2,13 +2,13 @@
 # Alcard Cardputer Zero v5 board DTBO and Raspberry Pi boot profile.
 pkgname=alcard-boot-zero
 pkgver=0.1.0
-pkgrel=6
+pkgrel=8
 pkgdesc="Cardputer Zero v5 Device Tree, first-boot storage growth and diagnostics"
 url="https://github.com/IncubusElster/alcard"
 arch="noarch"
 license="GPL-2.0-only AND GPL-3.0-or-later"
 options="!strip"
-depends="linux-rpi=6.18.64-r0 alcard-kmods-rpi=6.18.64-r0 alcard-firmware-zero>=0.1.0-r2 openrc cloud-utils-growpart e2fsprogs-extra util-linux-misc findmnt blkid flock musl-utils iw"
+depends="linux-rpi=6.18.64-r0 alcard-kmods-rpi=6.18.64-r1 alcard-firmware-zero>=0.1.0-r2 openrc cloud-utils-growpart e2fsprogs-extra util-linux-misc findmnt blkid flock musl-utils iw"
 makedepends="dtc"
 source="$pkgname-$pkgver.tar.gz"
 builddir="$srcdir/$pkgname-$pkgver"
@@ -87,6 +87,8 @@ package() {
         "$pkgdir/usr/libexec/alcard/growroot"
     install -Dm755 "$builddir/scripts/boot/alcard-growroot.initd" \
         "$pkgdir/etc/init.d/alcard-growroot"
+    install -Dm755 "$builddir/scripts/boot/alcard-swapfile" "$pkgdir/usr/libexec/alcard/swapfile"
+    install -Dm755 "$builddir/scripts/boot/alcard-swap.initd" "$pkgdir/etc/init.d/alcard-swap"
     install -Dm755 "$builddir/scripts/boot/alcard-diag" \
         "$pkgdir/usr/sbin/alcard-diag"
 }

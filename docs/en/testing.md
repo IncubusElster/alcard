@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/testing.md)
 
-> Scope: current source tree · Updated: 2026-11-30
+> Scope: current source tree · Updated: 2026-12-01
 
 Alcard records what a check actually exercised. Source tests, installed packages, a real login in a VM and a physical device are separate levels of evidence. A green result at one level does not imply success at the next.
 
@@ -178,7 +178,7 @@ The baseline fixtures reject untrusted or incomplete receipts, modified producti
 Select the desired ref in GitHub Actions and choose `acceptance`. All stages use the current checkout and run sequentially on the same runner:
 
 1. Perform the native Alpine source gate once, then explicitly run the NetworkManager/BlueZ private-bus integration cases as the ordinary build user.
-2. Build a fresh signed set of all nine user/session APKs and verify production binaries and payloads.
+2. Build a fresh signed set of all eleven user/session APKs and verify production binaries and payloads. The clean-root MeshTerm check opens the installed CLI, imports its SPI/Bluetooth modules and verifies the 12-pixel Terminus face. RF exchange requires hardware.
 3. Install that exact set into the disposable native environment and exercise [session runtime](../../scripts/check-session-runtime.sh).
 4. Stage the same signed APKs for one login guest base; do not rebuild a different set between levels.
 5. Exercise Graphics, Graphics Minimal and Console sequentially.
@@ -192,7 +192,7 @@ The workflow caches dependencies and compiler output under `.alcard-local/ci-cac
 
 Use manual mode `hello` and provide `baseline_run` when a trusted full acceptance run completed its source, protocol, APK, native runtime and all three login-mode stages, and only Hello/Settings needs another pass. The run must be a completed manual `Alcard CI` run on `main` in the same repository, with an available artifact from its exact attempt. Its commit must be an ancestor of the current checkout. An overall failed run is eligible only when the preceding six stages passed and its final failure was the Hello/Settings stage.
 
-[hello-baseline.py](../../scripts/ci/hello-baseline.py) retrieves the artifact with the workflow's read-only Actions token through `gh api`. It checks the archive digest and paths, the original clean source fingerprint against Git, successful component receipts, nine APK hashes and the public signing key. Production inputs must match the current clean checkout. The only permitted differences are the documented CI orchestration/continuation files, the Hello/Settings harness and Markdown files under `docs/`; changes to production code, recipes, lockfiles, native acceptance gates or other build inputs require full `acceptance`.
+[hello-baseline.py](../../scripts/ci/hello-baseline.py) retrieves the artifact with the workflow's read-only Actions token through `gh api`. It checks the archive digest and paths, the original clean source fingerprint against Git, successful component receipts, eleven APK hashes and the public signing key. Production inputs must match the current clean checkout. The only permitted differences are the documented CI orchestration/continuation files, the Hello/Settings harness and Markdown files under `docs/`; changes to production code, recipes, lockfiles, native acceptance gates or other build inputs require full `acceptance`.
 
 The continuation imports those exact signed APKs, creates a fresh private Hello guest and runs the ordinary interactive Hello, Settings, reboot/persistence and idle-sampling scenarios. It skips Cargo caches, package compilation, native runtime and the already accepted three-mode login pass. Imported evidence and `verification.json` live under `.alcard-local/ci/hello/baseline/`; the current continuation result is `.alcard-local/ci/hello/result.json`. Inspect both source identities and their shared APK hashes. A successful continuation is a composite receipt with explicitly reused scopes; the original failed run remains failed. Expired, incomplete or incompatible baseline artifacts require a new full acceptance run.
 

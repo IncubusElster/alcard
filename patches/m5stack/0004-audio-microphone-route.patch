@@ -1,0 +1,94 @@
+Select microphone routing after the codec registers its controls. Allow the
+board to set the mono PGA gain for each jack state.
+
+--- a/modules/CardputerZero/cardputerzero-audio.c
++++ b/modules/CardputerZero/cardputerzero-audio.c
+@@ -93,7 +93,7 @@
+ 	cz->hp_notifier_registered = false;
+ }
+ 
+-static int cardputerzero_set_enum_control_locked(struct snd_soc_card *card,
++static int cardputerzero_set_control_locked(struct snd_soc_card *card,
+ 						 const char *control,
+ 						 const char *value)
+ {
+@@ -107,23 +107,32 @@
+ 	if (!kcontrol || !kcontrol->put)
+ 		return -ENOENT;
+ 
+-	if (kcontrol->info != snd_soc_info_enum_double)
++	if (kcontrol->info == snd_soc_info_enum_double) {
++		e = (struct soc_enum *)kcontrol->private_value;
++		for (i = 0; i < e->items; i++) {
++			if (!strcmp(e->texts[i], value))
++				break;
++		}
++		if (i == e->items)
++			return -EINVAL;
++	} else if (kcontrol->info == snd_soc_info_volsw) {
++		struct soc_mixer_control *mc = (void *)kcontrol->private_value;
++
++		if (snd_soc_volsw_is_stereo(mc) || kstrtouint(value, 10, &i) ||
++		    i > mc->max - mc->min)
++			return -EINVAL;
++	} else {
+ 		return -EINVAL;
+-
+-	e = (struct soc_enum *)kcontrol->private_value;
+-	for (i = 0; i < e->items; i++) {
+-		if (!strcmp(e->texts[i], value))
+-			break;
+-	}
+-
+-	if (i == e->items)
+-		return -EINVAL;
++	}
+ 
+ 	ucontrol = kzalloc(sizeof(*ucontrol), GFP_KERNEL);
+ 	if (!ucontrol)
+ 		return -ENOMEM;
+ 
+-	ucontrol->value.enumerated.item[0] = i;
++	if (kcontrol->info == snd_soc_info_enum_double)
++		ucontrol->value.enumerated.item[0] = i;
++	else
++		ucontrol->value.integer.value[0] = i;
+ 	ret = kcontrol->put(kcontrol, ucontrol);
+ 	if (ret > 0)
+ 		snd_ctl_notify_one(card->snd_card, SNDRV_CTL_EVENT_MASK_VALUE,
+@@ -133,14 +142,14 @@
+ 	return ret < 0 ? ret : 0;
+ }
+ 
+-static int cardputerzero_set_enum_control(struct snd_soc_card *card,
++static int cardputerzero_set_control(struct snd_soc_card *card,
+ 					  const char *control,
+ 					  const char *value)
+ {
+ 	int ret;
+ 
+ 	down_read(&card->snd_card->controls_rwsem);
+-	ret = cardputerzero_set_enum_control_locked(card, control, value);
++	ret = cardputerzero_set_control_locked(card, control, value);
+ 	up_read(&card->snd_card->controls_rwsem);
+ 
+ 	return ret;
+@@ -165,7 +174,7 @@
+ 	}
+ 
+ 	for (i = 0; i < num_settings; i++) {
+-		ret = cardputerzero_set_enum_control(card, settings[i].control,
++		ret = cardputerzero_set_control(card, settings[i].control,
+ 						     settings[i].value);
+ 		if (ret)
+ 			dev_warn(dev, "failed to set %s=%s: %d\n",
+@@ -540,7 +549,8 @@
+ 	card = simple_priv_to_card(priv);
+ 	card->owner = THIS_MODULE;
+ 	card->dev = dev;
+-	card->probe = cardputerzero_soc_probe;
++	/* The jack route needs the codec controls registered by ASoC. */
++	card->late_probe = cardputerzero_soc_probe;
+ 	card->driver_name = "cardputerzero-audio";
+ 	card->fully_routed = of_property_read_bool(dev->of_node,
+ 						   PREFIX "fully-routed");

@@ -22,7 +22,7 @@ def rejected(root, message):
 
 def main():
     current = Catalog()
-    assert len(GROUPS["user"]) == len(set(GROUPS["user"])) == 9
+    assert len(GROUPS["user"]) == len(set(GROUPS["user"])) == 11
     with tempfile.TemporaryDirectory(prefix="alcard-package-metadata-") as directory:
         root = Path(directory)
         shutil.copytree(ROOT / "packaging/apk", root / "packaging/apk")
@@ -44,7 +44,10 @@ def main():
                         "--output", str(archive)], check=True, stdout=subprocess.PIPE, text=True)
         with tarfile.open(archive) as stream:
             members = stream.getmembers()
-            assert len(members) == 7
+            assert len(members) == 12
+            paths = {member.name.split("/", 1)[1] for member in members}
+            assert {"vc4-hdmi/vc4-hdmi.conf", "vc4-hdmi/HiFi.conf"} <= paths
+            assert any(Path(member.name).name == "kanshi.conf" for member in members)
             assert all(member.name.startswith(f"alcard-desktop-shell-{version}/")
                        for member in members)
             assert all(member.uid == member.gid == member.mtime == 0 for member in members)

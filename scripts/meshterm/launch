@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+export FONTCONFIG_FILE=/usr/share/alcard/meshterm/fonts.conf
+exec foot --fullscreen --app-id=meshterm --title=MeshTerm --config=/usr/share/alcard/meshterm/foot.ini -- \
+    /usr/bin/meshterm --platform cardputer-zero --spi

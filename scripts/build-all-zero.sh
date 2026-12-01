@@ -12,7 +12,7 @@ for step in audit doctor firmware-check boot-check keyboard-check \
   bash "$ROOT/build.sh" "$step"
 done
 for step in kmods firmware boot bsp "$board" "$bsp" keyboard fonts fonts-gui \
-            desktop hello shell-apks "$image" "$verify"; do
+            desktop hello meshterm-apk shell-apks "$image" "$verify"; do
   printf '\n==> Full image build: %s\n' "$step"
   bash "$ROOT/build.sh" "$step"
 done

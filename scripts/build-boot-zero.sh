@@ -55,6 +55,8 @@ paths = [
     "packaging/apk/alcard-boot-zero/README.md",
     "scripts/boot/alcard-growroot",
     "scripts/boot/alcard-growroot.initd",
+    "scripts/boot/alcard-swap.initd",
+    "scripts/boot/alcard-swapfile",
     "scripts/boot/alcard-diag",
 ]
 with target.open("wb") as output:

@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/overview.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-12-01
 
 Alcard is a compact Alpine Linux distribution and desktop environment for the **M5Stack Cardputer Zero**. It combines board integration, signed APK packages, persistent microSD images, first-run setup, a terminal settings application and a keyboard-oriented Wayland shell. The initial target is the aarch64 CM0/RP3A0 platform with 512 MiB RAM and the built-in 320×170 display.
 
@@ -32,6 +32,7 @@ Both graphical choices retain the Shell and fallback packages. Console retains t
 | Authentication | Separate graphical polkit-agent and PAM-backed native session locker; greetd/PAM/elogind login | Real PAM/polkit/compositor and VM recovery need their corresponding acceptance stages |
 | Display, audio and power | Idle lock/output power, brightness controls, PipeWire/WirePlumber volume/mute, sleep coordination and battery policy | Real isolated audio/compositor tests are distinguished from simulated sysfs/login1 and physical power operations |
 | Images and updates | Persistent ext4 ROOT and one FAT boot partition; signed local APK output | Public Alcard APK channel, automatic BOOT activation/rollback and physical image acceptance are unfinished |
+| Handheld applications | Camera and the MeshTerm terminal launcher | Physical v5 camera and LoRa-1262 checks are described in [hardware](hardware.md). |
 | GUI Settings | Planned separate graphical application using the same operations as TUI | Not implemented; Shell quick settings are a different existing interface |
 
 The settings sections are System, Language and keyboard, Date and time, Network, Bluetooth, Display and power, Sound, and Appearance. The menu entry currently opens the Ratatui application in a terminal. See [Settings and Hello](settings.md), [desktop behavior](desktop.md) and [power and audio](power-audio.md).

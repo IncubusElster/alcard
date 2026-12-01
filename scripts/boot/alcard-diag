@@ -37,6 +37,7 @@ probe lsblk -o NAME,TYPE,SIZE,FSTYPE,LABEL,PARTUUID,MOUNTPOINTS
 probe findmnt /
 probe df -h /
 read_file /var/log/alcard-growroot.log
+read_file /proc/swaps
 probe rc-status -a
 probe lsmod
 read_file /proc/fb

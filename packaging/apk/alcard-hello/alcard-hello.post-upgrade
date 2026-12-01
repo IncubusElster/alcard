@@ -1,2 +1,14 @@
 #!/bin/sh
+set -eu
+getent group alcard-cap >/dev/null || addgroup -S alcard-cap
+# Enrol only the primary account previously provisioned by Hello.
+marker=/var/lib/alcard/hello.complete
+if [ "$(apk version -t "$2" 0.1.0-r12)" = '<' ] && [ -f "$marker" ]; then
+    [ ! -L "$marker" ] && [ "$(stat -c %u:%a "$marker")" = 0:600 ] || exit 1
+    IFS= read -r account < "$marker"
+    case "$account" in ''|[!a-z_]*|*[!a-z0-9_-]*) exit 1 ;; esac
+    if id "$account" >/dev/null 2>&1; then
+        /usr/sbin/usermod -a -G alcard-cap "$account"
+    fi
+fi
 exec /usr/sbin/alcard-setupd --migrate-network

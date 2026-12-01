@@ -67,7 +67,7 @@ build() {
     )
 
     mkdir -p "$WORK" "$REPO"
-    cp "$ROOT/packaging/apk/$PKG/APKBUILD" "$ROOT/packaging/apk/$PKG/$PKG.post-upgrade" "$WORK/"
+    cp "$ROOT/packaging/apk/$PKG/APKBUILD" "$ROOT/packaging/apk/$PKG/$PKG".post-{install,upgrade} "$WORK/"
 
     python3 - "$ROOT" "$WORK/$PKG-$VER.tar.gz" "$PKG-$VER" "$CARGO_TARGET_DIR" <<'PY'
 import gzip
@@ -88,6 +88,9 @@ files = {
     "alcard-settings.desktop": root / "scripts/hello/alcard-settings.desktop",
     "tty1-dispatch": root / "scripts/hello/tty1-dispatch",
     "firstboot-init": root / "scripts/hello/firstboot-init",
+    "99-alcard-cap.rules": root / "scripts/hello/99-alcard-cap.rules",
+    "alcard-cap.conf": root / "scripts/hello/alcard-cap.conf",
+    "alcard-user-dirs.sh": root / "scripts/hello/alcard-user-dirs.sh",
     "start-session": root / "scripts/hello/start-session",
     "alcard-greetd.toml": root / "scripts/hello/alcard-greetd.toml",
     "alcard-greetd.pamd": root / "scripts/pam/alcard-greetd.alpine",
@@ -99,7 +102,7 @@ with output.open("wb") as target:
                 content = path.read_bytes()
                 entry = tarfile.TarInfo(f"{prefix}/{name}")
                 entry.size = len(content)
-                entry.mode = 0o644 if name.endswith((".toml", ".pamd", ".desktop", ".conf", ".service")) else 0o755
+                entry.mode = 0o644 if name.endswith((".toml", ".pamd", ".desktop", ".conf", ".service", ".rules")) else 0o755
                 entry.uid = entry.gid = entry.mtime = 0
                 tar.addfile(entry, io.BytesIO(content))
 PY

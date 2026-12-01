@@ -508,7 +508,9 @@ impl Shell {
                 .lock_state
                 .map(|state| ModalView::for_lock_status(self.locale, state.phase).lines())
                 .unwrap_or_default(),
-            Some(SystemView::RadioDetails { entry, .. }) => self.locale.radio_details_lines(entry),
+            Some(SystemView::RadioDetails { kind, entry, .. }) => {
+                self.locale.radio_details_lines(*kind, entry)
+            }
             Some(SystemView::SuspendConfirm { .. }) => {
                 ModalView::for_suspend_confirm(self.locale).lines()
             }

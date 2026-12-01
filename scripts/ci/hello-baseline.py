@@ -306,15 +306,15 @@ def validate_packages(root, expected_manifest):
     for location in ("ci/static/package-recipes.json", "ci/acceptance/native/package-recipes.json"):
         require(read_json(root / location) == expected_manifest, "Package recipe manifest mismatch")
     names = expected_manifest["groups"]["user"]
-    require(len(names) == len(set(names)) == 9, "Expected exactly nine user package recipes")
+    require(len(names) == len(set(names)) == 11, "Expected exactly eleven user package recipes")
     filenames = {expected_manifest["packages"][name]["filename"] for name in names}
-    require(len(filenames) == 9 and all(re.fullmatch(r"[A-Za-z0-9+_.~-]+\.apk", name)
+    require(len(filenames) == 11 and all(re.fullmatch(r"[A-Za-z0-9+_.~-]+\.apk", name)
                                       for name in filenames), "Invalid APK filenames")
     packages = root / "ci-packages"
     require((packages / "status.txt").read_text().strip() == "exit_status=0", "APK gate did not pass")
     archive_dir = packages / "packages/aarch64"
     require({item.name for item in archive_dir.iterdir()} == filenames | {"APKINDEX.tar.gz"},
-            "APK directory does not contain exactly the same nine packages and index")
+            "APK directory does not contain exactly the same eleven packages and index")
     hashes = {}
     for line in (packages / "SHA256SUMS").read_text().splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  (packages/aarch64/[A-Za-z0-9+_.~-]+\.apk)", line)
@@ -333,7 +333,7 @@ def validate_packages(root, expected_manifest):
     for build in ("login-build", "hello-build"):
         receipt = root / f"ci-login/evidence/{build}/artifact-hashes.log"
         require(sorted(receipt.read_text().splitlines()) == expected_ok,
-                f"{build} did not verify the same nine APKs")
+                f"{build} did not verify the same eleven APKs")
     installed = read_json(packages / "shell-install-hashes.json")
     require(installed.get("status") == "PASS" and set(installed.get("files", {})) == set(SHELL_FILES),
             "Shell installation hashes are missing or incomplete")
@@ -551,7 +551,7 @@ def main():
             summary = prepare_local(metadata, args.archive, args.baseline_dir, args.input_dir, repo)
         github_output(artifact_id=metadata["artifact"]["id"], baseline_source_sha=metadata["source_sha"])
         print(f"PASS: baseline {metadata['run_id']} preserves original exit "
-              f"{summary['original_result']['exit_code']}; verified nine APKs for Hello only")
+              f"{summary['original_result']['exit_code']}; verified eleven APKs for Hello only")
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         parser.exit(1, f"ERROR: {error}\n")
 

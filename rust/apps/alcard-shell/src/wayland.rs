@@ -72,6 +72,8 @@ pub struct Runtime {
     registry: RegistryState,
     seats: SeatState,
     outputs: OutputState,
+    panel_output: Option<WlOutput>,
+    hdmi_output: Option<WlOutput>,
     compositor: CompositorState,
     shm: Shm,
     window: Window,
@@ -151,6 +153,8 @@ pub fn run(app: Application) -> Result<()> {
         registry: RegistryState::new(&globals),
         seats: SeatState::new(&globals, &qh),
         outputs: OutputState::new(&globals, &qh),
+        panel_output: None,
+        hdmi_output: None,
         compositor,
         shm,
         window,
@@ -371,10 +375,19 @@ impl Runtime {
         true
     }
     fn update_panels(&mut self, qh: &QueueHandle<Self>) -> Result<()> {
-        if self.windows.show_status() && !self.app.lock_inhibits_activation() {
+        if self.windows.show_status(self.panel_output.as_ref())
+            && !self.app.lock_inhibits_activation()
+        {
             if self.status_bar.is_none() && !self.bar_failed {
                 if let Some(layer) = self.layer_shell.as_ref() {
-                    match PanelSurface::new(layer, &self.compositor, &self.shm, qh, None) {
+                    match PanelSurface::new(
+                        layer,
+                        &self.compositor,
+                        &self.shm,
+                        qh,
+                        self.panel_output.as_ref(),
+                        None,
+                    ) {
                         Ok(bar) => self.status_bar = Some(bar),
                         Err(error) => {
                             eprintln!("Status layer unavailable: {error}");
@@ -403,6 +416,7 @@ impl Runtime {
                             &self.compositor,
                             &self.shm,
                             qh,
+                            self.panel_output.as_ref(),
                             Some(banner),
                         ) {
                             Ok(popup) => self.popup = Some(popup),
@@ -658,15 +672,49 @@ impl LayerShellHandler for Runtime {
         }
     }
 }
+impl Runtime {
+    fn identify_output(&mut self, output: &WlOutput) {
+        let name = self.outputs.info(output).and_then(|i| i.name);
+        match name.as_deref() {
+            Some("SPI-1") if self.panel_output.as_ref() != Some(output) => {
+                self.panel_output = Some(output.clone());
+                self.popup = None;
+                self.status_bar = None;
+                self.bar_failed = false;
+                self.overlay_failed = false;
+            }
+            Some("HDMI-A-1") => {
+                self.hdmi_output = Some(output.clone());
+                self.app.hdmi_connected = true;
+            }
+            _ => {}
+        }
+    }
+}
 impl OutputHandler for Runtime {
     fn output_state(&mut self) -> &mut OutputState {
         &mut self.outputs
     }
     fn new_output(&mut self, _: &Connection, qh: &QueueHandle<Self>, output: WlOutput) {
+        self.identify_output(&output);
         self.idle.add_output(output, qh);
     }
-    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlOutput) {}
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
+        self.identify_output(&output);
+    }
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
+        if self.panel_output.as_ref() == Some(&output) {
+            self.panel_output = None;
+            self.popup = None;
+            self.status_bar = None;
+        }
+        if self.hdmi_output.as_ref() == Some(&output) {
+            self.hdmi_output = None;
+            self.app.hdmi_connected = false;
+            if self.panel_output.is_some() {
+                self.windows.fit_handheld_windows();
+            }
+        }
         self.idle.remove_output(&output);
     }
 }

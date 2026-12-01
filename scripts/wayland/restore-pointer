@@ -1,0 +1,10 @@
+#!/bin/sh
+# First map has already hidden the pointer. Reload the normal cursor images
+# once so the next physical pointer movement can reveal the usual arrow.
+set -eu
+[ -n "${ALCARD_CURSOR_PATH:-}" ] || exit 0
+case "$ALCARD_CURSOR_PATH" in "$XDG_RUNTIME_DIR"/alcard-cursor.*) ;; *) exit 1 ;; esac
+[ "$(readlink "${ALCARD_STARTUP_THEME:-}")" = /usr/share/alcard/startup-pointer ] || exit 0
+rm "$ALCARD_STARTUP_THEME"
+rmdir "$ALCARD_CURSOR_PATH"
+exec /usr/bin/labwc --reconfigure

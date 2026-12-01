@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-hello
 pkgver=0.1.0
-pkgrel=8
+pkgrel=15
 pkgdesc="Alcard firstboot TUI and local account setup backend"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
 license="GPL-3.0-or-later"
-depends="alpine-base alpine-conf openrc doas shadow tzdata kbd-bkeymaps musl-locales kbd dbus>=1.16.2 dbus-openrc networkmanager networkmanager-openrc networkmanager-cli networkmanager-wifi bluez brightnessctl chrony chrony-openrc alcard-keyboard-zero=0.1.0-r0"
+depends="acl xdg-user-dirs alpine-base alpine-conf openrc doas shadow tzdata kbd-bkeymaps musl-locales kbd dbus>=1.16.2 dbus-openrc networkmanager networkmanager-openrc networkmanager-cli networkmanager-wifi bluez brightnessctl chrony chrony-openrc alcard-keyboard-zero=0.1.0-r0"
 replaces="alcard-shell<0.1.0-r9"
-install="$pkgname.post-upgrade"
+install="$pkgname.post-install $pkgname.post-upgrade"
 options="!strip"
 source="$pkgname-$pkgver.tar.gz"
 builddir="$srcdir/$pkgname-$pkgver"
@@ -24,6 +24,9 @@ check() {
     test -s "$builddir/alcard-greetd.pamd" || return 1
 }
 package() {
+    install -Dm644 "$builddir/99-alcard-cap.rules" "$pkgdir/usr/lib/udev/rules.d/99-alcard-cap.rules"
+    install -Dm644 "$builddir/alcard-cap.conf" "$pkgdir/etc/modules-load.d/alcard-cap.conf"
+    install -Dm644 "$builddir/alcard-user-dirs.sh" "$pkgdir/etc/profile.d/alcard-user-dirs.sh"
     install -Dm644 "$builddir/org.bluez.service" "$pkgdir/etc/dbus-1/system-services/org.bluez.service"
     install -Dm644 "$builddir/bluetooth.conf" "$pkgdir/etc/alcard/bluetooth.conf"
     install -Dm644 "$builddir/alcard-settings.desktop" "$pkgdir/usr/share/applications/alcard-settings.desktop"

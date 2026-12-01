@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MeshTerm
+Exec=/usr/bin/alcard-meshterm
+StartupWMClass=meshterm
+Terminal=false
+Icon=utilities-terminal
+Categories=Network;

@@ -1,0 +1,2 @@
+#!/bin/sh
+getent group alcard-cap >/dev/null || addgroup -S alcard-cap

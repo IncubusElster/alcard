@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/boot-updates.md)
 
-> Scope: current source tree · Updated: 2026-11-30
+> Scope: current source tree · Updated: 2026-12-01
 
 The MBR contains two partitions. BOOT (p1, FAT32, label `ALCARDBOOT`) holds the firmware, kernel, device tree and initramfs. ROOT (p2, ext4, label `ALCARDROOT`) holds the Alpine installation and user data. The defaults are 128 MiB and 2048 MiB, set by `ALCARD_BOOT_MIB` and `ALCARD_ROOT_MIB`. The builder reserves 25% of the initial ROOT capacity. To move from a four-partition image, back up the card and flash the new disk image. There is no in-place layout conversion.
 
@@ -24,6 +24,14 @@ doas /usr/libexec/alcard/growroot
 ```
 
 Use a root shell instead if Hello was configured without doas. A successful offline image check confirms that the service and its dependencies are installed; only a larger-card boot and reboot test confirms the real kernel's partition-refresh behavior.
+
+The boot runlevel starts `alcard-swap` after `alcard-growroot`. It allocates `/alcard.swap` on ext4 and reuses the same root-owned, mode-0600 file on later boots. The raw image contains only BOOT and ROOT. On an existing installation with the updated boot APK, run the following as administrator to enable swap now and at boot.
+
+```sh
+doas rc-update add alcard-swap boot
+doas rc-service alcard-swap start
+cat /proc/swaps
+```
 
 ## Boot files and configuration ownership
 
@@ -68,7 +76,7 @@ The common boot APK does not edit the user's `config.txt`, insert a root identif
 
 ## Image creation, identity, and verification
 
-Use the full [build guide](building.md) to prepare the build environment, signing keys, hardware APKs, and all nine user/session APKs. With those prerequisites present, the profile-specific image commands are:
+Use the full [build guide](building.md) to prepare the build environment, signing keys, hardware APKs, and all eleven user/session APKs. With those prerequisites present, the profile-specific image commands are:
 
 ```sh
 bash build.sh image-check-v5
@@ -111,6 +119,6 @@ Keep a known-good microSD and a backup of user data. The running system stages k
 
 To isolate root discovery on an existing four-partition card, run `lsblk -o NAME,SIZE,LABEL,UUID,PARTUUID` on the host. Read the **UUID** of that card’s `ALCARDROOT` (p4). Back up `cmdline.txt` from its first FAT partition, then change only `root=PARTUUID=…` to `root=UUID=…` with that filesystem UUID. Keep the line intact. A successful boot isolates the change without repartitioning the card.
 
-1. On a diagnostic card, add `uart_2ndstage=1` under `[all]` in BOOT/config.txt. Keep the existing one-line BOOT/cmdline.txt and append `console=serial0,115200 loglevel=8 debug_init`. Capture from power-on with a 3.3 V USB–TTL receiver on the confirmed board UART TX and common ground, 115200 8N1. Leave the adapter power lead disconnected. See [Raspberry Pi firmware options](https://www.raspberrypi.com/documentation/computers/config_txt.html).
+1. On a diagnostic card, add `uart_2ndstage=1` under `[all]` in BOOT/config.txt. Keep the existing one-line BOOT/cmdline.txt and append `console=serial0,115200 loglevel=8 debug_init`. Capture from power-on with a 3.3 V USB–TTL receiver on the confirmed board UART TX and common ground, 115200 8N1. Leave the adapter power lead disconnected. See [Raspberry Pi firmware options](https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/config_txt/boot.adoc).
 2. Firmware output alone narrows the search to SD reads, kernel/DTB loading or the UART handoff. At “Mounting root”, compare the command-line UUID with the UUID reported by `blkid` for p2. Inside this initramfs BusyBox resolves filesystem UUIDs for mount.
 3. After a clean shutdown, mount p2 read-only and inspect `/var/log/alcard-growroot.log`. A fresh log shows that Linux mounted ROOT and reached OpenRC. With a shell, inspect `cat /proc/fb`, `ls /sys/class/drm`, `dmesg | grep -Ei 'spi|panel|drm|firmware|fbcon'` and `ps` for tty1-dispatch or Hello. The internal panel driver loads as a module; backlight alone does not establish that a framebuffer registered.

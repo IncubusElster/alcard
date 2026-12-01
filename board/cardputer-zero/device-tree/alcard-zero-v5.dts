@@ -400,10 +400,14 @@
                 m5stack,hp-mute-pins = "Speaker";
                 m5stack,hp-absent-controls =
                     "PGAL Select=Line 1P",
-                    "PGAR Select=Line 1N";
+                    "PGAR Select=Line 1N",
+                    "ADCL PGA Volume=14",
+                    "ADCR PGA Volume=14";
                 m5stack,hp-present-controls =
                     "PGAL Select=Line 2P",
-                    "PGAR Select=Line 2N";
+                    "PGAR Select=Line 2N",
+                    "ADCL PGA Volume=8",
+                    "ADCR PGA Volume=8";
 
                 simple-audio-card,aux-devs = <
                     &spk_mute_switch

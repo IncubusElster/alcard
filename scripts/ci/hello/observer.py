@@ -136,6 +136,7 @@ def persistence_check():
     assert root_locked
     import grp
     groups = sorted(group.gr_name for group in grp.getgrall() if base.USER in group.gr_mem)
+    assert 'alcard-cap' in groups
     assert not {'wheel', 'video', 'input'} & set(groups)
     syntax = subprocess.run(['/usr/bin/doas', '-C', '/etc/doas.d/alcard.conf'],
                             stdin=subprocess.DEVNULL, capture_output=True, timeout=10)

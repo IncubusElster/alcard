@@ -10,7 +10,7 @@ use smithay_client_toolkit::{
 };
 use std::{error::Error, io};
 use tiny_skia::Pixmap;
-use wayland_client::QueueHandle;
+use wayland_client::{protocol::wl_output::WlOutput, QueueHandle};
 
 pub const HEIGHT: u32 = 40;
 const KEYBOARD: KeyboardInteractivity = KeyboardInteractivity::None;
@@ -42,6 +42,7 @@ impl PanelSurface {
         compositor: &CompositorState,
         shm: &Shm,
         qh: &QueueHandle<Runtime>,
+        output: Option<&WlOutput>,
         banner: Option<Banner>,
     ) -> Result<Self, Box<dyn Error>> {
         let surface = compositor.create_surface(qh);
@@ -52,7 +53,7 @@ impl PanelSurface {
         } else {
             (Layer::Top, "alcard-status", render::STATUS_HEIGHT)
         };
-        let layer = shell.create_layer_surface(qh, surface, level, Some(namespace), None);
+        let layer = shell.create_layer_surface(qh, surface, level, Some(namespace), output);
         if banner.is_some() {
             layer.set_size(render::WIDTH as u32, height);
             layer.set_anchor(Anchor::TOP);

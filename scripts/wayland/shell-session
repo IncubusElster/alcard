@@ -43,6 +43,11 @@ if [ -c /dev/dri/by-path/platform-soc:gpu-render ] && [ -c /dev/dri/by-path/plat
     export WLR_RENDERER=gles2
     export WLR_RENDER_DRM_DEVICE=/dev/dri/by-path/platform-soc:gpu-render
     export WLR_DRM_DEVICES=/dev/dri/by-path/platform-3f204000.spi-card
+    # wlroots splits its device list on colons, including those inside symlink names.
+    vc4_card=/dev/dri/by-path/platform-soc:gpu-card
+    if [ -c "$vc4_card" ]; then
+        WLR_DRM_DEVICES="$WLR_DRM_DEVICES:$(readlink -f "$vc4_card")"
+    fi
 fi
 export LIBSEAT_BACKEND=logind
 export ALCARD_FOOT_CONFIG=/etc/alcard/foot.ini
@@ -53,6 +58,17 @@ unset PIPEWIRE_RUNTIME_DIR PIPEWIRE_DAEMON
 export PIPEWIRE_CORE=pipewire-0 PIPEWIRE_REMOTE=pipewire-0
 export PULSE_RUNTIME_PATH="$XDG_RUNTIME_DIR/pulse"
 export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+# labwc loads its first pointer before any Wayland client can hide it.
+# Shadow the two default arrow names until the Shell surface is mapped.
+cursor_theme=${XCURSOR_THEME:-default}
+case "$cursor_theme" in
+    */*|.|..) cursor_theme=default; export XCURSOR_THEME=default ;;
+esac
+ALCARD_CURSOR_PATH=$(mktemp -d "$XDG_RUNTIME_DIR/alcard-cursor.XXXXXX")
+export ALCARD_CURSOR_PATH
+export ALCARD_STARTUP_THEME="$ALCARD_CURSOR_PATH/$cursor_theme"
+ln -s /usr/share/alcard/startup-pointer "$ALCARD_STARTUP_THEME"
+export XCURSOR_PATH="$ALCARD_CURSOR_PATH:${XCURSOR_PATH:-$HOME/.local/share/icons:$HOME/.icons:/usr/share/icons:/usr/share/pixmaps:$HOME/.cursors:/usr/share/cursors/xorg-x11:/usr/X11R6/lib/X11/icons}"
 # Each graphical login owns one bus and one compositor. Its --session child
 # starts only after the Wayland socket is ready. labwc ends when that child
 # exits, but does not stop it on compositor exit: bind the reverse lifetime

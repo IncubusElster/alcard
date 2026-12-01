@@ -29,13 +29,15 @@ sync
 
 A successful `cmp` prints nothing and returns zero. Safely eject the card, insert it while the Cardputer is powered off, and start the device. Do not rewrite the card after it contains data you want to retain: this initial-image procedure is not an in-place update.
 
+The graphical image includes Camera and MeshTerm. MeshTerm opens from the application menu after Hello. See the [Cap setup instructions](hardware.md#cap-lora-1262-and-meshterm).
+
 ## Use the full card capacity
 
 The first boot runs the OpenRC service `alcard-growroot` before normal login. It extends partition 2 and its ext4 filesystem to the available end of the card, preserving the BOOT partition, the ROOT start, UUID and PARTUUID. The image's default 2048 MiB ROOT is the initial size, not the final capacity of a larger card.
 
 The service checks the expected Alcard MBR layout and the mounted `ALCARDROOT` filesystem before making changes. An unsupported layout or a resize failure is recorded without preventing boot. It does not reboot the device automatically. If the kernel cannot update the mounted partition's size immediately, a normal reboot allows the next service run to finish growing ext4. An interrupted filesystem resize is retried rather than hidden behind an already-completed marker.
 
-After setup, check the available space with `df -h /`. Diagnostic details and the supported retry route are in [Boot and updates](boot-updates.md).
+After ROOT expansion, OpenRC enables a 4 GiB swap file at `/alcard.swap` in all three installation modes. Creating it requires 4 GiB plus 256 MiB free on ROOT. On a smaller or full card the system boots without it and tries again on the next boot. Check `cat /proc/swaps` and `df -h /`. Diagnostic details and the supported retry route are in [Boot and updates](boot-updates.md).
 
 ## Initial image and available modes
 
@@ -104,6 +106,8 @@ Both graphical choices retain the full installed package set. Graphics Minimal p
 Graphical user login uses the `alcard-greetd` PAM service. Distribution auth/account/password checks remain in place; required `pam_elogind.so type=wayland` opens the actual graphical login session before the launcher starts. The greeter uses the distribution `greetd` PAM service. The unprivileged `greeter` account has a locked password, `/sbin/nologin` and no password aging/account expiry.
 
 The graphical launchers require a non-root user and a private `XDG_RUNTIME_DIR` established by the real login stack. They select `LIBSEAT_BACKEND=logind` and select GLES2 when the VC4 render and SPI display nodes are present, otherwise Pixman. OpenRC owns system D-Bus, cgroups and device services; elogind uses its vendor D-Bus activation path. An installed but inactive `elogind-openrc` subpackage is acceptable; a competing elogind supervisor is not. [Security](security.md) documents administration, authentication and recovery boundaries.
+
+On graphical and console login, `xdg-user-dirs-update` initializes standard directories in the user’s home. Applications can resolve their configured locations with `xdg-user-dir PICTURES` and `xdg-user-dir VIDEOS`.
 
 The main Graphics profile uses a private session bus, `shell-session` and `session-client`. Closing a launched Foot window does not end that session. Graphics Minimal starts Foot as the compositor's session client; exiting that Foot ends labwc and returns to login. Minimal does not provide the main profile's service-loss supervision.
 

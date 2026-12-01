@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Exercise production supervision with harmless children in a temporary copy.
 
-No desktop, PAM, system bus or real user service is started. Only the two fixed
-executable paths and the ordinary-user bootstrap check are changed in the copy;
+No desktop, PAM, system bus or real user service is started. The fixed service paths,
+board detection and ordinary-user bootstrap check are replaced in the copy;
 the production lifecycle, traps, backoff and termination code stay unchanged.
 The real setpriv parent-death signal is exercised with a disposable parent.
 Run with --shell /bin/ash in Alpine CI and /bin/sh for the host POSIX shell.
@@ -54,7 +54,9 @@ def live_session(session_id: int) -> set[int]:
 FIXTURE = r'''
 import json, os, pathlib, signal, subprocess, sys, time
 root = pathlib.Path(ROOT)
-role = sys.argv[1] if len(sys.argv) > 1 and ROLE != 'audio' else ROLE
+role = sys.argv[1] if len(sys.argv) > 1 and ROLE not in ('audio', 'display') else ROLE
+if ROLE == 'display' and sys.argv[1:] != ['-c', '/etc/alcard/kanshi.conf']:
+    raise SystemExit(2)
 scenario = SCENARIO
 def event(kind):
     with (root / 'events.jsonl').open('a') as stream:
@@ -91,7 +93,7 @@ def check_case(shell: str, setpriv: str, source: str, scenario: str) -> None:
         events_path = root / "events.jsonl"
         events_path.touch()
         fixtures = {}
-        for role in ("shell", "agent", "audio"):
+        for role in ("shell", "agent", "audio", "display"):
             path = root / f"fixture-{role}"
             path.write_text(
                 f"#!{sys.executable}\nROOT={str(root)!r}\nROLE={role!r}\nSCENARIO={scenario!r}\n"
@@ -105,6 +107,9 @@ def check_case(shell: str, setpriv: str, source: str, scenario: str) -> None:
             '[ "$#" -eq 0 ] && [ "$(id -u)" -ne 0 ] || exit 1': '[ "$#" -eq 0 ] || exit 1',
             "supervise /usr/bin/alcard-polkit-agent &": f"supervise {shlex.quote(str(fixtures['agent']))} &",
             "supervise /usr/bin/alcard-shell &": f"supervise {shlex.quote(str(fixtures['shell']))} &",
+            "[ -c /dev/dri/by-path/platform-soc:gpu-card ] && [ -c /dev/dri/by-path/platform-3f204000.spi-card ]":
+                "true" if scenario == "graceful" else "false",
+            "/usr/bin/kanshi": shlex.quote(str(fixtures["display"])),
             "/usr/libexec/alcard/audio-session": shlex.quote(str(fixtures["audio"])),
             '[ "$1" = /usr/bin/alcard-polkit-agent ]':
                 f'[ "$1" = {shlex.quote(str(fixtures["agent"]))} ]',
@@ -169,6 +174,7 @@ def check_case(shell: str, setpriv: str, source: str, scenario: str) -> None:
                     print(f"PASS [{Path(shell).name}] {scenario}: signal closed wait window")
                     return
                 if scenario == "graceful":
+                    wait_for("display profile manager started", lambda: started("display"))
                     wait_for("independent descendant started", lambda: started("locker"))
                 elif scenario == "backoff":
                     wait_for("both supervisors entered backoff", lambda: (root / "session.log").read_text().count("retry in") >= 2)
@@ -204,6 +210,7 @@ def check_case(shell: str, setpriv: str, source: str, scenario: str) -> None:
                     stopped_roles = {event["role"] for event in events() if event["kind"] == "stopped"}
                     require({"shell", "agent"} <= stopped_roles, "TERM did not reach the direct services")
                 if scenario == "graceful":
+                    require("display" in stopped_roles, "Display profile manager missed session shutdown")
                     require(expected, "Independent descendant was not exercised")
                 if scenario == "restart":
                     require(len(started("shell")) == 1, "Agent restart also restarted Shell")

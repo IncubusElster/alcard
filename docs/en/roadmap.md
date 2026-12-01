@@ -2,13 +2,13 @@
 
 **Language:** English · [Русский](../ru/roadmap.md)
 
-> Scope: current source tree · Updated: 2026-11-30
+> Scope: current source tree · Updated: 2026-12-01
 
 This is the single plan for the current source tree. [Current status](status.md) describes implemented capabilities and readiness boundaries. Opening the source repository as an experimental project and publishing a supported device image are separate milestones.
 
 Package versions come from APKBUILD through the shared metadata reader. The single CI workflow uses one runner with sequential stages; full package, VM and Hello acceptance is an explicit manual mode. Keep those constraints while completing the work below. See [building](building.md), [packaging](packaging.md) and [testing](testing.md).
 
-**Current priority:** build the updated device image and establish the first physical Cardputer baseline using the new kernel/BSP, ROOT expansion and diagnostics. GUI Settings follows this bring-up pass. The older nine-APK software receipt remains historical evidence for its own inputs.
+**Current priority** is a fresh-card installation of the standard v5 image with Hello, desktop, camera, HDMI audio and MeshTerm. Then verify battery and suspend/resume behavior. Single-BOOT updates, recovery and a signed APK channel remain release work.
 
 ## 1. Finish source-publication preparation
 
@@ -28,7 +28,7 @@ Run a bounded acceptance pass on the final SHA and actual APKs after relevant fi
 
 - [x] Console retains functional Settings/networking after graphical package removal (installed VM).
 - [x] Test doas and root-password/su paths, denial/cancel, and terminal restoration after external prompts (installed VM).
-- [x] Exercise NetworkManager profile creation/application, unavailable service, saved profile and reboot persistence (real NetworkManager on virtual Ethernet); simulated Wi-Fi cancellation is separately covered by private-bus tests. Physical Wi-Fi password authentication remains untested.
+- [x] Exercise NetworkManager profile creation/application, unavailable service, saved profile and reboot persistence (real NetworkManager on virtual Ethernet); simulated Wi-Fi cancellation is separately covered by private-bus tests. Wi-Fi connectivity was observed on v5. Repeat protected-network setup and reconnect on a fresh card.
 - [x] Test static IPv4/DHCP transitions and read back the applied state (real NetworkManager on virtual Ethernet).
 - [x] Check the single system-language setting in Settings, live Shell and newly opened polkit dialog; actual physical-device locker localization remains hardware-level work.
 
@@ -52,7 +52,7 @@ The following are release-image requirements, not claims that the current defaul
 
 - [x] Correct [the root-state verifier](../../tools/verify-image-deep-zero.py): absent/empty root credentials are rejected, and normal images require locked root.
 - [x] Distinguish explicit `ALCARD_DEV_ROOT=1` images using `-dev.img`, a manifest mode and the corresponding root-state check.
-- [x] Add guarded automatic expansion of partition 2/ext4, first-boot diagnostics and one-command sequential profile builds. Physical larger-card and interruption acceptance remains open.
+- [x] Add guarded automatic expansion of partition 2/ext4, first-boot diagnostics and one-command sequential profile builds. Expansion to card capacity was observed on v5; recovery after interruption remains open.
 - [ ] Ensure complete applicable licence texts/notices accompany distributed source and binary artifacts. Record the source commit, lockfiles, toolchain/container identity, installed package list and output hashes for each distributed build.
 - [ ] Publish and document a signed Alcard APK channel, public-key fingerprint and bootstrap configuration. Current images list only official Alpine repositories.
 - [ ] Define normal application updates and the coordinated kernel/BSP update unit; review exact-version pins in `world` accordingly.

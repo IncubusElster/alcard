@@ -66,7 +66,7 @@ pub struct DesktopApp {
     terminal: bool,
 }
 impl DesktopApp {
-    pub fn launch(&self) -> Result<Child, LaunchError> {
+    pub fn launch(&self, hdmi_connected: bool, locale: Locale) -> Result<Child, LaunchError> {
         if let Some(cwd) = &self.cwd {
             validate_working_directory(cwd)?;
         }
@@ -74,11 +74,24 @@ impl DesktopApp {
         let mut command = if self.terminal {
             let terminal = resolve_executable("foot").map_err(|_| LaunchError::MissingTerminal)?;
             let config = foot_profile(env::var_os("ALCARD_FOOT_CONFIG").as_deref())?;
-            terminal_command(&terminal, &config, &self.id, &self.name, &program)?
+            terminal_command(
+                &terminal,
+                &config,
+                &self.id,
+                &self.name,
+                &program,
+                hdmi_connected,
+            )?
         } else {
             Command::new(program)
         };
-        command.args(&self.argv);
+        let lang = locale.text("en_US.UTF-8", "ru_RU.UTF-8", "es_ES.UTF-8");
+        command
+            .env_remove("LC_ALL")
+            .env("LANG", lang)
+            .env("LC_MESSAGES", lang)
+            .env("LANGUAGE", locale.text("en", "ru:en", "es:en"))
+            .args(&self.argv);
         if let Some(dir) = &self.cwd {
             command.current_dir(dir);
         }
@@ -204,6 +217,7 @@ fn terminal_command(
     desktop_id: &str,
     name: &str,
     program: &Path,
+    hdmi_connected: bool,
 ) -> Result<Command, LaunchError> {
     let identity = desktop_id.strip_suffix(".desktop").unwrap_or(desktop_id);
     if identity.is_empty() || identity.len() > 4096 || identity.chars().any(char::is_control) {
@@ -216,9 +230,16 @@ fn terminal_command(
         .arg("--title")
         .arg(name)
         .arg("--config")
-        .arg(config)
-        .arg("--")
-        .arg(program);
+        .arg(config);
+    if hdmi_connected {
+        command.args([
+            "-o",
+            "initial-window-mode=windowed",
+            "-o",
+            "initial-window-size-chars=80x30",
+        ]);
+    }
+    command.arg("--").arg(program);
     Ok(command)
 }
 pub fn default_dirs() -> Vec<PathBuf> {
@@ -303,20 +324,23 @@ fn allowed_on_desktop(m: &BTreeMap<String, String>, current: &[String]) -> bool 
 fn translated_name(m: &BTreeMap<String, String>, locale: Locale) -> Option<String> {
     let preferred = format!("Name[{}]", locale.code());
     let regional = format!("Name[{}_", locale.code());
-    let value = m
-        .get(&preferred)
-        .or_else(|| {
+    m.get(&preferred)
+        .into_iter()
+        .chain(
             m.iter()
-                .find(|(k, _)| k.starts_with(&regional))
-                .map(|(_, v)| v)
+                .filter(|(key, _)| key.starts_with(&regional))
+                .map(|(_, value)| value),
+        )
+        .chain(m.get("Name[en]"))
+        .chain(m.get("Name"))
+        .find_map(|value| {
+            let name: String = unescape(value)
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(96)
+                .collect();
+            (!name.trim().is_empty()).then_some(name)
         })
-        .or_else(|| m.get("Name"))?;
-    let s: String = unescape(value)
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(96)
-        .collect();
-    (!s.trim().is_empty()).then_some(s)
 }
 /// Double quotes group argv elements. Backslash quotes the following character.
 /// Shell operators are invalid when unquoted and are never evaluated.

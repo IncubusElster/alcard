@@ -200,7 +200,7 @@ root = Path(sys.argv[1])
 # services are actually installed.
 required = {
     "sysinit": ("devfs",),
-    "boot": ("modules", "fsck", "root", "localmount", "alcard-growroot"),
+    "boot": ("modules", "fsck", "root", "localmount", "alcard-growroot", "alcard-swap"),
     "shutdown": ("mount-ro", "killprocs"),
 }
 optional = {

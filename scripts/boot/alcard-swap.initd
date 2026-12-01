@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+description="Enable the 4 GiB Alcard swap file on ROOT"
+depend() {
+    need localmount
+    after alcard-growroot
+}
+
+start() {
+    ebegin "Enabling Alcard swap"
+    /usr/libexec/alcard/swapfile start
+    eend $?
+}
+
+stop() {
+    ebegin "Disabling Alcard swap"
+    /usr/libexec/alcard/swapfile stop
+    eend $?
+}

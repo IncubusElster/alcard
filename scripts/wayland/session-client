@@ -86,7 +86,7 @@ supervise() {
     }
     while :; do
         started=$(date +%s)
-        start_child "$1"
+        start_child "$@"
         wait_child
         # Exit 75 is the agent's explicit loss of the real PAM/session binding.
         # Polkit-only failure uses ordinary retry. A lost elogind/system/session
@@ -114,6 +114,8 @@ auth_worker=
 auth_worker_stamp=
 audio_worker=
 audio_worker_stamp=
+display_worker=
+display_worker_stamp=
 session_stopping=0
 session_launching=1
 signal_worker() {
@@ -124,9 +126,11 @@ signal_worker() {
 cleanup() {
     trap '' HUP INT TERM
     trap - EXIT
+    signal_worker "$display_worker" "$display_worker_stamp"
     signal_worker "$shell_worker" "$shell_worker_stamp"
     signal_worker "$auth_worker" "$auth_worker_stamp"
     signal_worker "$audio_worker" "$audio_worker_stamp"
+    [ -z "$display_worker" ] || wait "$display_worker" 2>/dev/null || :
     [ -z "$shell_worker" ] || wait "$shell_worker" 2>/dev/null || :
     [ -z "$auth_worker" ] || wait "$auth_worker" 2>/dev/null || :
     [ -z "$audio_worker" ] || wait "$audio_worker" 2>/dev/null || :
@@ -139,6 +143,11 @@ trap cleanup EXIT
     "$session_client_pid" "$session_client_stamp" &
 audio_worker=$!
 audio_worker_stamp=$(process_stamp "$audio_worker")
+if [ -c /dev/dri/by-path/platform-soc:gpu-card ] && [ -c /dev/dri/by-path/platform-3f204000.spi-card ]; then
+    supervise /usr/bin/kanshi -c /etc/alcard/kanshi.conf &
+    display_worker=$!
+    display_worker_stamp=$(process_stamp "$display_worker")
+fi
 supervise /usr/bin/alcard-polkit-agent &
 auth_worker=$!
 auth_worker_stamp=$(process_stamp "$auth_worker")

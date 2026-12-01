@@ -26,22 +26,28 @@ def native_binary(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=pathlib.Path, required=True)
-    parser.add_argument("--profile", choices=("shell", "polkit", "lock", "session"), required=True)
+    parser.add_argument("--profile", choices=("shell", "camera", "polkit", "lock", "session"), required=True)
     parser.add_argument("--target", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
     args = parser.parse_args()
-    names = {"shell": "alcard-shell", "polkit": "alcard-polkit-agent",
+    names = {"camera": "alcard-camera", "shell": "alcard-shell", "polkit": "alcard-polkit-agent",
              "lock": "alcard-lock", "session": "alcard-desktop-shell"}
     package = names[args.profile]
     version = Catalog(args.root)[package].pkgver
     files = {}
     if args.profile == "session":
-        for name in ("shell-session", "session-client", "audio-session", "rc.xml", "foot-window.ini", "environment", "autostart"):
-            mode = 0o755 if name in ("shell-session", "session-client", "audio-session", "autostart") else 0o644
+        for name in ("vc4-hdmi.conf", "HiFi.conf"):
+            files[f"vc4-hdmi/{name}"] = (args.root / "scripts/wayland/vc4-hdmi" / name, 0o644)
+        for name in ("shell-session", "session-client", "audio-session", "rc.xml", "kanshi.conf", "foot-window.ini", "environment", "autostart", "restore-pointer", "startup.xcursor"):
+            mode = 0o755 if name in ("shell-session", "session-client", "audio-session", "autostart", "restore-pointer") else 0o644
             files[name] = (args.root / "scripts/wayland" / name, mode)
     else:
         binary = args.target / "release" / package
         files[package] = native_binary(binary)
+        if args.profile == "camera":
+            files["alcard-camera.png"] = (args.root / "assets/icons/apps/alcard-camera.png", 0o644)
+            for name in ("capture-clock.c", "pipeline", "still.yaml", "video.yaml", "alcard-camera.desktop", "70-alcard-camera.rules"):
+                files[name] = (args.root / "scripts/camera" / name, 0o755 if name == "pipeline" else 0o644)
         if args.profile == "shell":
             icons = args.root / "assets/icons"
             for path in icon_paths():

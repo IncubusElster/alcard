@@ -2,15 +2,17 @@
 
 **Language:** English · [Русский](../ru/desktop.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-12-01
 
 The Graphics session runs `alcard-shell` under labwc. Shell provides four persistent screens: **Home, Recent, Notifications and Menu**. Quick settings, application options and dialogs are subordinate views. Graphics Minimal runs Foot instead; Console has no Wayland session. See [Installation](installation.md) for their distinct lifecycle and package behaviour.
 
 The target display is 320×170. The visual vocabulary takes inspiration from compact phone interfaces, with original Alcard assets and a keyboard-first layout. Five 64-pixel softkey slots occupy the bottom 16 pixels; each label fits six 8-pixel glyphs. Graphical labels do not print the physical key numbers. Larger surfaces use integer nearest-neighbour scaling with preserved aspect ratio and margins.
 
-Application windows use no compositor title bar or border. In Graphics the Shell reserves an 18-pixel status row above a focused windowed app and releases it when the app enters fullscreen. Graphics Minimal uses the same borderless policy.
-The Foot launcher opens a maximized terminal using Alcard Pixel at 8 px. A personal Foot configuration takes precedence over the session default.
+On the built-in display, windows are borderless. Shell reserves an 18-pixel status row above a focused windowed application and releases it in fullscreen. With only the handheld display, Foot opens maximized using Alcard Pixel at 8 px. Personal Foot settings take precedence over the session defaults. Graphics Minimal keeps its own borderless profile.
 
+In Graphics on the standard v5, Shell, notifications, MeshTerm and Camera use the built-in display (`SPI-1`). When an HDMI monitor is active (`HDMI-A-1`), newly opened ordinary windows go there with a title bar and borders. Foot opens centered, up to 640×384. Applications marked `Terminal=true`, including Settings, request an 80×30 character window on HDMI. The session runs kanshi with `/etc/alcard/kanshi.conf` to enable the monitor at its preferred mode whenever the cable is connected. Fn+Esc returns keyboard focus to Home on the handheld. Choose a running window in Recent to give it focus again. On HDMI disconnect, labwc moves windows to the remaining output and Shell requests maximization for windowed apps. The standard v5 profile enables HDMI audio. The Graphics session package supplies the `vc4-hdmi` ALSA stereo profile so WirePlumber can expose the monitor alongside the built-in speaker and microphone. In Graphics, use `wpctl status` to list available PipeWire sinks and `wpctl set-default ID` to select the output for new streams.
+
+On a card previously used to test VC4, check `/etc/alcard/labwc-shell/environment` if HDMI appears connected in sysfs but only `SPI-1` appears in Wayland. A local `WLR_DRM_DEVICES=/dev/dri/by-path/platform-3f204000.spi-card` entry overrides the launcher at compositor startup. Remove that specific entry and sign in again.
 
 Outside text entry, the physical F/Z/X/C keys move up/left/down/right. Hover or select a tile to scroll its long label. The status bar shows the active application name and groups active links next to the battery and clock. A crossed Ethernet icon indicates no active link.
 
@@ -36,13 +38,13 @@ Home binds **4 = Recent, 5 = Quick settings, 6 = Menu, 7 = empty, 8 = Notificati
 
 The installed labwc profile maps a **lone Super_L release** to cursor hiding followed by `alcard-shell --home`. On the physical keyboard, Fn+Esc produces this virtual Super key; there is no held-Esc timer. Super combinations retain their normal meaning. Home requests return to Shell without terminating or freezing the foreground application. Lock suppresses Home through the compositor's lock policy and Shell's lock state.
 
-The first Shell map becomes fullscreen and undecorated. The pointer is hidden on first map and Home, and reappears with pointer activity; mouse-follow focus is disabled. These are ordinary Shell window rules, not the mechanism securing lock surfaces. See [Fonts and keyboard](fonts-keyboard.md) and [Security](security.md).
+The first Shell map becomes fullscreen and undecorated. During graphical login the VT caret is hidden and labwc starts with a transparent arrow. The login launcher restores the caret on exit. The normal pointer theme loads on first map. The pointer is hidden on first map and Home, and reappears with pointer activity; mouse-follow focus is disabled. These are ordinary Shell window rules, not the mechanism securing lock surfaces. See [Fonts and keyboard](fonts-keyboard.md) and [Security](security.md).
 
 ## Menu, Recent and applications
 
 Menu displays up to twelve applications in a 4×3 grid. Additional rows scroll into view with the arrow keys or mouse wheel. A scrollbar on the right shows the visible portion when the grid overflows. Search shares the launch status row above the softkeys. 4/Enter activates the most recently used matching window or launches the application; 5/Space opens options; 7/F3 edits the search; 8/Esc returns Home. Search matches the localized name and desktop ID without case sensitivity. Editing updates a match count; only Enter changes the applied filter. An empty query shows everything, and Esc preserves the previous filter and selection.
 
-Desktop discovery follows XDG application locations and respects localized names, `Hidden`, `NoDisplay`, desktop visibility and `TryExec`. A higher-priority hidden entry masks a lower-priority entry with the same desktop ID. Exec is parsed into a program and arguments, not evaluated as a shell command. `DBusActivatable=true` currently uses an available Exec fallback; native D-Bus application activation is not implemented. `Terminal=true` launches through Foot with the installed Alcard profile, the desktop ID as app ID, and the entry's working directory. Missing or invalid terminal prerequisites produce a launch error.
+The menu prefers a desktop entry name in the current language, then its English name, then its default name. Desktop discovery follows XDG application locations and respects `Hidden`, `NoDisplay`, desktop visibility and `TryExec`. A higher-priority hidden entry masks a lower-priority entry with the same desktop ID. Exec is parsed into a program and arguments, not evaluated as a shell command. `DBusActivatable=true` currently uses an available Exec fallback; native D-Bus application activation is not implemented. `Terminal=true` launches through Foot with the installed Alcard profile, the desktop ID as app ID, and the entry's working directory. Missing or invalid terminal prerequisites produce a launch error.
 
 Recent lists running windows in MRU order and up to 12 closed-application entries retained in memory. Matching uses desktop ID/app ID and `StartupWMClass`, not a title substring or a guessed process. An application with several windows exposes a keyed window picker. Close sends the compositor's graceful foreign-toplevel close request; it does not send a process-kill signal. If foreign-toplevel support is absent, window operations are unavailable.
 
@@ -57,6 +59,8 @@ Launch and window operations distinguish an attempt from an observed result:
 | Late events | Update the tracked operation without unexpectedly changing focus or targeting another window |
 
 An existing window whose app ID changes is not evidence of a newly launched window. Selection and confirmations retain stable IDs while inventories change. There is no fabricated progress percentage for an operation without a measurable backend.
+
+**MeshTerm** uses its own fullscreen Foot profile on the handheld. The [hardware guide](hardware.md#cap-lora-1262-and-meshterm) covers the LoRa Cap, font and network preset.
 
 ## Quick settings
 
@@ -131,3 +135,23 @@ Rendering follows dirty state, configure events and frame callbacks; a callback 
 Relevant source: [model/navigation](../../rust/apps/alcard-shell/src/model.rs), [input](../../rust/apps/alcard-shell/src/input.rs), [desktop entries](../../rust/apps/alcard-shell/src/desktop.rs), [launch tracking](../../rust/apps/alcard-shell/src/launch.rs), [notifications](../../rust/apps/alcard-shell/src/notifications.rs), [system actions](../../rust/apps/alcard-shell/src/system.rs), [radio operations](../../rust/apps/alcard-shell/src/radio_system.rs), [icon cache](../../rust/apps/alcard-shell/src/icon_cache.rs), [labwc profile](../../scripts/wayland/rc.xml).
 
 Source tests, native/headless scenarios and installed-session acceptance verify different layers. The current NetworkManager/Settings service paths require focused installed-system acceptance. Actual display, keyboard, power, audio and radio behaviour still require [hardware acceptance](hardware.md); see [Testing](testing.md) and [Current status](status.md).
+
+## Camera
+
+Open Camera (the standalone `alcard-camera` APK) from Applications in Graphics on a camera-equipped v5. The fullscreen viewfinder shows a themed battery icon in its upper right corner. Its fill shows the charge level and a bolt indicates charging. The five keys along the bottom follow the same order as the Shell.
+
+| Key | Viewfinder action |
+| --- | --- |
+| 4 | Take a 3280×2464 JPEG, or start/stop video recording |
+| 5 | In video mode, select 720p or 1080p at a target of 30 fps |
+| 6 | Open the gallery. Select a capture to view a photo or play a video with sound |
+| 7 | Switch between photo and video |
+| 8 | Exit. During recording, confirm to finish and save the MP4 |
+
+Video uses hardware H.264 and the session's default microphone through PipeWire, with mono AAC audio at 48 kHz. The viewfinder shows the elapsed time during recording. Camera saves into the `Camera` subdirectory of the user's XDG Pictures or Videos directory. The gallery shows twelve previews in a four-column, three-row grid, newest first. A play marker identifies videos. Use the arrow keys or F/Z/X/C to move up, left, down or right. The grid scrolls by row and shows a scrollbar when more captures are available.
+
+Camera applies a 70 Hz high-pass filter, 22 dB of gain and a soft limiter when recording from the built-in microphone with the headset jack unplugged. The input is selected at the start of each recording.
+
+Both video modes target 6 Mbit/s for H.264 and 96 kbit/s for AAC, about 2.74 GB per hour before container overhead. Camera has no recording timer limit. Power, the SD card and memory for the MP4 index can limit long takes. Camera checks the destination before capture and once per second while recording. It leaves a base reserve of 64 MiB plus 2 KiB per recorded second for finalization. A warning appears when available space falls within 64 MiB of that reserve. At the reserve it ends the recording and saves the MP4.
+
+To delete the selected photo or video, press the third softkey (`6`) in the gallery. Check the filename and press `4` to delete or `8` to cancel.

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Camera
+Name[ru]=Камера
+Name[es]=Cámara
+Exec=alcard-camera
+Icon=alcard-camera
+Categories=Graphics;Photography;
+Terminal=false

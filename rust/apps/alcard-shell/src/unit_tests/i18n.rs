@@ -154,11 +154,11 @@ fn radio_copy_and_details_fit_native_rows_and_preserve_the_target() {
             name: format!("{} UNIQUE-NAME-END", "Network имя red ".repeat(20)),
             detail: "Facts\n\u{1b}signal: -45 dBm\nUNIQUE-DETAIL-END".into(),
         };
-        let text = locale.radio_details_text(&entry);
+        let text = locale.radio_details_text(RadioKind::Wifi, &entry);
         assert!(text.contains("UNIQUE-NAME-END"));
         assert!(text.contains(&entry.id));
         assert!(!text.contains('\u{1b}'));
-        let lines = locale.radio_details_lines(&entry);
+        let lines = locale.radio_details_lines(RadioKind::Wifi, &entry);
         assert!(lines.len() > crate::modal::MODAL_ROWS);
         assert!(lines
             .iter()
@@ -220,4 +220,18 @@ fn suspend_title_and_every_monitor_capability_hint_fit_the_quick_menu() {
             }
         }
     }
+}
+
+#[test]
+fn bluetooth_properties_are_translated_and_network_data_is_preserved() {
+    let fields = "AB:CD · Paired · Connected · -40 dBm";
+    assert_eq!(
+        Locale::Ru.radio_detail(RadioKind::Bluetooth, fields),
+        "AB:CD · Сопряжено · Подключено · -40 dBm"
+    );
+    assert_eq!(
+        Locale::Es.radio_detail(RadioKind::Bluetooth, fields),
+        "AB:CD · Emparejado · Conectado · -40 dBm"
+    );
+    assert_eq!(Locale::Ru.radio_detail(RadioKind::Wifi, fields), fields);
 }

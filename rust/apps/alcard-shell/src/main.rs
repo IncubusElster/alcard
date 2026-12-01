@@ -8,7 +8,7 @@ mod desktop;
 use alcard_ui::{font, shm, theme};
 mod home;
 mod i18n;
-mod icon_cache;
+use alcard_shell::icon_cache;
 mod idle;
 mod input;
 mod launch;

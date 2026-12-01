@@ -11,16 +11,19 @@ from shell_artwork import icon_paths
 
 BINARIES = {
     "hello": {"alcard-settings": "usr/bin", "alcard-setupd": "usr/sbin"},
+    "camera": {"alcard-camera": "usr/bin"},
     "shell": {"alcard-shell": "usr/bin", "alcard-radio-helper": "usr/libexec/alcard"},
     "polkit": {"alcard-polkit-agent": "usr/bin"},
     "lock": {"alcard-lock": "usr/bin"},
 }
-PACKAGES = {"hello": "alcard-hello", "shell": "alcard-shell",
+PACKAGES = {"camera": "alcard-camera", "hello": "alcard-hello", "shell": "alcard-shell",
             "polkit": "alcard-polkit-agent", "lock": "alcard-lock"}
 ASSETS = {
     "hello": {"etc/alcard/bluetooth.conf", "etc/dbus-1/system-services/org.bluez.service",
               "usr/share/applications/alcard-settings.desktop", "usr/libexec/alcard/tty1-dispatch", "usr/libexec/alcard/firstboot-init",
-              "usr/libexec/alcard/start-session", "etc/greetd/alcard.toml", "etc/pam.d/alcard-greetd"},
+              "usr/libexec/alcard/start-session", "etc/profile.d/alcard-user-dirs.sh", "etc/greetd/alcard.toml", "etc/pam.d/alcard-greetd"},
+    "camera": {"usr/share/icons/hicolor/24x24/apps/alcard-camera.png", "usr/lib/gstreamer-1.0/libgstalcardcamera.so", "usr/share/applications/alcard-camera.desktop", "usr/libexec/alcard/camera-pipeline",
+              "usr/share/alcard/camera/still.yaml", "usr/share/alcard/camera/video.yaml", "usr/lib/udev/rules.d/70-alcard-camera.rules"},
     "shell": {"usr/share/polkit-1/actions/org.alcard.radio.policy",
               *(f"usr/share/alcard/icons/{path}" for path in icon_paths())},
     "polkit": set(),

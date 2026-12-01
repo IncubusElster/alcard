@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/power-audio.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-12-01
 
 The full Graphics session owns Shell's idle, output-power, battery and sleep policies and starts a user PipeWire stack. Graphics Minimal and Console do not automatically start these Shell policies or that audio stack. Installed packages alone do not make a policy active. [Settings](settings.md) provides the current configuration UI; [Desktop](desktop.md) defines quick-settings navigation, and [Security](security.md) defines actual session locking.
 
@@ -61,6 +61,8 @@ The **Settings TUI has a distinct privileged brightnessctl operation accepting 0
 ## Session audio stack
 
 Full Graphics starts PipeWire, WirePlumber and pipewire-pulse through the session-owned `audio-session` helper. The package set includes the PipeWire ALSA integration and tools. The launcher uses the existing private session D-Bus and real `XDG_RUNTIME_DIR`; it does not require systemd user units or a root audio daemon. The helper has a runtime lifetime lock, verifies its owning session process and tracks the exact PID/start time of every daemon it owns.
+
+On standard v5, the VC4 HDMI stereo sink and the ES8389 speaker/microphone coexist. Use `wpctl status` and `wpctl set-default ID` to choose the output for new playback streams. Two-channel 48 kHz playback was heard on a connected HDMI monitor.
 
 An existing foreign audio endpoint causes an explicit unavailable result rather than a user-wide kill, socket deletion or takeover. Inherited remote/runtime overrides are cleared; this stack owns the local `pipewire-0` and session Pulse socket. Normal shutdown stops only its own processes. Idle waiting does not poll or keep a Python supervisor running. If the stack fails, Shell remains usable and a fresh logout/login retries initialization; reopening or refreshing volume does not restart the daemons.
 

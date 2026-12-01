@@ -14,10 +14,11 @@ Alcard is a compact **Alpine Linux distribution for M5Stack Cardputer Zero**, bu
 - **Alcard Shell** on SCTK, tiny-skia and Wayland shared-memory buffers, with an application menu, recent windows, notifications, themes and quick settings.
 - Separate **graphical polkit agent** and **PAM-backed session locker**.
 - **PipeWire / WirePlumber** audio in the main Graphics session, brightness and volume controls, idle/display handling, suspend coordination and battery policy.
+- **Camera and MeshTerm** in the graphical image. Camera takes 3280×2464 photos and records video with sound. MeshTerm opens in Foot with a dedicated Terminus profile for the LoRa-1262 Cap.
 - Cardputer Zero board profiles, keyboard data, Alcard Pixel fonts and signed APK/image build tooling.
-- Automatic growth of the persistent ROOT partition/filesystem to the card size, separate developer-image identity and an installed hardware diagnostics command.
+- Automatic growth of the persistent ROOT partition/filesystem to the card size, a 4 GiB swap file after expansion, separate developer-image identity and an installed hardware diagnostics command.
 
-The user interface currently supports English, Russian and Spanish. This documentation has an English primary edition and a maintained Russian translation. The standalone graphical Settings application remains planned; the desktop Settings entry currently opens the same TUI in a terminal.
+The user interface currently supports English, Russian and Spanish. MeshTerm 1.0.2 uses English. This documentation has an English primary edition and a maintained Russian translation. The standalone graphical Settings application remains planned; the desktop Settings entry currently opens the same TUI in a terminal.
 
 ## Installation modes
 
@@ -54,7 +55,7 @@ These checks do not build APKs or boot a VM. Builds use a prepared Alpine aarch6
 
 [Alcard CI](https://github.com/IncubusElster/alcard/actions/workflows/ci.yml) is the single verification entry point. It uses one runner, runs static/documentation preflight on changes, and adds Alpine source checks when code or build inputs change. Full package, VM and Hello acceptance is an explicit manual mode with sequential stages.
 
-**Historical software acceptance:** [full Alpine aarch64 acceptance on `164878f`](https://github.com/IncubusElster/alcard/actions/runs/45096681285) passed with nine freshly signed APKs, Graphics/Graphics Minimal/Console login, interactive Hello, installed Settings/NetworkManager and reboot persistence. Real daemon and virtual Ethernet behavior are distinguished from simulated BlueZ peers and device-specific fixtures in the CI receipts. The current kernel/BSP, ROOT expansion and image-tooling changes are newer than that baseline. Fresh package/image checks must identify the new source and artifacts; the old nine APKs do not validate them. Physical Cardputer display/input, radio, audio, suspend, battery and energy acceptance remain open.
+**Historical software acceptance:** [full Alpine aarch64 acceptance on `164878f`](https://github.com/IncubusElster/alcard/actions/runs/45096681285) passed with nine freshly signed APKs, Graphics/Graphics Minimal/Console login, interactive Hello, installed Settings/NetworkManager and reboot persistence. Real daemon and virtual Ethernet behavior are distinguished from simulated BlueZ peers and device-specific fixtures in the CI receipts. The current kernel/BSP, ROOT expansion and image-tooling changes are newer than that baseline. Fresh package/image checks must identify the new source and artifacts; the old nine APKs do not validate them. Standard v5 device checks cover the desktop, camera, Wi-Fi, HDMI audio/video and Cap LoRa-1262. Physical suspend/resume, battery discharge, Bluetooth pairing and a fresh installation of the current image remain open.
 
 The [source preview notes](RELEASE_NOTES.md) describe the first source-only publication. The [current status](docs/en/status.md) separates implemented features, automated checks and release limitations. Follow the [roadmap](docs/en/roadmap.md) for remaining work and [packaging](docs/en/packaging.md) for current package inputs.
 

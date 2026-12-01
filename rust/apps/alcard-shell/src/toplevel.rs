@@ -2,7 +2,11 @@
 //! This is a protocol extension to SCTK, not an independent client or poller.
 use crate::model::WindowInfo;
 use std::collections::HashMap;
-use wayland_client::{backend::ObjectId, protocol::wl_seat::WlSeat, Proxy};
+use wayland_client::{
+    backend::ObjectId,
+    protocol::{wl_output::WlOutput, wl_seat::WlSeat},
+    Proxy,
+};
 use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_handle_v1::{self as handle, ZwlrForeignToplevelHandleV1},
     zwlr_foreign_toplevel_manager_v1::Event as ManagerEvent,
@@ -14,6 +18,7 @@ struct Entry {
     ready: bool,
     fullscreen: bool,
     show_status: bool,
+    outputs: Vec<WlOutput>,
 }
 
 pub struct State {
@@ -60,8 +65,21 @@ impl State {
         windows.truncate(128);
         Some(Ok(windows))
     }
-    pub fn show_status(&self) -> bool {
-        self.windows.values().any(|entry| entry.show_status)
+    pub fn show_status(&self, panel: Option<&WlOutput>) -> bool {
+        self.windows
+            .values()
+            .any(|entry| entry.show_status && panel.is_none_or(|p| entry.outputs.contains(p)))
+    }
+    pub fn fit_handheld_windows(&self) {
+        // labwc evacuates views from a removed output. Keep their processes and
+        // fit ordinary windows to the remaining panel's usable area.
+        for entry in self
+            .windows
+            .values()
+            .filter(|e| e.ready && !e.fullscreen && !is_own_window(&e.window))
+        {
+            entry.handle.set_maximized();
+        }
     }
     fn handle_for(&self, id: u64) -> Option<&ZwlrForeignToplevelHandleV1> {
         self.windows
@@ -130,6 +148,7 @@ impl State {
                         ready: false,
                         fullscreen: false,
                         show_status: false,
+                        outputs: Vec::new(),
                     },
                 );
             }
@@ -165,6 +184,12 @@ impl State {
                     activated_now = active && !entry.window.active;
                     entry.window.active = active;
                 }
+                handle::Event::OutputEnter { output } => {
+                    if !entry.outputs.contains(&output) {
+                        entry.outputs.push(output);
+                    }
+                }
+                handle::Event::OutputLeave { output } => entry.outputs.retain(|o| o != &output),
                 handle::Event::Done => {
                     entry.ready = true;
                     entry.show_status =

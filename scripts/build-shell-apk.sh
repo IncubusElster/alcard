@@ -6,7 +6,7 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
 PROFILE="${2:-all}"
-case "$PROFILE" in shell|polkit|lock|session|all) ;; *) echo 'Expected shell|polkit|lock|session|all' >&2; exit 2 ;; esac
+case "$PROFILE" in shell|camera|polkit|lock|session|all) ;; *) echo 'Expected shell|camera|polkit|lock|session|all' >&2; exit 2 ;; esac
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 check() {
@@ -22,6 +22,9 @@ check() {
     done
     apk info -e alpine-sdk >/dev/null || fail 'Install alpine-sdk in the build environment'
     pkg-config --exists xkbcommon || fail 'Install libxkbcommon-dev'
+    if [[ "$PROFILE" == camera || "$PROFILE" == all ]]; then
+        pkg-config --exists gstreamer-base-1.0 || fail 'Install gstreamer-dev for Camera'
+    fi
     if [[ "$PROFILE" == polkit || "$PROFILE" == all ]]; then
         pkg-config --exists glib-2.0 gio-2.0 polkit-gobject-1 polkit-agent-1 ||
             fail 'Install glib-dev and polkit-elogind-dev'
@@ -46,7 +49,7 @@ check() {
         done
     fi
     if [[ "$PROFILE" == session || "$PROFILE" == all ]]; then
-        for dependency in pipewire wireplumber pipewire-pulse pipewire-alsa flock; do
+        for dependency in pipewire wireplumber pipewire-pulse pipewire-alsa flock kanshi; do
             grep -Eq "^depends=\"([^\" ]+ )*$dependency( [^\" ]+)*\"$" \
                 "$ROOT/packaging/apk/alcard-desktop-shell/APKBUILD" ||
                 fail "Graphics must declare the $dependency runtime dependency"
@@ -60,6 +63,7 @@ build_one() {
     local profile="$1" package version apk_file work
     case "$profile" in
         shell) package=alcard-shell ;;
+        camera) package=alcard-camera ;;
         polkit) package=alcard-polkit-agent ;;
         lock) package=alcard-lock ;;
         session) package=alcard-desktop-shell ;;
@@ -70,8 +74,14 @@ build_one() {
     [[ ! -L "$work" ]] || fail "Refusing symlinked package work directory: $work"
     mkdir -p "$work" "$LOCAL/packages/alcard/aarch64"
     if [[ "$profile" != session ]]; then
-        /usr/bin/cargo build --release --locked --bins --message-format=json-render-diagnostics \
-            --manifest-path "$ROOT/rust/apps/$package/Cargo.toml" |
+        local manifest="$ROOT/rust/apps/$package/Cargo.toml"
+        local -a binaries=(--bins)
+        case "$profile" in
+            shell) binaries=(--bin alcard-shell --bin alcard-radio-helper) ;;
+            camera) manifest="$ROOT/rust/apps/alcard-shell/Cargo.toml"; binaries=(--bin alcard-camera) ;;
+        esac
+        /usr/bin/cargo build --release --locked "${binaries[@]}" --message-format=json-render-diagnostics \
+            --manifest-path "$manifest" |
             python3 "$ROOT/tools/verify-production-build.py" build "$profile" "$CARGO_TARGET_DIR"
     fi
     cp "$ROOT/packaging/apk/$package/APKBUILD" "$work/APKBUILD"
@@ -99,10 +109,10 @@ case "${1:-}" in
         export CARGO_HOME="$LOCAL/cargo-home/packages-aarch64-musl"
         export CARGO_TARGET_DIR="$LOCAL/cargo-target/packages-aarch64-musl"
         if [[ "$PROFILE" == all ]]; then
-            for profile in shell polkit lock session; do build_one "$profile"; done
+            for profile in shell camera polkit lock session; do build_one "$profile"; done
         else
             build_one "$PROFILE"
         fi
         ;;
-    *) fail 'Usage: build-shell-apk.sh check|build [shell|polkit|lock|session|all]' ;;
+    *) fail 'Usage: build-shell-apk.sh check|build [shell|camera|polkit|lock|session|all]' ;;
 esac

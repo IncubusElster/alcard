@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Installed Alcard Shell session profile; requires labwc >= 0.8.4.
+<!-- Installed Alcard Shell session profile; uses labwc 0.20 output and decoration actions.
      Alpine 3.24's labwc recipe provides 0.20.0-r0.
      Owned by alcard-desktop-shell; the Foot fallback keeps its own profile.
      Fn+ESC emits Super_L. Only its lone release invokes Home, leaving
@@ -7,7 +7,7 @@
      HideCursor runs on Shell's first map and on Home; pointer activity
      shows the cursor again. No idle timer or lock-surface policy here. -->
 <labwc_config>
-  <theme><keepBorder>no</keepBorder></theme>
+  <theme><keepBorder>no</keepBorder><maximizedDecoration>none</maximizedDecoration></theme>
   <focus>
     <followMouse>no</followMouse>
   </focus>
@@ -21,11 +21,46 @@
   </keyboard>
   <windowRules>
     <windowRule identifier="*" serverDecoration="no" />
+    <!-- Check the actual destination after MoveToOutput. With no monitor the
+         action leaves the window on the handheld. Dialogs follow their parent. -->
+    <windowRule type="normal">
+      <action name="If">
+        <query identifier="alcard-shell" />
+        <query identifier="alcard-camera" />
+        <query identifier="meshterm" />
+        <else>
+          <action name="MoveToOutput" output="HDMI-A-1" />
+          <action name="If">
+            <query monitor="HDMI-A-1" />
+            <then><action name="SetDecorations" decorations="full" forceSSD="yes" /></then>
+          </action>
+        </else>
+      </action>
+    </windowRule>
+    <windowRule identifier="foot">
+      <action name="If">
+        <query monitor="HDMI-A-1" />
+        <then>
+          <action name="UnMaximize" />
+          <action name="ResizeTo" width="640" height="384" />
+          <action name="FitToOutput" />
+          <action name="AutoPlace" policy="center" />
+        </then>
+      </action>
+    </windowRule>
+    <windowRule identifier="meshterm" serverDecoration="no">
+      <action name="MoveToOutput" output="SPI-1" />
+    </windowRule>
+    <windowRule identifier="alcard-camera" serverDecoration="no">
+      <action name="MoveToOutput" output="SPI-1" />
+    </windowRule>
     <!-- Shell initially creates a windowed toplevel. Apply fullscreen once;
          this also works on the oldest supported labwc (before SetFullscreen). -->
     <windowRule identifier="alcard-shell" serverDecoration="no" event="onFirstMap">
+      <action name="MoveToOutput" output="SPI-1" />
       <action name="ToggleFullscreen" />
       <action name="HideCursor" />
+      <action name="Execute" command="/usr/libexec/alcard/restore-pointer" />
     </windowRule>
   </windowRules>
 </labwc_config>

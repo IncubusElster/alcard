@@ -61,7 +61,7 @@ pub(super) fn system_view(canvas: &mut Pixmap, s: &Shell, view: &SystemView) {
         } => {
             let view = View {
                 title: s.locale.radio_details_title(*kind).into(),
-                message: s.locale.radio_details_text(entry),
+                message: s.locale.radio_details_text(*kind, entry),
                 destructive: false,
                 information: true,
             };
@@ -293,7 +293,7 @@ pub(super) fn radio_list(canvas: &mut Pixmap, s: &Shell, kind: radios::Kind, sel
                 canvas,
                 16,
                 y + 15,
-                &abbreviated(&entry.detail, 35),
+                &abbreviated(&s.locale.radio_detail(kind, &entry.detail), 35),
                 t.muted,
                 35,
             );

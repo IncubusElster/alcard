@@ -95,6 +95,8 @@ fn console_cleanup_targets_only_graphical_components() {
     assert_eq!(
         CONSOLE_PRUNE,
         [
+            "alcard-meshterm",
+            "alcard-camera",
             "alcard-desktop-shell",
             "alcard-shell",
             "alcard-polkit-agent",

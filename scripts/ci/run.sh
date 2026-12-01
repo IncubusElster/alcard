@@ -241,7 +241,7 @@ import shutil
 import sys
 source, target = map(Path, sys.argv[1:])
 assert (source / 'status.txt').read_text().strip() == 'exit_status=0'
-assert len(list((source / 'packages/aarch64').glob('*.apk'))) == 9
+assert len(list((source / 'packages/aarch64').glob('*.apk'))) == 11
 target.mkdir()
 shutil.copytree(source / 'packages', target / 'packages')
 for name in ['SHA256SUMS', 'status.txt', *[p.name for p in source.glob('*.rsa.pub')]]:

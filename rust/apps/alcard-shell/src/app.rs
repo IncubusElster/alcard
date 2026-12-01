@@ -77,6 +77,7 @@ pub struct InputAnchor {
 
 pub struct Application {
     pub state: Shell,
+    pub hdmi_connected: bool,
     pub dirty: bool,
     pub clock: String,
     marquee: Option<(String, Instant)>,
@@ -133,6 +134,7 @@ impl Application {
         Self {
             state,
             dirty: true,
+            hdmi_connected: false,
             marquee: None,
             clock: Local::now().format("%H:%M").to_string(),
             last_date: Local::now().format("%Y-%m-%d").to_string(),
@@ -346,7 +348,24 @@ impl Application {
             "Invalid settings were not applied. Shell continues with valid preferences.",
             "No se aplicó la configuración no válida. Shell conserva valores válidos.",
         );
-        self.internal_notice(title.into(), format!("{summary}\n{error}"));
+        let detail = match error {
+            ConfigError::Read(_) => self.state.locale.text(
+                "Cannot read shell.toml.",
+                "Не удалось прочитать shell.toml.",
+                "No se pudo leer shell.toml.",
+            ),
+            ConfigError::Invalid(_) => self.state.locale.text(
+                "Check the values in shell.toml.",
+                "Проверьте значения в shell.toml.",
+                "Revise los valores de shell.toml.",
+            ),
+            ConfigError::Theme(_) => self.state.locale.text(
+                "Cannot load the selected theme.",
+                "Не удалось загрузить выбранную тему.",
+                "No se pudo cargar el tema seleccionado.",
+            ),
+        };
+        self.internal_notice(title.into(), format!("{summary}\n{detail}"));
     }
 
     pub fn status(&mut self, status: StatusSnapshot) {

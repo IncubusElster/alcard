@@ -273,6 +273,8 @@ def profile_valid(text, profile):
            "Battery DTBO not selected exactly once")
     imu = "dtoverlay=alcard-bmi270-bmm150"
     if profile == "v5":
+        ensure([x for x in overlays if x.startswith("dtoverlay=imx219")] == ["dtoverlay=imx219,rotation=0"],
+               "Full v5 must enable the upright IMX219 once")
         ensure(overlays.count(imu) == 1, "Full v5 must enable BMI270/BMM150")
         ensure("dtoverlay=alcard-bmi270-only" not in overlays,
                "Conflicting v5 IMU overlay")
@@ -309,9 +311,10 @@ def check_boot(image, parts, profile, fs, temp, identity, root_uuid):
            "BOOT: incomplete ext4/rootwait options")
     if profile == "v5":
         ensure("fbcon=map:0" in cmdline.split(), "BOOT: missing v5 panel console mapping")
-        ensure("dtoverlay=vc4-kms-v3d,cma-64,noaudio" in board.splitlines(),
+        ensure("dtoverlay=vc4-kms-v3d,cma-128" in board.splitlines(),
                "BOOT: missing standard v5 VC4 overlay")
-        run(["mdir", "-i", f"{image}@@{start}", "::/overlays/vc4-kms-v3d.dtbo"])
+        for overlay in ("vc4-kms-v3d.dtbo", "imx219.dtbo"):
+            run(["mdir", "-i", f"{image}@@{start}", f"::/overlays/{overlay}"])
         fs.stat("/usr/lib/dri/vc4_dri.so")
     profile_valid(board, profile)
     ensure(fs.text("/boot/alcard.cfg") == board,
@@ -461,10 +464,11 @@ def inspect_root(fs, profile, identity, variant):
         "brcmfmac43439-sdio.raspberrypi,0-compute-module.clm_blob.zst",
     ):
         fs.stat("/lib/firmware/brcm/" + name)
-    for command in ("growpart", "resize2fs", "blockdev", "sfdisk", "partx", "findmnt", "blkid", "getconf"):
+    ensure(fs.lstat("/alcard.swap", required=False) is None, "Swap file must be created on the card")
+    for command in ("swapon", "swapoff", "fallocate", "mkswap", "growpart", "resize2fs", "blockdev", "sfdisk", "partx", "findmnt", "blkid", "getconf"):
         ensure(any(fs.stat(folder + command, required=False) is not None
                    for folder in ("/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/")),
-               f"Missing growroot executable: {command}")
+               f"Missing storage executable: {command}")
     expected_world = {CATALOG[name].pin for name in GROUPS["session-roots"]}
     expected_world.update({
         "greetd", "greetd-agreety",
@@ -483,8 +487,9 @@ def inspect_root(fs, profile, identity, variant):
         "/usr/libexec/alcard/session-client",
         "/usr/libexec/alcard/audio-session",
         "/usr/libexec/alcard/growroot", "/etc/init.d/alcard-growroot",
+        "/usr/libexec/alcard/swapfile", "/etc/init.d/alcard-swap",
         "/usr/sbin/alcard-diag", "/sbin/poweroff",
-        "/usr/bin/alcard-shell", "/usr/bin/alcard-polkit-agent", "/usr/bin/alcard-lock",
+        "/usr/bin/meshterm", "/usr/bin/alcard-meshterm", "/usr/bin/alcard-camera", "/usr/bin/alcard-shell", "/usr/bin/alcard-polkit-agent", "/usr/bin/alcard-lock",
         "/etc/alcard/labwc-shell/rc.xml",
         "/etc/alcard/labwc-shell/environment",
         "/etc/alcard/labwc-shell/autostart",
@@ -525,6 +530,7 @@ def inspect_root(fs, profile, identity, variant):
                     "/etc/runlevels/boot/modules",
                     "/etc/runlevels/boot/fsck", "/etc/runlevels/boot/root",
                     "/etc/runlevels/boot/localmount", "/etc/runlevels/boot/alcard-growroot",
+                    "/etc/runlevels/boot/alcard-swap",
                     "/etc/runlevels/shutdown/mount-ro", "/etc/runlevels/shutdown/killprocs",
                     "/etc/runlevels/default/udev-postmount", "/etc/runlevels/default/cgroups",
                     "/etc/runlevels/default/dbus", "/etc/runlevels/default/networkmanager"):
@@ -623,6 +629,7 @@ def inspect_initramfs(file, temp):
     config = Path(f"/usr/src/linux-headers-{ABI}/.config")
     if config.is_file():
         kconfig = config.read_text(errors="replace")
+        ensure("CONFIG_SWAP=y" in kconfig.splitlines(), "Cardputer kernel requires swap support")
         match = re.search(r"^CONFIG_EXT4_FS=([ym])$", kconfig, re.M)
         ensure(match is not None, f"Matching Alpine kernel config does not enable EXT4_FS: {config}")
         if match.group(1) == "y":

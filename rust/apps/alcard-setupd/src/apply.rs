@@ -302,7 +302,7 @@ fn create_or_resume_user(username: &str, display_name: &str) -> io::Result<()> {
         // recovery, not unverified takeover of an existing account.
         atomic_write(state, format!("{username}\n").as_bytes(), 0o600)?;
     }
-    Ok(())
+    command("/usr/sbin/usermod", &["-a", "-G", "alcard-cap", username])
 }
 
 fn language_name(lang: &alcard_setup_protocol::Language) -> &'static str {
@@ -341,7 +341,9 @@ fn configure_consoles(plan: &SetupPlan) -> io::Result<()> {
 /// removes optional components. Keep the firstboot marker until apk succeeds,
 /// so an interrupted deletion can be retried without starting a second login.
 /// Only packages explicitly dedicated to graphical login are candidates.
-const CONSOLE_PRUNE: [&str; 8] = [
+const CONSOLE_PRUNE: [&str; 10] = [
+    "alcard-meshterm",
+    "alcard-camera",
     "alcard-desktop-shell",
     "alcard-shell",
     "alcard-polkit-agent",

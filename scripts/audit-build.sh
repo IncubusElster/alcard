@@ -13,8 +13,8 @@ echo "==> Checking POSIX firstboot and Wayland scripts"
 for script in scripts/hello/tty1-dispatch scripts/hello/firstboot-init \
   scripts/hello/start-session scripts/wayland/autostart \
   scripts/wayland/wayland-session scripts/wayland/shell-session \
-  scripts/boot/alcard-growroot scripts/boot/alcard-growroot.initd scripts/boot/alcard-diag \
-  scripts/wayland/session-client scripts/wayland/audio-session scripts/test-session-apk-native.sh; do
+  scripts/boot/alcard-growroot scripts/boot/alcard-growroot.initd scripts/boot/alcard-swapfile scripts/boot/alcard-swap.initd scripts/boot/alcard-diag \
+  scripts/wayland/session-client scripts/wayland/audio-session scripts/camera/pipeline scripts/test-session-apk-native.sh; do
   sh -n "$script" || fail "POSIX syntax: $script"
 done
 echo "==> Checking APKBUILD syntax"
@@ -77,13 +77,13 @@ if [action.attrib for action in home_actions] != [
 rule = home_xml.find("./windowRules/windowRule[@identifier='alcard-shell']")
 if rule is None or rule.get("serverDecoration") != "no" or rule.get("event") != "onFirstMap":
     raise SystemExit("Installed Shell must have an undecorated first-map rule")
-if [action.get("name") for action in rule.findall("action")] != ["ToggleFullscreen", "HideCursor"]:
+if [action.get("name") for action in rule.findall("action")] != ["MoveToOutput", "ToggleFullscreen", "HideCursor", "Execute"] or rule.findall("action")[-1].get("command") != "/usr/libexec/alcard/restore-pointer":
     raise SystemExit("Installed Shell must enter fullscreen and hide cursor on first map")
 # Both images must install the same explicit session roots, including the
 # graphical profiles. The package reader validates current exact recipe pins.
 if set(GROUPS["session-roots"]) != {
         "alcard-hello", "alcard-keyboard-zero", "alcard-fonts-console",
-        "alcard-desktop-minimal", "alcard-desktop-shell"}:
+        "alcard-desktop-minimal", "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"}:
     raise SystemExit("Full-image package group changed")
 for name in ("build-image-zero.sh", "build-qemu-hello-aarch64.sh"):
     text = (root/"scripts"/name).read_text()
