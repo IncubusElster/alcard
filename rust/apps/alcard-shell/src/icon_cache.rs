@@ -4,12 +4,12 @@
 //! This deliberately does not execute theme code, load SVG, or recurse through
 //! directories. Rejected/missing files are negative-cached like valid images.
 use alcard_ui::{
-    icons::{draw_icon, IconKind},
-    theme::Theme,
+    icons::IconKind,
+    theme::{IconStyle, Theme},
 };
 use std::{
     cell::RefCell,
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     env,
     fs::OpenOptions,
     io::{Cursor, Read},
@@ -33,13 +33,115 @@ const MAX_CACHE_BYTES: usize = 512 * 1024;
 const MAX_DRAW_SIZE: u32 = 64;
 
 thread_local! {
+    static ART: RefCell<Artwork> = RefCell::new(Artwork::default());
     static CACHE: RefCell<Cache> = RefCell::new(Cache::new(SearchRoots::from_environment()));
 }
 
 /// Drop positive and negative entries after a successful configuration reload.
 /// Search roots are rebuilt as well; no stale themed result is replayed.
 pub fn clear() {
+    ART.with(|art| *art.borrow_mut() = Artwork::default());
     CACHE.with(|cache| *cache.borrow_mut() = Cache::new(SearchRoots::from_environment()));
+}
+
+#[derive(Default)]
+struct Artwork {
+    theme: Option<String>,
+    roots: Vec<PathBuf>,
+    images: HashMap<String, Option<Pixmap>>,
+}
+
+impl Artwork {
+    fn get(&mut self, theme: &str, key: String, width: u32, height: u32) -> Option<&Pixmap> {
+        if self.theme.as_deref() != Some(theme) {
+            self.images.clear();
+            self.roots.clear();
+            let user = env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .filter(|p| valid_absolute_path(p))
+                .or_else(|| {
+                    env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
+                });
+            if let Some(root) = user {
+                if Path::new(theme).file_name() == Some(std::ffi::OsStr::new(theme)) {
+                    self.roots.push(root.join("alcard/themes").join(theme));
+                }
+                self.roots.push(root.join("alcard/icons"));
+            }
+            self.roots.push(PathBuf::from("/usr/share/alcard/icons"));
+            #[cfg(debug_assertions)]
+            if let Ok(root) = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../assets/icons")
+                .canonicalize()
+            {
+                self.roots.push(root);
+            }
+            self.theme = Some(theme.to_owned());
+        }
+        let roots = &self.roots;
+        self.images
+            .entry(key.clone())
+            .or_insert_with(|| {
+                roots.iter().find_map(|root| {
+                    read_png(&root.join(&key))
+                        .filter(|p| p.width() == width && p.height() == height)
+                })
+            })
+            .as_ref()
+    }
+}
+
+pub fn draw_icon(canvas: &mut Pixmap, x: i32, y: i32, size: u32, kind: IconKind, theme: &Theme) {
+    if !(1..=MAX_DRAW_SIZE).contains(&size) {
+        return;
+    }
+    let native = if size < 20 { 16 } else { 24 };
+    let style = match theme.icon_style {
+        IconStyle::Solid => "solid",
+        IconStyle::Outline => "outline",
+    };
+    let key = format!("{style}/{native}x{native}/{}.png", kind.basename());
+    ART.with(|art| {
+        let mut art = art.borrow_mut();
+        if let Some(image) = art.get(&theme.id, key, native, native) {
+            let scale = size as f32 / native as f32;
+            canvas.draw_pixmap(
+                0,
+                0,
+                image.as_ref(),
+                &PixmapPaint::default(),
+                Transform::from_row(scale, 0., 0., scale, x as f32, y as f32),
+                None,
+            );
+        }
+    });
+}
+
+pub fn status_mask(canvas: &mut Pixmap, name: &str, x: i32, y: i32, color: u32, theme_id: &str) {
+    let width = if name.starts_with("battery-") { 24 } else { 16 };
+    ART.with(|art| {
+        let mut art = art.borrow_mut();
+        if let Some(mask) = art.get(theme_id, format!("status/{name}.png"), width, 16) {
+            let mut tinted = mask.clone();
+            for pixel in tinted.pixels_mut() {
+                *pixel = ColorU8::from_rgba(
+                    (color >> 16) as u8,
+                    (color >> 8) as u8,
+                    color as u8,
+                    pixel.alpha(),
+                )
+                .premultiply();
+            }
+            canvas.draw_pixmap(
+                x,
+                y,
+                tinted.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
+            );
+        }
+    });
 }
 
 /// Draw a native semantic icon, a safe local PNG, or a semantic/generic

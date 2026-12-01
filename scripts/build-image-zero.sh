@@ -33,7 +33,6 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
         -e "ALCARD_DEV_ROOT=${ALCARD_DEV_ROOT:-0}" \
         -e "ALCARD_DEV_SSH_KEY=${ALCARD_DEV_SSH_KEY:-}" \
         -e "ALCARD_ROOT_MIB=${ALCARD_ROOT_MIB:-2048}" \
-        -e "ALCARD_SELECT_MIB=${ALCARD_SELECT_MIB:-64}" \
         -e "ALCARD_BOOT_MIB=${ALCARD_BOOT_MIB:-128}" \
         "$box" /bin/bash "$ROOT/scripts/build-image-zero.sh" "$1" "$2"
 fi
@@ -59,8 +58,12 @@ echo "==> Image prerequisites verified: $2"
 [[ ! -L "$WORK" && ! -L "$DEST" ]] || die 'Refusing symlinked work/output directories'
 mkdir -p "$DEST"
 rm -rf -- "$WORK"
-mkdir -p "$WORK"/{rootfs,select,boot-a,boot-b}
+mkdir -p "$WORK"/{rootfs,boot}
 SYSROOT="$WORK/rootfs"
+# Alpine and Alcard APKs use both /lib and /usr/lib for modules and firmware.
+# Establish a single tree before APK extracts either set.
+mkdir -p "$SYSROOT/usr/lib"
+ln -s usr/lib "$SYSROOT/lib"
 mkdir -p "$SYSROOT/etc/apk/keys"
 cp -L /etc/apk/keys/*.pub "$SYSROOT/etc/apk/keys/" || die 'No trusted signing keys'
 cat > "$WORK/repositories" <<EOF
@@ -260,19 +263,20 @@ done
 
 DISK_ID="$(python3 -c 'import secrets; print("%08x" % (secrets.randbelow(0xfffffffe)+1))')"
 ROOT_UUID="$(python3 -c 'import uuid; print(uuid.uuid4())')"
-for slot in select boot-a boot-b; do
-    python3 "$ROOT/tools/image-zero.py" stage-boot --source "$BOOT" --destination "$WORK/$slot"
-    cat > "$WORK/$slot/config.txt" <<'EOF'
+python3 "$ROOT/tools/image-zero.py" stage-boot --source "$BOOT" --destination "$WORK/boot"
+cat > "$WORK/boot/config.txt" <<'EOF'
 [all]
 arm_64bit=1
 kernel=vmlinuz-rpi
 initramfs initramfs-rpi followkernel
 include alcard.cfg
 EOF
-    printf 'console=tty1 root=PARTUUID=%s-04 rootfstype=ext4 rootwait rw\n' \
-        "$DISK_ID" > "$WORK/$slot/cmdline.txt"
-done
-IDENTITY_ARGS=(--root "$ROOT" --sysroot "$SYSROOT" --boot "$WORK/select"
+# Without VC4 the firmware framebuffer registers before the SPI panel on v5.
+fbcon_arg=
+if [[ "$2" == v5 ]]; then fbcon_arg=' fbcon=map:1'; fi
+printf 'console=tty1 root=UUID=%s rootfstype=ext4 rootwait rw%s\n' \
+        "$ROOT_UUID" "$fbcon_arg" > "$WORK/boot/cmdline.txt"
+IDENTITY_ARGS=(--root "$ROOT" --sysroot "$SYSROOT" --boot "$WORK/boot"
                --repo "$REPO/aarch64" --profile "$2" --variant "$VARIANT"
                --output "$WORK/identity.json")
 [[ -z ${ALCARD_DEV_SSH_KEY:-} ]] || IDENTITY_ARGS+=(--dev-ssh)
@@ -283,9 +287,8 @@ python3 "$ROOT/tools/image-zero.py" pack --work "$WORK" \
   --output "$OUTPUT" --profile "$2" --disk-id "$DISK_ID" \
   --root-uuid "$ROOT_UUID" \
   --identity "$WORK/identity.json" \
-  --select-mib "$(printenv ALCARD_SELECT_MIB || echo 64)" \
   --boot-mib "$(printenv ALCARD_BOOT_MIB || echo 128)" \
   --root-mib "$(printenv ALCARD_ROOT_MIB || echo 2048)"
 (cd "$DEST"; sha256sum "$(basename "$OUTPUT")" > "$(basename "$OUTPUT").sha256")
 echo "==> Image built: $OUTPUT"
-echo '==> CM0 boot and tryboot remain unverified on hardware'
+echo '==> CM0 boot remain unverified on hardware'

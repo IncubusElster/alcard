@@ -3,7 +3,7 @@
 # modules, firmware, DTBO or boot configuration on target devices.
 pkgname=alcard-bsp-zero
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Alcard Cardputer Zero common BSP dependencies, board profile selected separately"
 url="https://github.com/IncubusElster/alcard"
 arch="noarch"
@@ -13,7 +13,7 @@ depends="
     linux-rpi=6.18.64-r0
     alcard-kmods-rpi=6.18.64-r0
     alcard-firmware-zero=0.1.0-r2
-    alcard-boot-zero=0.1.0-r5
+    alcard-boot-zero=0.1.0-r6
     "
 source=""
 

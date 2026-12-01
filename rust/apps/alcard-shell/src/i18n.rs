@@ -53,11 +53,7 @@ pub trait ShellLabels {
     fn system_waiting(self) -> &'static str;
     fn system_accepted(self) -> &'static str;
     fn system_failure(self, failure: Failure) -> &'static str;
-    fn search_title(self) -> &'static str;
-    fn search_hint(self) -> &'static str;
     fn search_empty(self) -> &'static str;
-    fn search_matches(self, count: usize) -> String;
-    fn search_clear_hint(self) -> &'static str;
     fn search_apply_key(self) -> &'static str;
     fn search_cancel_key(self) -> &'static str;
     fn notification_title(self) -> &'static str;
@@ -679,39 +675,11 @@ impl ShellLabels for Locale {
             (_, Failure::Unknown) => "The result of the request is unknown.",
         }
     }
-    fn search_title(self) -> &'static str {
-        match self {
-            Self::Ru => "Поиск приложений",
-            Self::En => "Search apps",
-            Self::Es => "Buscar aplicaciones",
-        }
-    }
-    fn search_hint(self) -> &'static str {
-        match self {
-            Self::Ru => "Имя или ID приложения",
-            Self::En => "Name or app ID",
-            Self::Es => "Nombre o ID de la app",
-        }
-    }
     fn search_empty(self) -> &'static str {
         match self {
             Self::Ru => "Приложения не найдены",
             Self::En => "No matching apps",
             Self::Es => "No hay coincidencias",
-        }
-    }
-    fn search_matches(self, count: usize) -> String {
-        match self {
-            Self::Ru => format!("Найдено: {count}"),
-            Self::En => format!("Matches: {count}"),
-            Self::Es => format!("Resultados: {count}"),
-        }
-    }
-    fn search_clear_hint(self) -> &'static str {
-        match self {
-            Self::Ru => "Ctrl+U: очистить",
-            Self::En => "Ctrl+U: clear",
-            Self::Es => "Ctrl+U: borrar",
         }
     }
     fn search_apply_key(self) -> &'static str {

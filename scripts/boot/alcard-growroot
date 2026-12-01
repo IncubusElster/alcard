@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Grow only the mounted Alcard ext4 ROOT (MBR partition 4). No device argument,
+# Grow only the mounted Alcard ext4 ROOT (MBR partition 2). No device argument,
 # test switch, reboot, filesystem check on a mounted filesystem, or shrink path.
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -61,8 +61,8 @@ growroot_discover() {
     GR_MM=$(findmnt -nro MAJ:MIN --target /) || growroot_fail 'Cannot identify mounted root'
     case "$GR_MM" in ''|*[!0-9:]*|:*|*:) growroot_fail 'Invalid root device identity' ;; esac
     GR_SYS_PART=$(readlink -f "/sys/dev/block/$GR_MM") || growroot_fail 'Root has no sysfs device'
-    [ -r "$GR_SYS_PART/partition" ] && [ "$(cat "$GR_SYS_PART/partition")" = 4 ] ||
-        growroot_fail 'Mounted root must be a physical disk partition numbered 4'
+    [ -r "$GR_SYS_PART/partition" ] && [ "$(cat "$GR_SYS_PART/partition")" = 2 ] ||
+        growroot_fail 'Mounted root must be a physical disk partition numbered 2'
     GR_SYS_DISK=${GR_SYS_PART%/*}
     [ ! -e "$GR_SYS_DISK/partition" ] && [ -r "$GR_SYS_DISK/dev" ] ||
         growroot_fail 'Root parent is not a whole disk'
@@ -72,7 +72,7 @@ growroot_discover() {
     GR_DISK=/dev/$GR_DISK_NAME
     GR_ROOT=/dev/$GR_PART_NAME
     case "$GR_DISK_NAME" in *[0-9]) GR_PREFIX=${GR_DISK}p ;; *) GR_PREFIX=$GR_DISK ;; esac
-    [ "$GR_ROOT" = "${GR_PREFIX}4" ] || growroot_fail 'Root partition name does not match parent disk'
+    [ "$GR_ROOT" = "${GR_PREFIX}2" ] || growroot_fail 'Root partition name does not match parent disk'
     growroot_device_matches "$GR_ROOT" "$GR_MM" || growroot_fail 'Root device node does not match mounted root'
     growroot_device_matches "$GR_DISK" "$(cat "$GR_SYS_DISK/dev")" || growroot_fail 'Parent disk node does not match sysfs'
     [ "$(blockdev --getss "$GR_DISK")" = 512 ] || growroot_fail 'Only 512-byte sector MBR disks are supported'
@@ -99,7 +99,7 @@ growroot_read_layout() {
         /^[[:space:]]*$/ { next }
         {
             p=0
-            for (i=1; i<=4; i++) if ($1 == prefix i) p=i
+            for (i=1; i<=2; i++) if ($1 == prefix i) p=i
             if (!p || seen[p]++ || $2 != ":") bad()
             row=$0; sub(/^[^:]*:[[:space:]]*/, "", row); gsub(/[[:space:]]/, "", row)
             n=split(row, fields, ","); a=b=c=boot=0
@@ -112,48 +112,47 @@ growroot_read_layout() {
             }
             if (a != 1 || b != 1 || c != 1 || boot != (p == 1)) bad()
             if (start[p] < 2048 || start[p] % 2048 || size[p] < 65536 || start[p]+size[p] > total) bad()
-            if (p < 4 && ((type[p] != "c" && type[p] != "0c") || size[p] % 2048)) bad()
-            if (p == 4 && type[p] != "83") bad()
+            if (p < 2 && ((type[p] != "c" && type[p] != "0c") || size[p] % 2048)) bad()
+            if (p == 2 && type[p] != "83") bad()
         }
         END {
             if (invalid || label != 1 || idcount != 1 || device != 1 || unit != 1 || sector != 1) exit 1
             if (start[1] != 2048) exit 1
-            for (i=1; i<=4; i++) {
+            for (i=1; i<=2; i++) {
                 if (seen[i] != 1) exit 1
-                if (i<4 && start[i]+size[i] != start[i+1]) exit 1
+                if (i<2 && start[i]+size[i] != start[i+1]) exit 1
             }
             printf "%s",id
-            for (i=1; i<=4; i++) printf " %.0f %.0f",start[i],size[i]
+            for (i=1; i<=2; i++) printf " %.0f %.0f",start[i],size[i]
             printf "\n"
         }
     ' "$GR_TMP/table") || growroot_fail 'Unsupported or inconsistent Alcard MBR layout'
     # All fields above are bounded decimal numbers or a validated disk ID.
     set -- $GR_LAYOUT
-    [ "$#" = 9 ] || growroot_fail 'Incomplete partition layout'
+    [ "$#" = 5 ] || growroot_fail 'Incomplete partition layout'
     GR_DISK_ID=$1
-    GR_IDENTITY="$1 $2 $3 $4 $5 $6 $7 $8"
-    GR_BOOT_GEOMETRY="$2 $3 $4 $5 $6 $7"
-    GR_START=$8
-    GR_SIZE=$9
-    GR_PARTUUID=${GR_DISK_ID#0x}-04
+    GR_IDENTITY="$1 $2 $3 $4"
+    GR_BOOT_GEOMETRY="$2 $3"
+    GR_START=$4
+    GR_SIZE=$5
+    GR_PARTUUID=${GR_DISK_ID#0x}-02
     [ "$GR_START" = "$GR_KERNEL_START" ] || growroot_fail 'Root start disagrees with the mounted partition'
 }
 
 growroot_validate_filesystems() {
     set -- $GR_BOOT_GEOMETRY
-    for GR_N in 1 2 3; do
-        GR_NODE=${GR_PREFIX}${GR_N}
-        GR_SYS_NODE=$GR_SYS_DISK/${GR_NODE##*/}
-        [ -r "$GR_SYS_NODE/dev" ] && growroot_device_matches "$GR_NODE" "$(cat "$GR_SYS_NODE/dev")" ||
-            growroot_fail "Boot partition device does not match parent disk: $GR_N"
-        [ "$(cat "$GR_SYS_NODE/start")" = "$1" ] && [ "$(cat "$GR_SYS_NODE/size")" = "$2" ] ||
-            growroot_fail "Boot partition $GR_N geometry disagrees with the kernel"
-        shift 2
-        [ "$(blkid -p -s TYPE -o value "$GR_NODE")" = vfat ] || growroot_fail "Boot partition $GR_N is not FAT"
-        case "$GR_N" in 1) GR_LABEL=ALCARDSEL ;; 2) GR_LABEL=ALCARDA ;; 3) GR_LABEL=ALCARDB ;; esac
-        [ "$(blkid -p -s LABEL -o value "$GR_NODE")" = "$GR_LABEL" ] ||
-            growroot_fail "Boot partition $GR_N does not have the Alcard label"
-    done
+    GR_N=1
+    GR_NODE=${GR_PREFIX}${GR_N}
+    GR_SYS_NODE=$GR_SYS_DISK/${GR_NODE##*/}
+    [ -r "$GR_SYS_NODE/dev" ] && growroot_device_matches "$GR_NODE" "$(cat "$GR_SYS_NODE/dev")" ||
+        growroot_fail "Boot partition device does not match parent disk: $GR_N"
+    [ "$(cat "$GR_SYS_NODE/start")" = "$1" ] && [ "$(cat "$GR_SYS_NODE/size")" = "$2" ] ||
+        growroot_fail "Boot partition $GR_N geometry disagrees with the kernel"
+    shift 2
+    [ "$(blkid -p -s TYPE -o value "$GR_NODE")" = vfat ] || growroot_fail "Boot partition $GR_N is not FAT"
+    GR_LABEL=ALCARDBOOT
+    [ "$(blkid -p -s LABEL -o value "$GR_NODE")" = "$GR_LABEL" ] ||
+        growroot_fail "Boot partition $GR_N does not have the Alcard label"
     [ "$(blkid -p -s TYPE -o value "$GR_ROOT")" = ext4 ] &&
     [ "$(blkid -p -s LABEL -o value "$GR_ROOT")" = ALCARDROOT ] ||
         growroot_fail 'Root filesystem is not labelled Alcard ext4'
@@ -222,7 +221,7 @@ growroot_resize() {
     if [ "$((GR_TOTAL - GR_START - GR_SIZE))" -gt 4096 ]; then
         growroot_backup
         growroot_status growing-partition 'Expanding the last partition' || growroot_fail 'Cannot write progress status'
-        GROWPART_RESIZER=sfdisk TMPDIR="$GR_TMP" growpart --fudge 0 --update off "$GR_DISK" 4
+        GROWPART_RESIZER=sfdisk TMPDIR="$GR_TMP" growpart --fudge 0 --update off "$GR_DISK" 2
         GR_RESULT=$?
         [ "$GR_RESULT" -le 1 ] || growroot_fail 'growpart failed; inspect the saved table before retrying'
         growroot_read_layout
@@ -235,7 +234,7 @@ growroot_resize() {
     # kernel or ext4 was updated. No done marker can skip this check.
     growroot_kernel_size
     if [ "$GR_KERNEL_SIZE" != "$GR_SIZE" ]; then
-        partx --update --nr 4 "$GR_DISK" || :
+        partx --update --nr 2 "$GR_DISK" || :
         growroot_kernel_size
         if [ "$GR_KERNEL_SIZE" != "$GR_SIZE" ]; then
             growroot_status pending-reboot 'Partition enlarged; next ordinary reboot will finish filesystem growth' ||

@@ -329,3 +329,26 @@ fn cache_entries_bytes_keys_and_lookup_candidates_stay_bounded() {
     assert!(candidates.len() <= MAX_CANDIDATES);
     assert!(candidates.iter().all(|path| path.starts_with(&temp.0)));
 }
+
+#[test]
+fn artwork_uses_exact_native_dimensions_and_falls_back_per_file() {
+    let temp = Temp::new();
+    let name = "solid/16x16/terminal.png";
+    temp.write(&format!("override/{name}"), &rgba(24, 24, [1, 2, 3, 255]));
+    temp.write(&format!("default/{name}"), &rgba(16, 16, [77, 88, 99, 255]));
+    let mut art = Artwork {
+        theme: Some("classic".into()),
+        roots: vec![temp.0.join("override"), temp.0.join("default")],
+        ..Default::default()
+    };
+    assert_eq!(
+        art.get("classic", name.into(), 16, 16).unwrap().pixels()[0].red(),
+        77
+    );
+    temp.write(&format!("override/{name}"), &rgba(16, 16, [42, 9, 0, 255]));
+    art.images.clear();
+    assert_eq!(
+        art.get("classic", name.into(), 16, 16).unwrap().pixels()[0].red(),
+        42
+    );
+}

@@ -69,7 +69,8 @@ export XDG_DATA_HOME="$TMP/data"
 export XDG_DATA_DIRS="$TMP/data-dirs"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 mkdir -p "$TMP/labwc" "$XDG_CONFIG_HOME/alcard" "$XDG_CONFIG_DIRS" \
-  "$XDG_DATA_HOME/applications" "$XDG_DATA_DIRS"
+  "$XDG_DATA_HOME/applications" "$XDG_DATA_HOME/alcard" "$XDG_DATA_DIRS"
+ln -s "$ROOT/assets/icons" "$XDG_DATA_HOME/alcard/icons"
 # Ordinary .desktop fixtures provide a reproducible, fully populated Menu.
 # They are explicitly labelled in the manifest and never modify host apps.
 write_desktop() {

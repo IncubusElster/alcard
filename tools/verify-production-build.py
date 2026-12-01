@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import sys
 
+from shell_artwork import icon_paths
+
 
 BINARIES = {
     "hello": {"alcard-settings": "usr/bin", "alcard-setupd": "usr/sbin"},
@@ -19,7 +21,8 @@ ASSETS = {
     "hello": {"etc/alcard/bluetooth.conf", "etc/dbus-1/system-services/org.bluez.service",
               "usr/share/applications/alcard-settings.desktop", "usr/libexec/alcard/tty1-dispatch", "usr/libexec/alcard/firstboot-init",
               "usr/libexec/alcard/start-session", "etc/greetd/alcard.toml", "etc/pam.d/alcard-greetd"},
-    "shell": {"usr/share/polkit-1/actions/org.alcard.radio.policy"},
+    "shell": {"usr/share/polkit-1/actions/org.alcard.radio.policy",
+              *(f"usr/share/alcard/icons/{path}" for path in icon_paths())},
     "polkit": set(),
     "lock": {"etc/pam.d/alcard-lock"},
 }

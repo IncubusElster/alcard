@@ -52,11 +52,11 @@ The following are release-image requirements, not claims that the current defaul
 
 - [x] Correct [the root-state verifier](../../tools/verify-image-deep-zero.py): absent/empty root credentials are rejected, and normal images require locked root.
 - [x] Distinguish explicit `ALCARD_DEV_ROOT=1` images using `-dev.img`, a manifest mode and the corresponding root-state check.
-- [x] Add guarded automatic expansion of partition 4/ext4, first-boot diagnostics and one-command sequential profile builds. Physical larger-card and interruption acceptance remains open.
+- [x] Add guarded automatic expansion of partition 2/ext4, first-boot diagnostics and one-command sequential profile builds. Physical larger-card and interruption acceptance remains open.
 - [ ] Ensure complete applicable licence texts/notices accompany distributed source and binary artifacts. Record the source commit, lockfiles, toolchain/container identity, installed package list and output hashes for each distributed build.
 - [ ] Publish and document a signed Alcard APK channel, public-key fingerprint and bootstrap configuration. Current images list only official Alpine repositories.
 - [ ] Define normal application updates and the coordinated kernel/BSP update unit; review exact-version pins in `world` accordingly.
-- [ ] Implement staged BOOT update/activation/recovery before promising automatic A/B rollback. BOOT-A/BOOT-B are currently duplicate initial content; ROOT remains a single persistent ext4 filesystem.
+- [ ] Validate single-BOOT updates and recovery from a separate card.
 - [ ] Complete a clean build/install/image verification for the intended profile and retain source/package/image hashes.
 
 **Completion:** the published image is identifiable, contains the intended first-run state, has a defined update/recovery path and reports its actual physical test coverage. See [boot and updates](boot-updates.md).
@@ -66,7 +66,7 @@ The following are release-image requirements, not claims that the current defaul
 Follow the [hardware matrix](hardware.md), recording the actual SKU/revision. The minimum bring-up result is cold boot into the built-in DRM/fbcon display with built-in keyboard input. Continue with:
 
 - correct v5 versus v5-lite device population and no competing resource owners;
-- automatic ROOT expansion on a larger card, retry after interrupted expansion, persistent data and unchanged first three FAT partitions;
+- automatic ROOT expansion on a larger card, retry after interrupted expansion, persistent data and unchanged BOOT partition;
 - first-run setup and all selected login/session behavior;
 - LCD orientation/offset, reset, backlight and reliable input/soft keys;
 - real battery readings, low/critical policy, safe power-off and power-fail behavior;

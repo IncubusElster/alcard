@@ -79,7 +79,7 @@ fn reload_commits_preferences_together_and_rejects_a_partial_bad_candidate() {
     }]);
     app.state.enter(Screen::Menu);
     app.state.selected = 9;
-    app.state.page = 1;
+    app.state.menu_top_row = 1;
     app.state.application_view = ApplicationView::Details {
         target: AppTarget::Desktop("app9.desktop".into()),
         scroll: 0,
@@ -104,7 +104,7 @@ fn reload_commits_preferences_together_and_rejects_a_partial_bad_candidate() {
         }
     );
     assert!(before == app.input_anchor());
-    assert_eq!(app.state.page, 1);
+    assert_eq!(app.state.menu_top_row, 1);
     assert_eq!(app.state.launches, launches);
     assert_eq!(app.launch_snapshot, attempts);
     assert_eq!(app.state.window_operations, operations);

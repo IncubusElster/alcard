@@ -76,6 +76,19 @@ impl Wizard {
                 rows
             }
             Pane::WifiNetworks { focus } => {
+                if let Some(edit) = &self.editing {
+                    if edit.field == EditField::WifiPassword {
+                        return vec![
+                            Row::plain(self.wifi_selected.as_deref().unwrap_or_default()),
+                            Row::plain(tr(self.locale, "network.wifi_password")),
+                            Row::focused(
+                                format!("{}_", "*".repeat(edit.text.chars().count().min(36))),
+                                true,
+                            ),
+                            Row::plain(tr(self.locale, "network.password_hint")),
+                        ];
+                    }
+                }
                 let mut rows = vec![
                     Row::plain(tr(self.locale, "network.wifi_choose")),
                     Row::plain(""),
@@ -85,15 +98,6 @@ impl Wizard {
                 }
                 for (i, name) in self.wifi_networks.iter().enumerate() {
                     rows.push(Row::focused(name.as_str(), *focus == i));
-                }
-                if let Some(edit) = &self.editing {
-                    if edit.field == EditField::WifiPassword {
-                        rows.push(Row::plain(format!(
-                            "{}: {}_",
-                            tr(self.locale, "network.wifi_password"),
-                            "*".repeat(edit.text.chars().count())
-                        )));
-                    }
                 }
                 rows.push(Row::plain(""));
                 rows.push(Row::plain(tr(self.locale, "network.wifi_refresh_hint")));

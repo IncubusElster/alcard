@@ -268,6 +268,9 @@ def main():
             "/etc/alcard/labwc-shell/autostart": ("scripts/wayland/autostart", 0o755),
             "/etc/pam.d/alcard-lock": ("scripts/pam/alcard-lock.alpine", 0o644),
         })
+        from shell_artwork import icon_paths
+        assets.update({f"/usr/share/alcard/icons/{path}": (f"assets/icons/{path}", 0o644)
+                       for path in icon_paths()})
         assets.update(radio_assets)
         for name in ("alcard-shell", "alcard-radio-helper", "alcard-polkit-agent", "alcard-lock", *audio_helpers):
             if name == "pipewire-pulse":

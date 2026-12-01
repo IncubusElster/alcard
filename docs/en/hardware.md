@@ -2,11 +2,13 @@
 
 **Language:** English · [Русский](../ru/hardware.md)
 
-> Scope: current source tree · Updated: 2026-11-30
+> Scope: current source tree · Updated: 2026-12-01
 
 The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Module 0 / RP3A0 (BCM2837)**. The selected software base is Alpine `v3.24`, `linux-rpi=6.18.64-r0`, ABI `6.18.64-0-rpi`. Driver provenance and package/DT contracts are described below. Physical device acceptance remains open.
 
 A driver existing in Linux source, an enabled Alpine Kconfig option, a successful package build and a working physical device are four different claims. This page identifies the implementation and the remaining checks without treating one as evidence for another.
+
+The standard v5 image uses Pixman and `fbcon=map:1` because the firmware framebuffer registers before the SPI panel. On the separately tested VC4 setup, `dtoverlay=vc4-kms-v3d,cma-64,noaudio` makes the panel fb0. That setup uses `fbcon=map:0`, the SPI card for display and the VC4 render node for GLES2. Check `cat /proc/fb` before changing the mapping. The Lite image keeps the kernel default.
 
 ## Variants and source locks
 
@@ -119,6 +121,8 @@ The current kernel/package contract selects 13 external `.ko`, including `powerf
 
 Do not add unrelated vendor `aw882xx`, `tpa6130`, `lsm6ds3tr` or CM4 modules merely because they exist upstream. The standard RTC, IR, USB/Ethernet, Wi-Fi/Bluetooth and DRM drivers remain Alpine-owned. Alternate ST7789 drivers and the vendor `panel-mipi-dbi-m` implementation are not additional default providers.
 
+The default boot profile leaves `vc4-kms-v3d` disabled. To check application acceleration on a running board, inspect `/dev/dri/renderD*` and the GLES `GL_RENDERER` on the application’s Wayland display. A renderer of `llvmpipe` means Mesa is rendering on the CPU. The SPI panel has its own DRM device and can display those frames.
+
 The separate BMI270 initialization blob is 8,192 bytes, SHA-256 `2d75e68e343a13ff99be98261dfbd99d9e8c6f267da9e3c5aeb883276ad178db`. Its M5Stack source remains `modules/imu-1.0/bmi270-init-data.fw` at `4f7aeee9fc103ebb03d22cac476bb191ecfb321e`; provenance review matched it to Bosch's `bmi270_config_file[]`. The firmware APK installs it at `/usr/lib/firmware/bmi270-init-data.fw` with the Bosch BSD-3-Clause notice. This exact-byte provenance does not establish permission or compatibility for arbitrary other vendor blobs; see [licensing](licensing.md).
 
 ## Internal LCD: the selected DRM/KMS path
@@ -161,7 +165,7 @@ alcard-diag > /root/alcard-diag.txt
 
 For each actual board/profile, record the source/package versions and verify:
 
-1. Cold boot, selected CM0 base DTB, kernel ABI, partition 4/ext4 expansion on a larger card, preserved FAT partitions/identifiers/data, persistent root and normal reboot. Repeated boot must not redo completed work.
+1. Cold boot, selected CM0 base DTB, kernel ABI, partition 2/ext4 expansion on a larger card, preserved BOOT partition/identifiers/data, persistent root and normal reboot. Repeated boot must not redo completed work.
 2. Internal DRM/fbcon output, readable Hello/login, panel geometry/colour, backlight cycle and HDMI coexistence.
 3. Built-in keyboard, Fn/Sym/Shift/Meta, fast chords and the 300 ms boundary, LEDs and shared hub-reset effects.
 4. Battery readings/charging, RTC, power-off and the physical switch without filesystem corruption.

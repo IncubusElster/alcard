@@ -44,7 +44,7 @@ def main():
                         "--output", str(archive)], check=True, stdout=subprocess.PIPE, text=True)
         with tarfile.open(archive) as stream:
             members = stream.getmembers()
-            assert len(members) == 6
+            assert len(members) == 7
             assert all(member.name.startswith(f"alcard-desktop-shell-{version}/")
                        for member in members)
             assert all(member.uid == member.gid == member.mtime == 0 for member in members)

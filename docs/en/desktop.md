@@ -8,6 +8,12 @@ The Graphics session runs `alcard-shell` under labwc. Shell provides four persis
 
 The target display is 320×170. The visual vocabulary takes inspiration from compact phone interfaces, with original Alcard assets and a keyboard-first layout. Five 64-pixel softkey slots occupy the bottom 16 pixels; each label fits six 8-pixel glyphs. Graphical labels do not print the physical key numbers. Larger surfaces use integer nearest-neighbour scaling with preserved aspect ratio and margins.
 
+Application windows use no compositor title bar or border. In Graphics the Shell reserves an 18-pixel status row above a focused windowed app and releases it when the app enters fullscreen. Graphics Minimal uses the same borderless policy.
+The Foot launcher opens a maximized terminal using Alcard Pixel at 8 px. A personal Foot configuration takes precedence over the session default.
+
+
+Outside text entry, the physical F/Z/X/C keys move up/left/down/right. Hover or select a tile to scroll its long label. The status bar shows the active application name and groups active links next to the battery and clock. A crossed Ethernet icon indicates no active link.
+
 ## Keys, focus and context
 
 | Slot | Keyboard aliases | Role outside text entry | Future controller role |
@@ -34,7 +40,7 @@ The first Shell map becomes fullscreen and undecorated. The pointer is hidden on
 
 ## Menu, Recent and applications
 
-Menu displays eight applications per page in a 4×2 grid. 4/Enter activates the most recently used matching window or launches the application; 5/Space opens options; 7/F3 edits the search; 8/Esc returns Home. Search matches the localized name and desktop ID without case sensitivity. Editing updates a match count; only Enter changes the applied filter. An empty query shows everything, and Esc preserves the previous filter and selection.
+Menu displays up to twelve applications in a 4×3 grid. Additional rows scroll into view with the arrow keys or mouse wheel. A scrollbar on the right shows the visible portion when the grid overflows. Search shares the launch status row above the softkeys. 4/Enter activates the most recently used matching window or launches the application; 5/Space opens options; 7/F3 edits the search; 8/Esc returns Home. Search matches the localized name and desktop ID without case sensitivity. Editing updates a match count; only Enter changes the applied filter. An empty query shows everything, and Esc preserves the previous filter and selection.
 
 Desktop discovery follows XDG application locations and respects localized names, `Hidden`, `NoDisplay`, desktop visibility and `TryExec`. A higher-priority hidden entry masks a lower-priority entry with the same desktop ID. Exec is parsed into a program and arguments, not evaluated as a shell command. `DBusActivatable=true` currently uses an available Exec fallback; native D-Bus application activation is not implemented. `Terminal=true` launches through Foot with the installed Alcard profile, the desktop ID as app ID, and the entry's working directory. Missing or invalid terminal prerequisites produce a launch error.
 
@@ -112,7 +118,9 @@ CLI `--theme`, `--icon-style`, `--accent` and `--locale` override corresponding 
 
 Send SIGHUP to the specific Shell PID to reload. The entire candidate is validated before replacement; a failure retains the last valid presentation and emits a deduplicated diagnostic notification. Successful reload preserves navigation/selection/dialog targets and clears the icon cache; deleting the file restores defaults plus CLI overrides. There is no background file watcher. Settings performs a validated atomic save and requests this reload automatically. New authentication forms read preferences; an already active password form keeps its presentation stable.
 
-Native icons have separate 16- and 24-pixel geometry. Other desktop icons use local PNG resolution with semantic/generic fallback. The resolver limits files to 256 KiB, dimensions to 1–256, chunks to 256 and decoder allocation to 1 MiB; rejects APNG, invalid chunk structure and data after IEND; and does not read final symlinks, FIFO or devices. It considers at most four XDG data roots plus `$HOME/.icons` and 64 candidate paths; names/paths are bounded to 128/1,024 bytes. Network URLs, SVG and recursive scans are absent. The LRU holds at most 64 positive/negative entries and 512 KiB of scaled pixels, with draw sizes 1–64. These are cache bounds, not a total process-RAM measurement.
+Shell loads its 69 PNG assets from `/usr/share/alcard/icons`. The source files are in `assets/icons`. Coloured icons use `solid/16x16`, `solid/24x24`, `outline/16x16` and `outline/24x24`; status icons use alpha masks in `status`. Theme colours tint the masks; the battery fill, counts and state markers follow live data. Override individual files under `$XDG_DATA_HOME/alcard/themes/<theme-id>/` or, for all themes, `$XDG_DATA_HOME/alcard/icons/`, keeping the same relative paths. The default data home is `~/.local/share`. Missing, unreadable or incorrectly sized overrides fall back to the next matching file. Send SIGHUP to Shell after saving a PNG. Other desktop icons use local PNG resolution with semantic/generic fallback. The resolver limits files to 256 KiB, dimensions to 1–256, chunks to 256 and decoder allocation to 1 MiB; rejects APNG, invalid chunk structure and data after IEND; and does not read final symlinks, FIFO or devices. It considers at most four XDG data roots plus `$HOME/.icons` and 64 candidate paths; names/paths are bounded to 128/1,024 bytes. Network URLs, SVG and recursive scans are absent. The LRU holds at most 64 positive/negative entries and 512 KiB of scaled pixels, with draw sizes 1–64. These are cache bounds, not a total process-RAM measurement.
+
+Open `assets/icons/editor.html` to edit coloured icons with the 16-colour palette, or `assets/icons/status/editor.html` for status masks. Save the resulting PNG at the matching size and path.
 
 ## Architecture and verification boundary
 

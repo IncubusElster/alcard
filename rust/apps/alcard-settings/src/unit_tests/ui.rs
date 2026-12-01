@@ -37,3 +37,36 @@ fn undersized_terminal_shows_resize_hint() {
 fn clipping_preserves_unicode_character_width() {
     assert_eq!(clipped("абвг", 3), "абв");
 }
+
+#[test]
+fn wifi_focus_and_password_remain_visible_at_cardputer_size() {
+    use alcard_input::Intent;
+    let mut app = App::new_firstboot();
+    app.wizard.step = Step::Network;
+    app.wizard
+        .set_network_interfaces(None, Some("wlan0".into()));
+    app.wizard.focus = 1;
+    app.wizard.handle(Intent::Soft(1));
+    app.wizard
+        .set_wifi_networks((0..50).map(|i| format!("network-{i:02}")).collect());
+    let mut terminal = Terminal::new(TestBackend::new(40, 21)).unwrap();
+    for i in 0..50 {
+        terminal.draw(|frame| render(frame, &app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        assert!((2..18).any(|y| (0..40)
+            .map(|x| buffer[(x, y)].symbol())
+            .collect::<String>()
+            .contains(&format!("> network-{i:02}"))));
+        if i < 49 {
+            app.wizard.handle(Intent::Down);
+        }
+    }
+    app.wizard.handle(Intent::Soft(0));
+    app.wizard.handle(Intent::Insert('z'));
+    terminal.draw(|frame| render(frame, &app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let text: String = (2..18)
+        .flat_map(|y| (0..40).map(move |x| buffer[(x, y)].symbol()))
+        .collect();
+    assert!(text.contains("network-49") && text.contains("*_"));
+}

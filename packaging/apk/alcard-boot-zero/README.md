@@ -2,7 +2,7 @@
 
 ## English
 
-Installs the compiled Cardputer Zero Device Tree overlays, the guarded `/usr/libexec/alcard/growroot` helper and its OpenRC service, and `/usr/sbin/alcard-diag`. The image enables ROOT expansion before normal login; it grows only partition 4/ext4 after checking the expected Alcard layout. The package does not own `/boot/alcard.cfg`; that file belongs to the selected board-profile package. Source DTS retains the pinned M5Stack origin and GPL-2.0-only notices; the separate original Alcard helpers use GPL-3.0-or-later. Building the package does not prove a physical probe, card resize or shutdown.
+Installs the compiled Cardputer Zero Device Tree overlays, the guarded `/usr/libexec/alcard/growroot` helper and its OpenRC service, and `/usr/sbin/alcard-diag`. The image enables ROOT expansion before normal login; it grows only partition 2/ext4 after checking the expected Alcard layout. The package does not own `/boot/alcard.cfg`; that file belongs to the selected board-profile package. Source DTS retains the pinned M5Stack origin and GPL-2.0-only notices; the separate original Alcard helpers use GPL-3.0-or-later. Building the package does not prove a physical probe, card resize or shutdown.
 
 - [Current component guide](https://github.com/IncubusElster/alcard/blob/main/docs/en/hardware.md).
 - [Related contract](https://github.com/IncubusElster/alcard/blob/main/docs/en/boot-updates.md).
@@ -11,7 +11,7 @@ Installs the compiled Cardputer Zero Device Tree overlays, the guarded `/usr/lib
 
 ## Русский
 
-Устанавливает скомпилированные Device Tree overlays Cardputer Zero, утилиту `/usr/libexec/alcard/growroot` с проверкой допустимости операции, её службу OpenRC и `/usr/sbin/alcard-diag`. Образ включает расширение ROOT до обычного входа; увеличиваются только раздел 4/ext4 после проверки ожидаемой разметки Alcard. Пакет не владеет `/boot/alcard.cfg`: файл принадлежит выбранному board-profile пакету. Исходные DTS сохраняют зафиксированное происхождение M5Stack и GPL-2.0-only; отдельные оригинальные утилиты Alcard используют GPL-3.0-or-later. Сборка пакета не подтверждает физический probe, расширение карты или выключение.
+Устанавливает скомпилированные Device Tree overlays Cardputer Zero, утилиту `/usr/libexec/alcard/growroot` с проверкой допустимости операции, её службу OpenRC и `/usr/sbin/alcard-diag`. Образ включает расширение ROOT до обычного входа; увеличиваются только раздел 2/ext4 после проверки ожидаемой разметки Alcard. Пакет не владеет `/boot/alcard.cfg`: файл принадлежит выбранному board-profile пакету. Исходные DTS сохраняют зафиксированное происхождение M5Stack и GPL-2.0-only; отдельные оригинальные утилиты Alcard используют GPL-3.0-or-later. Сборка пакета не подтверждает физический probe, расширение карты или выключение.
 
 - [Действующее руководство компонента](https://github.com/IncubusElster/alcard/blob/main/docs/ru/hardware.md).
 - [Связанный контракт](https://github.com/IncubusElster/alcard/blob/main/docs/ru/boot-updates.md).

@@ -85,6 +85,9 @@ class Credentials(unittest.TestCase):
             path.chmod(0o600)
             provision(root, "normal")
             self.assertEqual(path.read_text(), original)
+            path.write_text(shadow(""))
+            provision(root, "normal")
+            self.assertEqual(path.read_text(), original)
             password = root / "password.hash"
             password.write_text(HASH + "\n")
             password.chmod(0o644)
@@ -154,7 +157,7 @@ class Credentials(unittest.TestCase):
 
 @unittest.skipIf(bool(MISSING), "Real image integration unavailable: " + ", ".join(MISSING))
 class ImageFiles(unittest.TestCase):
-    def test_pack_identity_partition_bounds_and_boot_b_tamper(self):
+    def test_pack_identity_partition_bounds_and_boot_tamper(self):
         local = ROOT / ".alcard-local"
         local.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="image-contract-", dir=local) as directory:
@@ -165,25 +168,25 @@ class ImageFiles(unittest.TestCase):
             (root / "etc/shadow").write_text(shadow("!"))
             profile = "dtoverlay=alcard-zero-v5\ndtoverlay=alcard-bq27220-v5\n"
             (root / "boot/alcard.cfg").write_text(profile)
-            for name in ("select", "boot-a", "boot-b"):
-                stage = work / name
-                for file in BOOT_FILES:
-                    target = stage / file
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(b"fixture payload\n")
-                (stage / "config.txt").write_text("[all]\ninclude alcard.cfg\n")
-                (stage / "cmdline.txt").write_text("root=PARTUUID=1234abcd-04 rootfstype=ext4 rootwait rw\n")
-                (stage / "alcard.cfg").write_text(profile)
+            root_uuid = str(uuid.uuid4())
+            stage = work / "boot"
+            for file in BOOT_FILES:
+                target = stage / file
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"fixture payload\n")
+            (stage / "config.txt").write_text("[all]\ninclude alcard.cfg\n")
+            (stage / "cmdline.txt").write_text(f"root=UUID={root_uuid} rootfstype=ext4 rootwait rw\n")
+            (stage / "alcard.cfg").write_text(profile)
             identity = {"profile": "v5-lite", "variant": "normal",
-                        "boot_sha256": {name: checksum(work / "select" / name) for name in BOOT_FILES}}
+                        "boot_sha256": {name: checksum(stage / name) for name in BOOT_FILES}}
             identity_file = work / "identity.json"
             identity_file.write_text(json.dumps(identity))
             (root / "etc/alcard/image.json").write_text(json.dumps(identity))
             image = work / "test.img"
             command = [sys.executable, str(ROOT / "tools/image-zero.py"), "pack",
                        "--work", str(work), "--output", str(image), "--profile", "v5-lite",
-                       "--disk-id", "1234abcd", "--root-uuid", str(uuid.uuid4()),
-                       "--identity", str(identity_file), "--select-mib", "32",
+                       "--disk-id", "1234abcd", "--root-uuid", root_uuid,
+                       "--identity", str(identity_file),
                        "--boot-mib", "32", "--root-mib", "256"]
             # An unlocked normal root must fail before creating a disk.
             (root / "etc/shadow").write_text(shadow(HASH))
@@ -197,21 +200,21 @@ class ImageFiles(unittest.TestCase):
             manifest = json.loads(image.with_suffix(".json").read_text())
             disk_id, parts = DEEP.get_partitions(image)
             ext4 = work / "inspect.ext4"
-            DEEP.extract_partition(image, *parts[3], ext4)
+            DEEP.extract_partition(image, *parts[1], ext4)
             DEEP.fsck(ext4)
             DEEP.root_metadata(ext4, manifest, disk_id, "v5-lite", parts)
             fs = DEEP.Ext4(ext4)
             self.assertEqual(json.loads(fs.text("/etc/alcard/image.json")), identity)
-            DEEP.check_boot(image, parts, "v5-lite", disk_id, fs, work, identity)
-            manifest["partitions"][3]["sectors"] -= 1
+            DEEP.check_boot(image, parts, "v5-lite", fs, work, identity, root_uuid)
+            manifest["partitions"][1]["sectors"] -= 1
             with self.assertRaisesRegex(DEEP.VerificationError, "partition bounds"):
                 DEEP.root_metadata(ext4, manifest, disk_id, "v5-lite", parts)
             replacement = work / "replacement"
             replacement.write_bytes(b"wrong kernel\n")
-            subprocess.run(["mcopy", "-o", "-i", f"{image}@@{parts[2][0]}",
+            subprocess.run(["mcopy", "-o", "-i", f"{image}@@{parts[0][0]}",
                             str(replacement), "::/vmlinuz-rpi"], check=True)
-            with self.assertRaisesRegex(DEEP.VerificationError, "FAT #3: payload differs"):
-                DEEP.check_boot(image, parts, "v5-lite", disk_id, fs, work, identity)
+            with self.assertRaisesRegex(DEEP.VerificationError, "BOOT: payload differs"):
+                DEEP.check_boot(image, parts, "v5-lite", fs, work, identity, root_uuid)
 
 
 if __name__ == "__main__":

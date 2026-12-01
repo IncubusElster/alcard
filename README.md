@@ -4,7 +4,7 @@
 
 Alcard is a compact **Alpine Linux distribution for M5Stack Cardputer Zero**, built around OpenRC, APK, a keyboard-operated interface and a software-rendered Wayland desktop.
 
-**Development status: experimental, hardware bring-up.** The historical software baseline on commit `164878f` passed full Alpine aarch64 acceptance of source, signed APKs, installed services, login modes, Hello and Settings ([CI evidence](https://github.com/IncubusElster/alcard/actions/runs/45096681285)). Physical Cardputer Zero acceptance remains open. This repository does not yet provide a supported public image or an operational Alcard APK update channel.
+**Development status: experimental, hardware bring-up.** The historical software baseline on commit `164878f` passed full Alpine aarch64 acceptance of source, signed APKs, installed services, login modes, Hello and Settings ([CI evidence](https://github.com/IncubusElster/alcard/actions/runs/45096681285)). On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Full peripheral acceptance and a fresh-card test of each new image remain open. This repository does not yet provide a supported public image or an operational Alcard APK update channel.
 
 ## What is implemented
 

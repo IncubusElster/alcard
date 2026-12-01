@@ -2,9 +2,11 @@
 
 **Language:** English · [Русский](../ru/status.md)
 
-> Scope: current source tree · Updated: 2026-11-30
+> Scope: current source tree · Updated: 2026-12-01
 
 **Alcard is an experimental project at the hardware bring-up stage.** The source contains the system components described below. A supported public device image and Alcard APK update channel are not available yet. Current verification results belong to the exact source and artifacts checked by [Alcard CI](https://github.com/IncubusElster/alcard/actions/workflows/ci.yml).
+
+On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Full peripheral acceptance and a fresh-card test of each new image remain open.
 
 ## Implemented capabilities
 
@@ -13,12 +15,12 @@ Installed-package and VM passes in the table refer to the historical baseline id
 | Area | Current implementation | Remaining acceptance or feature boundary |
 | --- | --- | --- |
 | Board and image tooling | v5/v5-lite profiles, Linux 6.18.64, BSP `a3fd3e8` with tracked backports, signed APK/image builds, source/package manifests and separate dev images | Complete physical Cardputer boot/device acceptance is open |
-| Installation | Automatic p4/ext4 expansion, Hello, administrative account policy and Graphics, Graphics Minimal, Console choices | All three VM login modes and interactive Hello passed on the same signed APK set; physical boot and input remain open |
+| Installation | Automatic p2/ext4 expansion, Hello, administrative account policy and Graphics, Graphics Minimal, Console choices | All three VM login modes and interactive Hello passed on the same signed APK set; repeat on a freshly written card for each published revision |
 | Settings and networking | Eight Ratatui sections, shared settings core, NetworkManager profiles, BlueZ and one system-language setting | Installed doas/su, Ethernet NetworkManager profile changes, locale and reboot persistence passed in VM; physical Wi-Fi, bluetoothd and real pairing remain open |
-| Desktop | Application menu, Recent, notifications, themes, search and quick settings | Installed runtime, login modes, live locale/theme settings and persistence passed in VM; Cardputer display/input and real hardware behavior remain open |
+| Desktop | Application menu, Recent, notifications, themes, search and quick settings | Installed runtime, login modes, live locale/theme settings and persistence passed in VM; the PNG desktop was also exercised on a standard v5 |
 | Authentication and recovery | Separate graphical polkit agent, native PAM session lock, login/session supervision and recovery | Real PAM/compositor/VM checks and physical sleep/wake have different scopes |
 | Display, audio and power | Idle/output-power policy, brightness, PipeWire/WirePlumber volume/mute, sleep coordination and battery policy | Physical screen, codec, radio, battery and energy behavior remain device work |
-| Boot updates | Persistent ext4 ROOT and three FAT partitions with the same initial payload | Automatic A/B activation, health confirmation and rollback are not implemented |
+| Boot updates | Persistent ext4 ROOT and one FAT boot partition | Automatic BOOT updates and recovery are not implemented |
 | GUI Settings | Shared operations and a working terminal frontend | A separate graphical Settings application is planned |
 | Documentation and licensing | Primary English guides, full Russian translations and GPL-3.0-or-later with identified upstream exceptions | Distributed binaries still need a complete dependency notice/source bundle |
 
@@ -43,7 +45,7 @@ Use the run summary and artifacts to distinguish PASS, FAIL, BLOCKED, NOT RUN an
 
 ## Release limitations
 
-- The [full Alpine aarch64 acceptance on source commit `164878f`](https://github.com/IncubusElster/alcard/actions/runs/45096681285) passed: nine signed APKs, five runtime groups, all three login modes, interactive Hello, 26 installed Settings scenarios and reboot persistence. This is a software acceptance, not a physical Cardputer certification. Private-bus BlueZ/NetworkManager tests use simulated service peers; installed Settings uses real NetworkManager on isolated virtual Ethernet. Physical Wi-Fi and Bluetooth pairing and real bluetoothd service policy are untested.
+- The [full Alpine aarch64 acceptance on source commit `164878f`](https://github.com/IncubusElster/alcard/actions/runs/45096681285) passed: nine signed APKs, five runtime groups, all three login modes, interactive Hello, 26 installed Settings scenarios and reboot persistence. This is a software acceptance, not a physical Cardputer certification. Private-bus BlueZ/NetworkManager tests use simulated service peers; installed Settings uses real NetworkManager on isolated virtual Ethernet. Physical Wi-Fi connectivity was observed on v5. Bluetooth pairing and real bluetoothd service policy still require verification.
 - The current image verifier requires the intended normal/developer root state, and developer images use a distinct filename and manifest mode. This source-level contract still requires acceptance of each freshly built image; it does not certify the historical image retroactively.
 - There is no configured public Alcard APK channel or implemented automatic BOOT update/recovery mechanism.
 - Physical display/input, interfaces, audio, charging, sleep/wake and energy measurements remain open for the intended board revision.

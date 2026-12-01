@@ -206,9 +206,9 @@ The outputs are:
 | Standard v5 | `.alcard-local/images/alcard-zero-v5-0.1.0.img` | Matching `.json` manifest and `.img.sha256` |
 | v5 Lite | `.alcard-local/images/alcard-zero-v5-lite-0.1.0.img` | Matching `.json` manifest and `.img.sha256` |
 
-The worker recreates `.alcard-local/image-stage/`, installs Alpine with package scripts/triggers, runs `mkinitfs`, and builds three FAT partitions plus one persistent ext4 ROOT. It uses regular files rather than loop devices or physical disks. A later build of the same profile replaces that profile's output. Default partition sizes and known release limitations are in [boot and updates](boot-updates.md).
+The worker recreates `.alcard-local/image-stage/`, installs Alpine with package scripts/triggers, runs `mkinitfs`, and builds one FAT partition plus one persistent ext4 ROOT. It uses regular files rather than loop devices or physical disks. A later build of the same profile replaces that profile's output. Default partition sizes and known release limitations are in [boot and updates](boot-updates.md).
 
-Offline verification checks SHA-256, MBR/partitions, FAT content, ext4 with `e2fsck -fn`, UUID/PARTUUID, package database/world, profiles, module indexes, firmware, service configuration and gzip/cpio initramfs. It does not prove physical boot, LCD orientation, keyboard input or A/B rollback.
+Offline verification checks SHA-256, MBR/partitions, FAT content, ext4 with `e2fsck -fn`, UUID/PARTUUID, package database/world, profiles, module indexes, firmware, service configuration and gzip/cpio initramfs. It does not prove physical boot, LCD orientation, keyboard input or recovery.
 
 ## QEMU alternative
 

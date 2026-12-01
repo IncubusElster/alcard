@@ -31,7 +31,7 @@ Both graphical choices retain the Shell and fallback packages. Console retains t
 | Desktop | Application menu, Recent/windows, notifications, themes, application search, quick settings and system actions | Native/compositor and installed-package scenarios are included in manual acceptance |
 | Authentication | Separate graphical polkit-agent and PAM-backed native session locker; greetd/PAM/elogind login | Real PAM/polkit/compositor and VM recovery need their corresponding acceptance stages |
 | Display, audio and power | Idle lock/output power, brightness controls, PipeWire/WirePlumber volume/mute, sleep coordination and battery policy | Real isolated audio/compositor tests are distinguished from simulated sysfs/login1 and physical power operations |
-| Images and updates | Persistent ext4 ROOT and three FAT boot partitions; signed local APK output | Public Alcard APK channel, automatic BOOT activation/rollback and physical image acceptance are unfinished |
+| Images and updates | Persistent ext4 ROOT and one FAT boot partition; signed local APK output | Public Alcard APK channel, automatic BOOT activation/rollback and physical image acceptance are unfinished |
 | GUI Settings | Planned separate graphical application using the same operations as TUI | Not implemented; Shell quick settings are a different existing interface |
 
 The settings sections are System, Language and keyboard, Date and time, Network, Bluetooth, Display and power, Sound, and Appearance. The menu entry currently opens the Ratatui application in a terminal. See [Settings and Hello](settings.md), [desktop behavior](desktop.md) and [power and audio](power-audio.md).
@@ -89,7 +89,7 @@ Local inputs, caches, signing material and generated packages/images belong unde
 
 ## Established constraints
 
-- Keep one persistent ext4 ROOT containing the system, `/home`, configuration and APK database. The future Raspberry Pi `tryboot` design applies to BOOT slots; it does not roll back ROOT package changes.
+- Keep one persistent ext4 ROOT containing the system, `/home`, configuration and APK database.
 - Prefer standard Linux drivers and interfaces. Alcard does not introduce a new package manager, bootloader or DRM driver for functionality already provided upstream.
 - Build external modules against the matching kernel ABI. Do not repair compatibility by changing `vermagic` or installing modules from another kernel.
 - Give each hardware resource one driver/owner; avoid competing Device Tree nodes, GPIO users or network managers.

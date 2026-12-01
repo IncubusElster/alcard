@@ -4,7 +4,7 @@ use super::{
     chrome, font, line, rect, BatteryPreferences, BatteryState, ChargeState, LinkState,
     NetworkStatus, Pixmap, Screen, Shell, Theme, WIDTH,
 };
-use crate::i18n::ShellLabels;
+use crate::{i18n::ShellLabels, icon_cache::status_mask};
 
 pub(super) fn battery_icon(
     canvas: &mut Pixmap,
@@ -12,7 +12,7 @@ pub(super) fn battery_icon(
     t: &Theme,
     preferences: BatteryPreferences,
 ) {
-    const X: i32 = 234;
+    const X: i32 = 244;
     let charging = matches!(
         state,
         BatteryState::Present {
@@ -37,8 +37,7 @@ pub(super) fn battery_icon(
     };
     // At 0–5% the proportional fill would round to zero pixels. Keep the
     // critical indication visible even at a real zero; unknown stays neutral.
-    chrome::panel(canvas, (X, 4, 22, 10), t.surface, border);
-    rect(canvas, X + 22, 7, 2, 4, border);
+    status_mask(canvas, "battery-frame", X, 1, border, &t.id);
     match state {
         BatteryState::Unknown => font::text(canvas, X + 7, 5, "?", t.text, 1),
         BatteryState::Absent => line(canvas, (X + 2, 12), (X + 19, 5), t.muted),
@@ -66,17 +65,14 @@ pub(super) fn battery_icon(
                 }
             } else {
                 let offset = if charge == ChargeState::Charging {
-                    2
+                    1
                 } else {
                     7
                 };
                 font::text(canvas, X + offset, 5, "?", t.text, 1);
             }
             if charge == ChargeState::Charging {
-                let bolt = X + if percent.is_none() { 16 } else { 10 };
-                line(canvas, (bolt + 2, 2), (bolt - 2, 8), t.text);
-                line(canvas, (bolt - 2, 8), (bolt + 3, 8), t.text);
-                line(canvas, (bolt + 3, 8), (bolt - 1, 15), t.text);
+                status_mask(canvas, "battery-charging", X, 1, t.text, &t.id);
             }
         }
     }
@@ -99,51 +95,30 @@ pub(super) fn network_icon(
         _ => t.muted,
     };
     if wifi {
-        // Three crisp arcs and a dot; signal strength never changes link state.
-        let strength = state.strength.unwrap_or(0).min(4);
-        for (threshold, points) in [
-            (4, [(0, 6), (4, 3), (10, 3), (14, 6)]),
-            (3, [(3, 9), (6, 7), (8, 7), (11, 9)]),
-            (2, [(5, 12), (7, 10), (7, 10), (9, 12)]),
-        ] {
-            let arc_color = if linked && strength >= threshold {
-                color
-            } else {
-                t.disabled
+        status_mask(canvas, "wifi-4", x, 1, t.disabled, &t.id);
+        if linked {
+            let name = match state.strength.unwrap_or(1) {
+                0 | 1 => "wifi-1",
+                2 => "wifi-2",
+                3 => "wifi-3",
+                _ => "wifi-4",
             };
-            for pair in points.windows(2) {
-                if pair[0] != pair[1] {
-                    line(
-                        canvas,
-                        (x + pair[0].0, pair[0].1),
-                        (x + pair[1].0, pair[1].1),
-                        arc_color,
-                    );
-                }
-            }
+            status_mask(canvas, name, x, 1, color, &t.id);
         }
-        rect(
-            canvas,
-            x + 6,
-            14,
-            3,
-            2,
-            if linked { color } else { t.disabled },
-        );
     } else {
-        // RJ-style socket: distinct from wireless signal and window badges.
-        chrome::panel(canvas, (x, 4, 16, 10), t.surface, color);
-        for pin in 0..3 {
-            rect(canvas, x + 4 + pin * 3, 5, 1, 3, color);
-        }
-        rect(canvas, x + 5, 12, 6, 2, color);
-        rect(canvas, x + 6, 14, 4, 2, color);
+        let name = if matches!(
+            state.state,
+            LinkState::Absent | LinkState::Disabled | LinkState::Disconnected
+        ) {
+            "network-offline"
+        } else {
+            "ethernet"
+        };
+        status_mask(canvas, name, x, 1, color, &t.id);
     }
     match state.state {
         LinkState::Unknown => font::text(canvas, x + 15, 5, "?", t.muted, 1),
-        LinkState::Absent | LinkState::Disabled | LinkState::Disconnected => {
-            line(canvas, (x, 15), (x + 14, 2), t.muted);
-        }
+        LinkState::Absent | LinkState::Disabled | LinkState::Disconnected => {}
         LinkState::LinkOnly => font::text(canvas, x + 15, 5, "!", t.warning, 1),
         LinkState::Connecting => {
             rect(canvas, x + 17, 6, 2, 2, t.accent);
@@ -157,26 +132,15 @@ pub(super) fn network_icon(
     }
 }
 
-pub(super) fn bell(canvas: &mut Pixmap, x: i32, y: i32, color: u32) {
-    rect(canvas, x + 5, y, 2, 1, color);
-    line(canvas, (x + 2, y + 4), (x + 4, y + 2), color);
-    line(canvas, (x + 4, y + 2), (x + 7, y + 2), color);
-    line(canvas, (x + 7, y + 2), (x + 9, y + 4), color);
-    line(canvas, (x + 2, y + 4), (x + 2, y + 8), color);
-    line(canvas, (x + 9, y + 4), (x + 9, y + 8), color);
-    rect(canvas, x, y + 9, 12, 1, color);
-    rect(canvas, x + 5, y + 11, 2, 1, color);
-}
-
-pub(super) fn notification_icon(canvas: &mut Pixmap, s: &Shell) {
+pub(super) fn notification_icon(canvas: &mut Pixmap, x: i32, s: &Shell) {
     let t = &s.theme;
     let unread = s.unread_count();
     let color = if unread > 0 { t.accent } else { t.muted };
-    bell(canvas, 127, 3, color);
+    status_mask(canvas, "bell", x - 2, 1, color, &t.id);
     if unread > 0 {
-        font::text(canvas, 143, 5, &unread.min(99).to_string(), color, 2);
+        font::text(canvas, x + 14, 5, &unread.min(99).to_string(), color, 2);
     } else if s.notifications_unavailable {
-        font::text(canvas, 143, 5, "?", t.muted, 1);
+        font::text(canvas, x + 14, 5, "?", t.muted, 1);
     }
 }
 
@@ -184,23 +148,50 @@ pub(super) fn status(canvas: &mut Pixmap, s: &Shell, now: &str) {
     let t = &s.theme;
     chrome::bar(canvas, (0, 0, WIDTH as i32, 18), t);
     rect(canvas, 0, 17, WIDTH as i32, 1, t.border);
-    font::text(
-        canvas,
-        8,
-        5,
-        if s.screen == Screen::Home {
-            "ALCARD"
-        } else {
-            s.locale.screen(s.screen)
-        },
-        t.accent,
-        14,
-    );
-    notification_icon(canvas, s);
-    network_icon(canvas, 175, s.status.wifi, true, t);
-    network_icon(canvas, 205, s.status.ethernet, false, t);
+    let used = |n: NetworkStatus| {
+        matches!(
+            n.state,
+            LinkState::Connecting | LinkState::LinkOnly | LinkState::Addressed | LinkState::Routed
+        )
+    };
+    let mut x = 244;
+    if used(s.status.ethernet) || !used(s.status.wifi) {
+        x -= 24;
+        let mut wired = s.status.ethernet;
+        if !used(wired) {
+            wired.state = LinkState::Disconnected;
+        }
+        network_icon(canvas, x, wired, false, t);
+    }
+    if used(s.status.wifi) {
+        x -= 24;
+        network_icon(canvas, x, s.status.wifi, true, t);
+    }
+    let unread = s.unread_count();
+    x -= if unread >= 10 {
+        34
+    } else if unread > 0 || s.notifications_unavailable {
+        26
+    } else {
+        16
+    };
+    notification_icon(canvas, x, s);
+    let title = if let Some(window) = s.live_windows.iter().find(|w| w.active) {
+        s.resolve_app(&window.app_id)
+            .map(|app| app.name.as_str())
+            .unwrap_or_else(|| {
+                if window.app_id.is_empty() {
+                    &window.title
+                } else {
+                    &window.app_id
+                }
+            })
+    } else if s.screen == Screen::Home {
+        ""
+    } else {
+        s.locale.screen(s.screen)
+    };
+    font::text(canvas, 8, 5, title, t.accent, ((x - 12) / 8) as usize);
     battery_icon(canvas, s.status.battery, t, s.battery_preferences);
     font::text(canvas, 272, 5, now, t.text, 5);
 }
-// One compact row at the physical bottom edge: no numeric key hints.
-// Five 64px slots; up to six 8px glyphs per label leave 8px padding per side.

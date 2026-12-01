@@ -1,5 +1,5 @@
 //! Focus-local, edge-triggered navigation and non-secret text editing.
-//! No global hooks, letter shortcuts, or synthetic presses on focus arrival.
+//! Physical navigation aliases apply outside text entry and require a fresh press.
 use crate::model::Key;
 use smithay_client_toolkit::seat::keyboard::{Keysym, Modifiers};
 use std::collections::HashSet;
@@ -108,10 +108,10 @@ impl Input {
         // Physical softkeys remain layout independent only outside an editor.
         let action = match code {
             5..=9 => Some(Key::Soft((code - 5) as usize)),
-            103 => Some(Key::Up),
-            108 => Some(Key::Down),
-            105 => Some(Key::Left),
-            106 => Some(Key::Right),
+            103 | 33 => Some(Key::Up),
+            108 | 45 => Some(Key::Down),
+            105 | 44 => Some(Key::Left),
+            106 | 46 => Some(Key::Right),
             102 => Some(Key::Home),
             _ => match keysym {
                 Keysym::Return | Keysym::KP_Enter => Some(Key::Enter),

@@ -15,7 +15,7 @@ check() {
     for tool in cargo rustc rustdoc; do
         [[ -x /usr/bin/$tool ]] || fail "Missing native /usr/bin/$tool"
     done
-    /usr/bin/rustc -vV | grep -Eq '^host: aarch64-(unknown|alpine)-linux-musl$' ||
+    /usr/bin/rustc -vV | grep -E '^host: aarch64-(unknown|alpine)-linux-musl$' >/dev/null ||
         fail 'Requires the native Alpine aarch64 Rust toolchain'
     for tool in abuild python3 pkg-config; do
         command -v "$tool" >/dev/null || fail "Missing $tool"

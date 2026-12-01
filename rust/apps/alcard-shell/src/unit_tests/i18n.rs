@@ -45,10 +45,6 @@ fn all_softkey_labels_fit_inside_64_pixels_with_padding() {
 #[test]
 fn search_copy_fits_its_native_field_and_names_the_actual_keyboard_keys() {
     for locale in [Locale::Ru, Locale::En, Locale::Es] {
-        assert!(locale.search_title().chars().count() <= 35);
-        assert!(locale.search_hint().chars().count() <= 34);
-        assert!(locale.search_clear_hint().chars().count() <= 34);
-        assert!(locale.search_clear_hint().starts_with("Ctrl+U:"));
         assert!(locale.search_apply_key().starts_with("Enter:"));
         assert!(locale.search_cancel_key().starts_with("Esc:"));
         assert!(locale.search_apply_key().chars().count() <= 18);

@@ -34,4 +34,4 @@ done
 python3 "$ROOT/tools/image-zero.py" verify "$image"
 python3 "$ROOT/tools/verify-image-deep-zero.py" --image "$image" --profile "$profile" --variant "$variant"
 echo "==> PASS: $profile raw image SHA256, partition structure, ext4, rootfs and initramfs"
-echo '==> Does not prove first hardware boot or CM0 A/B tryboot'
+echo '==> Does not prove first hardware boot or physical peripheral readiness'

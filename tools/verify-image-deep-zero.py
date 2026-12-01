@@ -93,7 +93,7 @@ def get_partitions(image):
     ensure(len(sector) == SECTOR and sector[510:] == b"\x55\xaa", "Invalid MBR")
     disk_id = struct.unpack_from("<I", sector, 440)[0]
     parts = []
-    for i, kind in enumerate((0x0C, 0x0C, 0x0C, 0x83)):
+    for i, kind in enumerate((0x0C, 0x83)):
         offset = 446 + 16 * i
         ensure(sector[offset + 4] == kind, f"Wrong partition type #{i + 1}")
         ensure(sector[offset] == (0x80 if i == 0 else 0), f"Wrong boot flag for partition #{i + 1}")
@@ -101,9 +101,9 @@ def get_partitions(image):
         ensure(start >= 2048 and length and start % 2048 == 0,
                f"Invalid partition #{i + 1} alignment")
         parts.append((start * SECTOR, length * SECTOR))
-    for i in range(3):
-        ensure(parts[i][0] + parts[i][1] == parts[i + 1][0],
-               "Alcard MBR partitions must be contiguous")
+    ensure(not any(sector[478:510]), "Unexpected additional MBR partition")
+    ensure(parts[0][0] + parts[0][1] == parts[1][0],
+           "Alcard MBR partitions must be contiguous")
     ensure(parts[0][0] == 1024 * 1024, "First Alcard FAT must start at 1 MiB")
     ensure(parts[-1][0] + parts[-1][1] <= image.stat().st_size,
            "Truncated partition table")
@@ -243,16 +243,16 @@ def root_metadata(ext4, manifest, disk_id, profile, parts):
         label = inp.read(16).rstrip(b"\0")
     ensure(label == b"ALCARDROOT", f"Unexpected ext4 label {label!r}")
     ensure(manifest.get("root_uuid") == str(root_uuid), "ext4 UUID mismatches manifest")
-    ensure(manifest.get("root_partuuid") == f"{disk_id:08x}-04",
+    ensure(manifest.get("root_partuuid") == f"{disk_id:08x}-02",
            "Root PARTUUID mismatches MBR")
     ensure(manifest.get("profile") == profile, "Image profile mismatches manifest")
-    ensure(manifest.get("format") == "Alcard-image-v2", "Missing current image provenance")
+    ensure(manifest.get("format") == "Alcard-image-v3", "Missing current image provenance")
     ensure(manifest.get("disk_id") == f"{disk_id:08x}", "Manifest disk ID mismatch")
-    ensure(len(manifest.get("partitions", [])) == 4, "Invalid manifest partitions")
+    ensure(len(manifest.get("partitions", [])) == 2, "Invalid manifest partitions")
     for declared, actual in zip(manifest["partitions"], parts):
         ensure((declared.get("start", 0) * SECTOR, declared.get("sectors", 0) * SECTOR) == actual,
                "Manifest partition bounds differ from MBR")
-    print(f"PASS: ext4 label/UUID, manifest profile and PARTUUID {disk_id:08x}-04")
+    print(f"PASS: ext4 label/UUID, manifest profile and PARTUUID {disk_id:08x}-02")
 
 
 def fat_text(image, boot_start, path):
@@ -282,41 +282,37 @@ def profile_valid(text, profile):
                "Lite enables absent IMU/camera")
 
 
-def check_boot(image, parts, profile, disk_id, fs, temp, identity):
-    configs = []
-    for i, (start, _) in enumerate(parts[:3], 1):
-        with image.open("rb") as stream:
-            stream.seek(start + 71)  # FAT32 BPB volume label
-            label = stream.read(11).rstrip(b" ")
-        ensure(label == (b"ALCARDSEL", b"ALCARDA", b"ALCARDB")[i - 1],
-               f"FAT #{i}: wrong Alcard volume label for growroot")
-        for name in BOOT_FILES:
-            expected = identity.get("boot_sha256", {}).get(name)
-            ensure(isinstance(expected, str) and re.fullmatch(r"[a-f0-9]{64}", expected),
-                   f"Missing boot payload digest: {name}")
-            data = run(["mtype", "-i", f"{image}@@{start}", f"::/{name}"])
-            ensure(hashlib.sha256(data).hexdigest() == expected,
-                   f"FAT #{i}: payload differs from manifest: {name}")
-        config = fat_text(image, start, "/config.txt")
-        cmdline = fat_text(image, start, "/cmdline.txt")
-        board = fat_text(image, start, "/alcard.cfg")
-        ensure(config.count("include alcard.cfg") == 1,
-               f"FAT #{i}: missing/duplicate Alcard include")
-        ensure("tryboot_a_b=1" not in config and "autoboot.txt" not in config,
-               f"FAT #{i}: premature A/B enablement")
-        ensure(f"root=PARTUUID={disk_id:08x}-04" in cmdline,
-               f"FAT #{i}: wrong root PARTUUID")
-        ensure("rootfstype=ext4" in cmdline and "rootwait" in cmdline,
-               f"FAT #{i}: incomplete ext4/rootwait options")
-        profile_valid(board, profile)
-        configs.append((config, cmdline, board))
-    ensure(configs[0] == configs[1] == configs[2],
-           "BOOT FAT partitions have divergent text configuration")
-    ensure(fs.text("/boot/alcard.cfg") == configs[0][2],
+def check_boot(image, parts, profile, fs, temp, identity, root_uuid):
+    start = parts[0][0]
+    with image.open("rb") as stream:
+        stream.seek(start + 71)  # FAT32 BPB volume label
+        label = stream.read(11).rstrip(b" ")
+    ensure(label == b"ALCARDBOOT",
+           "BOOT: wrong Alcard volume label for growroot")
+    for name in BOOT_FILES:
+        expected = identity.get("boot_sha256", {}).get(name)
+        ensure(isinstance(expected, str) and re.fullmatch(r"[a-f0-9]{64}", expected),
+               f"Missing boot payload digest: {name}")
+        data = run(["mtype", "-i", f"{image}@@{start}", f"::/{name}"])
+        ensure(hashlib.sha256(data).hexdigest() == expected,
+               f"BOOT: payload differs from manifest: {name}")
+    config = fat_text(image, start, "/config.txt")
+    cmdline = fat_text(image, start, "/cmdline.txt")
+    board = fat_text(image, start, "/alcard.cfg")
+    ensure(config.count("include alcard.cfg") == 1,
+           "BOOT: missing/duplicate Alcard include")
+    ensure("tryboot_a_b=1" not in config and "autoboot.txt" not in config,
+           "BOOT: unexpected slot selection")
+    ensure(f"root=UUID={root_uuid}" in cmdline.split(),
+           "BOOT: wrong root filesystem UUID")
+    ensure("rootfstype=ext4" in cmdline and "rootwait" in cmdline,
+           "BOOT: incomplete ext4/rootwait options")
+    profile_valid(board, profile)
+    ensure(fs.text("/boot/alcard.cfg") == board,
            "Selected FAT profile does not match APK-owned /boot/alcard.cfg in ROOT")
     initramfs = temp / "initramfs-rpi"
-    fat_copy(image, parts[1][0], "/initramfs-rpi", initramfs)
-    print("PASS: 3 FAT payload hashes/configurations, board profile, root PARTUUID")
+    fat_copy(image, parts[0][0], "/initramfs-rpi", initramfs)
+    print("PASS: BOOT hashes/configuration, board profile, root filesystem UUID")
     return initramfs
 
 
@@ -458,10 +454,10 @@ def inspect_root(fs, profile, identity, variant):
         "brcmfmac43439-sdio.raspberrypi,0-compute-module.txt.zst",
         "brcmfmac43439-sdio.raspberrypi,0-compute-module.clm_blob.zst",
     ):
-        fs.stat("/usr/lib/firmware/brcm/" + name)
+        fs.stat("/lib/firmware/brcm/" + name)
     for command in ("growpart", "resize2fs", "blockdev", "sfdisk", "partx", "findmnt", "blkid", "getconf"):
         ensure(any(fs.stat(folder + command, required=False) is not None
-                   for folder in ("/usr/bin/", "/usr/sbin/", "/sbin/")),
+                   for folder in ("/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/")),
                f"Missing growroot executable: {command}")
     expected_world = {CATALOG[name].pin for name in GROUPS["session-roots"]}
     expected_world.update({
@@ -660,18 +656,18 @@ def main():
     with tempfile.TemporaryDirectory(prefix=f"image-{args.profile}-", dir=verify_parent) as work:
         temporary = Path(work)
         ext4 = temporary / "root.ext4"
-        extract_partition(img, *parts[3], ext4)
+        extract_partition(img, *parts[1], ext4)
         fsck(ext4)
         root_metadata(ext4, manifest, disk_id, args.profile, parts)
         fs = Ext4(ext4)
         identity = manifest.get("identity", {})
         warnings = inspect_root(fs, args.profile, identity, args.variant)
-        initramfs = check_boot(img, parts, args.profile, disk_id, fs, temporary, identity)
+        initramfs = check_boot(img, parts, args.profile, fs, temporary, identity, manifest["root_uuid"])
         warnings.extend(inspect_initramfs(initramfs, temporary))
         for message in warnings:
             print(f"WARN: {message}")
     print(f"PASS: deep offline verification completed for {args.profile}")
-    print("NOTE: This does not prove physical CM0 boot, DRM/keyboard probe or A/B recovery.")
+    print("NOTE: This does not prove physical CM0 boot, DRM/keyboard probe or on-device recovery.")
 
 
 if __name__ == "__main__":

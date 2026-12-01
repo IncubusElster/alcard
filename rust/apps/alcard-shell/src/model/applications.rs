@@ -9,6 +9,38 @@ use super::{
 use crate::i18n::ShellLabels;
 
 impl Shell {
+    pub(super) fn reveal_menu_selection(&mut self, count: usize) {
+        let row = self.selected / super::MENU_COLUMNS;
+        let last_start = count
+            .div_ceil(super::MENU_COLUMNS)
+            .saturating_sub(super::MENU_ROWS);
+        self.menu_top_row = self
+            .menu_top_row
+            .min(last_start)
+            .min(row)
+            .max((row + 1).saturating_sub(super::MENU_ROWS));
+    }
+
+    pub fn scroll_menu(&mut self, rows: isize) -> bool {
+        let count = self.count();
+        let last_start = count
+            .div_ceil(super::MENU_COLUMNS)
+            .saturating_sub(super::MENU_ROWS);
+        let top = self
+            .menu_top_row
+            .saturating_add_signed(rows)
+            .min(last_start);
+        if top == self.menu_top_row {
+            return false;
+        }
+        let column = self.selected % super::MENU_COLUMNS;
+        let row = (self.selected / super::MENU_COLUMNS).clamp(top, top + super::MENU_ROWS - 1);
+        self.selected = (row * super::MENU_COLUMNS + column).min(count - 1);
+        self.menu_top_row = top;
+        self.remember_selection();
+        true
+    }
+
     pub(super) fn remember_selection(&mut self) {
         match self.screen {
             Screen::Menu => {
@@ -44,7 +76,7 @@ impl Shell {
         self.menu_memory.id = id;
         if self.screen == Screen::Menu {
             self.selected = self.menu_memory.index;
-            self.page = self.selected / 8;
+            self.reveal_menu_selection(self.count());
         }
     }
 

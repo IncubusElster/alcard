@@ -224,3 +224,22 @@ fn text_events_and_held_state_have_hard_bounds() {
     assert!(input.press(900, Keysym::F3, None, false).is_empty());
     assert!(input.held.len() <= MAX_HELD_KEYS);
 }
+
+#[test]
+fn device_navigation_letters_remain_text_in_editors() {
+    let mut input = focused();
+    for (code, symbol, text, expected) in [
+        (33, Keysym::f, "f", Key::Up),
+        (44, Keysym::z, "z", Key::Left),
+        (45, Keysym::x, "x", Key::Down),
+        (46, Keysym::c, "c", Key::Right),
+    ] {
+        assert_eq!(input.press(code, symbol, Some(text), false), vec![expected]);
+        input.release(code);
+        assert_eq!(
+            input.press(code, symbol, Some(text), true),
+            vec![Key::Text(text.chars().next().unwrap())]
+        );
+        input.release(code);
+    }
+}

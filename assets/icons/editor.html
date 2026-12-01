@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alcard · Редактор иконок</title>
+<style>
+* { box-sizing:border-box }
+:root { color-scheme:dark; font:15px/1.45 "IBM Plex Mono",ui-monospace,monospace; background:#141817; color:#e4eae6 }
+body { max-width:920px; margin:clamp(18px,5vw,56px) auto; padding:0 18px }
+header,.tools,.actions,.meta { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+header { justify-content:space-between; margin-bottom:22px }
+h1 { font:600 clamp(22px,4vw,32px)/1.2 "Inter",system-ui,sans-serif; margin:0 }
+h2 { font:500 14px/1.2 inherit; font-size:14px; margin:0 0 12px }
+button { font:inherit; color:inherit; background:#292f2c; border:1px solid #434c47; border-radius:5px; padding:7px 12px; cursor:pointer }
+button:hover { border-color:#91b8a2 } button:focus-visible,canvas:focus-visible { outline:2px solid #9ce9bb; outline-offset:2px }
+button[aria-pressed=true],#save { background:#a9ecc4; border-color:#a9ecc4; color:#112419 }
+button:disabled { opacity:.4; cursor:default }
+main { display:grid; grid-template-columns:minmax(152px,1fr) minmax(0,3fr); gap:12px }
+aside,article { background:#1d2220; border:1px solid #39413d; border-radius:8px; padding:16px }
+nav { display:grid; gap:4px }
+nav button { border:0; text-align:left; background:transparent; overflow-wrap:anywhere; display:flex; align-items:center; gap:8px; padding:7px }
+nav canvas { width:24px; height:16px; object-fit:contain; image-rendering:pixelated }
+nav button[aria-pressed=true] canvas { filter:brightness(0) }
+.meta { justify-content:space-between; margin-bottom:14px }
+#size,small { color:#a9b7af }
+.stage { display:grid; place-items:center; background:#111513; padding:clamp(8px,2vw,20px); border-radius:6px; margin:12px 0 }
+#grid { width:min(100%,var(--board)); height:auto; touch-action:none; image-rendering:pixelated; cursor:crosshair }
+.preview { display:flex; align-items:center; gap:14px; margin:14px 0 }
+#preview { image-rendering:pixelated; background:#101512 }
+footer { margin-top:12px; min-height:24px; color:#b6c8bd }
+@media(max-width:610px){ main{grid-template-columns:1fr} nav{grid-template-columns:repeat(3,minmax(0,1fr))} nav button{font-size:12px;padding:5px} nav canvas{display:none} }
+[hidden]{display:none!important}
+.filters label,.palette-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.filters{display:grid;gap:8px;margin-bottom:14px}.filters select{color:inherit;background:#292f2c;border:1px solid #434c47;border-radius:4px;font:inherit;padding:4px}
+#palette{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+#palette button{width:26px;height:26px;background:var(--ink);border:1px solid #758079;border-radius:4px;padding:0}
+#palette button[aria-pressed=true]{outline:2px solid white;outline-offset:1px}
+.palette-head{margin-top:16px;font-size:13px}
+nav button[aria-pressed=true] canvas{filter:none}nav canvas{width:24px;height:24px}
+</style>
+<header><h1>Редактор цветных иконок</h1><div class="actions">
+<button id="folder" hidden>Открыть папку</button><button id="open">Открыть PNG</button>
+<input id="file" type="file" accept="image/png" hidden></div></header>
+<main><aside><div class="filters"><label>Стиль <select id="style"><option value="solid">Solid</option><option value="outline">Outline</option></select></label>
+<label>Размер <select id="variant"><option value="16x16">16 × 16</option><option value="24x24">24 × 24</option></select></label></div><nav aria-label="Цветные иконки"></nav></aside>
+<article><div class="meta"><strong id="name"></strong><small id="size"></small></div>
+<div class="tools"><button id="pen" aria-pressed="true">Карандаш</button><button id="eraser" aria-pressed="false">Ластик</button><button id="undo" disabled>Отменить</button></div>
+<div class="palette-head"><strong>Палитра · 16 цветов</strong><output id="color"></output></div><div id="palette" aria-label="Цвет карандаша"></div>
+<div class="stage"><canvas id="grid" aria-label="Пиксельная сетка"></canvas></div>
+<div class="preview"><small>В натуральную величину</small><canvas id="preview"></canvas></div>
+<div class="actions"><button id="reduce" title="Заменить цвета текущей иконки ближайшими из палитры">Привести к палитре</button><button id="save">Скачать PNG</button></div></article></main>
+<footer role="status"></footer>
+<script>
+'use strict';
+// Embedded originals let file:// work without granting access to neighbouring files.
+const originals = {
+  "solid/16x16/calendar.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAo0lEQVR4nGNgoAV48v7Tf2LEGBgYGJgotYwFmZNd2/kfGxub2NTmckYUA7JrO//n/foCV4zMRhebxMaD3wtfO7qJEsNpACkAJQx+5OQQp2vWAtwumDVrAcMsqAKOKVMYOKZMwRBHBtT1AgMDA0NaWgKcjewlZHG8LkB2Ki42XgNIBRheMDI2ZGBgYGA4c/YiVjZOA6BJE2uGQQbnzp6nzMnoAACBukYwDHMG/AAAAABJRU5ErkJggg==",
+  "solid/16x16/error.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAq0lEQVR4nGNgoBAwYhMsiUj+j0tDz4q5KHpYsGmuTY/FqvnrpcsMDAzJ/5ENYUTXXGRpQNDZfccvwF3CRKpmBgYGhiJLA7g3mbBp5klLx9CETQzFBcjgy6yZKBp40tIZvsyaidUAjEDEZgguzThdQArAaQDM2ejeIdoAZGcT9ELPirmMfccvEOdmXC4gxRDkhISRF0oikv9byEtj1WglJYqiGasBDCRmJooBAEK6S4FCsUunAAAAAElFTkSuQmCC",
+  "solid/16x16/files.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAfElEQVR4nGNgGPKAEcYoyPb/jy45YepGRgwd2AwoyPb/b6opgCF5+voHgoaw4JM01RTA6jJk18FdQMipuAyBuyDHX4KBX9aBKI0fHx9gmLLxBQMDuhc+Pj5AsiuYSNYx6AxACYOTt34QpclcjQPVAEicEh+Vp6+T4kZaAwDW1yPnnNSBfgAAAABJRU5ErkJggg==",
+  "solid/16x16/games.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAl0lEQVR4nGNgGAWMyJys0LT/xGqctnoWIwMDAwMLsubKtDiiNL85d42BgYHh/7TVsxhZYJpTTUwY3py7xqCcl8Bwd9ICDE1KrvcZGBgYGO7tVkQRZyLWybgA3AvKeQkM6Gxkl6DbjGEATDEuL8AAzCsMZyAUdbwAjZL/RjKyDGerOvFqOLuYi8FYQpyBgeEtAwM10sEwAAC+1zET3FhpVQAAAABJRU5ErkJggg==",
+  "solid/16x16/generic.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAiklEQVR4nGNgoBAwInPm7L7yf/uGNVgVrp3awIhNnAWZs33DGgbPgBAMRVqyQgwMDAz/sRnCRKxTPQNCGIKzG/6TbQAuQ4g2QEtWiEFLVoihODeN4diNZ3BDWPBrg4Brj9+h8JEDGqsBYTZqWA1adeQWhhhWA7ApxAVICkRsYBh4gfphgCsz0QwAADIoKnF1EqSmAAAAAElFTkSuQmCC",
+  "solid/16x16/image.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAlUlEQVR4nGNgGPKAEcbwzGn4T6rm7VMaGFlgmu0CQxmMZISI0njuyTuGQ+tXMzAwMDCwoEvgArni6xkYGBgYJr8MRBFnItXZ6IAFl8Tv3zsYWFk94Hx0m/G64PfvHSg0PoBhALomZMOwGUhUGOBzCROxCnGpQQnE5/fkiXEQg5w6mgHbpzQwMjAwEJ0SH1y7QqxSOgAAahs2XQstXwQAAAAASUVORK5CYII=",
+  "solid/16x16/info.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAk0lEQVR4nGNgoBAwYhN0rOr6j0vD/rYyFD0s2DTnFWZi1Xzs4w8GBgaG/8iGoJjmWNX13yQpkaCzz8ybD3cJEz7NtdL8DLXS/BgGmCQlwr3JRIrN2ABGGCCD5qcfCRrAhE8SlxeINoAYMEgM2N9Wxnhm3nyyDKA4IWHkBceqrv8yhoZYNUoYGqBoxmoAA4mZiWIAACn8OH3IptfpAAAAAElFTkSuQmCC",
+  "solid/16x16/music.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAcElEQVR4nGNgGAiwduL1/2snXv/PwMDAwEKMYnzyOA0gpBEGmIhRRJYLYCA4X5MRXQzZdRS7YBgYQDAQYSA6ohEecOuOr8JuAC5F0RGN/4Msw1AMhMmzEKOIYi8sXVHPyMDAgDVloiQSZC+gaaYdAAD7KCpOA4r2yAAAAABJRU5ErkJggg==",
+  "solid/16x16/network.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAb0lEQVR4nGNgoBAw4pKwzS77j8w/PLULq1oWXJr1Azzh/IsbtuN0ARORLsUJsLoA6tz/2ORIAqtu3CJoCMVeoNgAlKghxskMDAwMYRpq2KOfGAPQ1VDPC8SkPGxqWBiITHm41FAnJRKT8qiWOtEBAGKiMiyk+zP9AAAAAElFTkSuQmCC",
+  "solid/16x16/notes.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAs0lEQVR4nGNgoBAwInPyyzP/E6NpYud0uD4WZM05cZYM/ELqODV+fHeTYcqi4yhiLNgUkQIwDDh56RmGInM9KeINwKcYG2AiSTUxLiDGC+Vzj/1nYGBg6Ey2YiTZCxxqsSh8krww54QKnN2ZbMXIQIoXsGnGagA2LyBr/nFrMYocQS8ga06xuIMhj9cLpy88ZGBgOM7AoRbLoMt1iIGBAdN1cAOgGQRrZvpxazHDabiBVAYALlk6aE5yl+gAAAAASUVORK5CYII=",
+  "solid/16x16/notifications.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAa0lEQVR4nGNgoCW4s7/o/539Rf/xqWGi1BJGbIIFuSFYbZ0weQ2GehZcmnOC5LAYEfIf3RCsXsCuGSKO7jqKw2DUADQDCnJD/uOKARhAjwl4Onh9ay3eJIsMqnOtGRgYGDDSBPUBMZmJYgAASoAn3OrCgt0AAAAASUVORK5CYII=",
+  "solid/16x16/settings.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAxklEQVR4nKVTsRHDIAwUHIO59mmMHE2atExAkwmYIgVHTZPeG7j1FkoT+UAWzvnyFehfQnrZAH/CjIjn60215C6WUzzo3ahALRke9xsAACzrBrIYw/IBfSD0gfjMicu6QauRWjNqd5pR7UqO5Jj4lTDNqGnIteJWUEuWppHkdw9YyEElGXKKpuU5ZlvBYYYTsL7bwpUC3Rb4cuYB+qB6sJsoHf7eacTnFA36QN0LSoEO2ndgpUhuRCZLs4fOazNf+pm0LjR8AC0tgiGFJtRwAAAAAElFTkSuQmCC",
+  "solid/16x16/terminal.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAk0lEQVR4nGNgGPKAEZljFF/zn1iN5xa2MKIYYBRf8z8zM5Uozat2HmV4e+8aw7mFLYwsMM3CSloMq3YeJcX1DAwMDAxM6AJry0IoMyC4aw1JhmAYQKohWA1YWxbCENy1higDWHC5AN1AXHIo0SispEWUrQwMDPBopDgh4QXBC878D15wBq+hGKYQ0rA2wYSwzaQAANryNiXToIhLAAAAAElFTkSuQmCC",
+  "solid/16x16/warning.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAApElEQVR4nL2SvQ3DIBCFH1EGceNl3OMJvADFIVG7i4vsYTfegjXcM8SlcgQxnH+k+HVwuu89ngD+LWs0S/PHkWUJIgIAgNpKnBcB1mhel6mtiil2E1ySNZqDJ+6amrum5uCJgyfOpdgkCJ7E1ncBw7gUi8t1kQDOugOAig9x85KGccHrPakkQc7d9TNcP4uwL0B6+6/iLhSir3oUsBoCwDN3eas+MNxG8wDd6ioAAAAASUVORK5CYII=",
+  "solid/16x16/web.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA5UlEQVR4nK2TQQqCUBCGP8MDBNUFQqGgXSAdIHDjKvAGbjpCK/EMLdx4g6BVm6gDROA6IbuB0RFsk6LPKQr7V4+Z9//zz7w30BKaFLS8IH9HOEd+jaNL5ON6xfZyr8UX4x7LXQqQV0V0lWzaLgCH26MhAPDKlyKaSp6Osrf9AsRJH4DrfsM58jVdrewZs8JqA6FjECf1XOdjuS9QziB0DKSz5AJgvlcECtuhY3xsQc21buE/M3i9aW7aLlF6YjqSL0dpBvSbAlURcMVeq7HiDyDtguUF+cCciA66w3GNLArw4zK1xhO7gVm8one81wAAAABJRU5ErkJggg==",
+  "solid/24x24/calendar.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAvUlEQVR4nGNgGNbgyftP/ymRZ2BgYGCiqouwABZ0gezazv/4+ITUMzAwMExtLmfEakF2bef/vF9fUBSj89EBuvwkNh4UPt4g+trRjddwQvIELaAGoH8k/8jJoczEWQtQuEM/iLBaMGvWAoZZaF7lmDKFgWPKFILqiLKAmgAjkhkYGBjS0hIwxLBFPjZ16GAERTKxYkRZQE1AdCQTK0aUBWfOXiTSfajAxFgfvwXQioJgNYgLnDt7nlytgxgAABKLRiyPjpZmAAAAAElFTkSuQmCC",
+  "solid/24x24/error.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAA4UlEQVR4nNWVPQ6CQBBGB2NJa6OFV6AUT0JjtQn0hNYbEHpN6LkJLdGrYL1WmmWZv7A0fOXs5r3sTDILsPVE0oUqM1a6U3ctydlL8HtxY+Gf1xsAjKUkpLnKjC3ThIW7afoBfcluDTgAQJkmaDtngiVwTjIRhMApyV9AweO8gDgv1HU/6AywuDANWC0Yn48J2IW7Z4sFFEgDVwtCohJQQ15F4Pfcn0mw4Ad0wVhNFNRdGzX9wEqkGiuQJNr4S2/WohAJtlHRGSyRUOua/dGqzNjL+cSCr8cDCRcFsMKXuf18ARoNdGR+KSCnAAAAAElFTkSuQmCC",
+  "solid/24x24/files.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAn0lEQVR4nGNgGAUDDRiROQXZ/v9xKZwwdSMjLjmiLCjI9v9vqimAU+Hp6x/IsoSJHFeRAliIVWiqKYA3CJEBsk+JtgBmCTGgINv/P8wSDAtOX/9Aip0EAYoFp69/YKjOiaDIwI+PDzBM2fgCuwU5/hIMHx8foMgCdEDzVDRqwagFlAN4PoBkbfwlKjHAXI0DhY9R/BJboOED5NYdIxQAAEG/KouPZ8XZAAAAAElFTkSuQmCC",
+  "solid/24x24/games.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAxUlEQVR4nGNgGAWjgFLAiE0wKzTtP7kGTls9C8VMFmyGV6bFkWX4m3PXGBgYGP4jW4JiW1Zo2v9UExOyDEcGs8+cgfsE7gN0w5XzEhgYGBgY7k5agNMgJdf7cPa93YpY1TBR7FwCACMOYC5H5+PzCUkWkAJwBQteC2AuJdXlyPHBcAbBpHkckGTB2RcvGc6+eEmSBfAggqZbeFLFFjTGEuI4DUKNj7dwFkZRkRWa9t9IRpYkVyI7ADmTYbWAgcpl0SgYAQAAe1BCqDeWLXwAAAAASUVORK5CYII=",
+  "solid/24x24/generic.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAl0lEQVR4nGNgGOqAEZvgnN1X/m/fsIag5rVTG7DqRwYs2AS3b1jD4BkQglejlqwQAwMDw39CljARdCYe4BkQwhCc3fCfZhYQYwnFFhCyhCILtGSF4Lg4N43h2I1nGJZgjWRiwLXH7zDEsKU8qgQRPkDQB2E2anjlVx25RZkFhAwgBGgeRKNxQBCMxsEIiAOcPiCmyhwZAACxJzNMg3kpkAAAAABJRU5ErkJggg==",
+  "solid/24x24/image.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAwklEQVR4nGNgGAUDDRjRBTxzGv5Tauj2KQ1wc1nQDS/ITafI8HNP3jEwMDD8h1kCt8Azp+G/XWAoTAHVAAsRavCCQ+tXw9l2gaEY8kyUGr46g4VhdQZud1JkATGAqCD6/XsHAyurB4a4XWAoQ+iM1Vj1EG3B7987CFqCD+ANIpjh+PjoYkRbgEsjso8IqcVrAT5AyNUELSDFAEJ6MCwgx3B8ejFSEbaUQgmAWwAtnP4raOlQZKCcuiYKn+bF9SgYeAAAz3FQ90gQaRIAAAAASUVORK5CYII=",
+  "solid/24x24/info.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAxklEQVR4nGNgGOqAkZACx6qu/4TU7G8rw2kOCyHD8woz8Rp+7OMPBgYGhv+4LMFps2NV13+TpES8hiODM/PmY/UJEzUMZ2BgYDBJSsQanBgW4DO8VpqfoVaanyRLUCwgx+WELIFHMjGGNz/9SLKFWOOAmoAkCwjFAcUWkANGLRhEFuxvK2M8M28+1S3AKJywZThcSRNbxkMv9LCWpuQWGdhKVKxxQE5w4Squ8dZojlVd/2UMDfEaLGFogNNwghYwUKHKHPoAABMGVv7OXC42AAAAAElFTkSuQmCC",
+  "solid/24x24/music.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAxElEQVR4nGNgGAVIYO3E6//XTrz+H1mMhVIDCakhyQJiDCTLgrUTr/9X0hMkqO7epffkWYBLMzGAojgIztdkROZjC0KSLEA3kBjARKqGUQuGngUUJdPoiEaUZLnu+CqGIMsw6lgQHdH4vyQ9HUXs3qX3DOuOryJsASGXRUc0/g+yDCMqd2NYQKzLiAUoFhDrsqUr6hkZGBj+a8rroIhrSmnht4AUsHRFPSN6UF5/eAVmOXYLSHEZknq8AKsCdJcRa9jwBADzKVXhAQHAaAAAAABJRU5ErkJggg==",
+  "solid/24x24/network.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAfUlEQVR4nGNgGOqAkRhFttll/7GJH57aRVA/CzGG6wd4Yohf3LCdGLcxMBGligJAcwsIBhE0nLHGwdADq27c+r/qxi2SfDP0I3noW4A1q5MakTAQpqFGVNFDlgW49AyzOCCnWCakhwVZIanFMjF6hn4cwIOInGJ5eBXluAAAxjE1kaB5edYAAAAASUVORK5CYII=",
+  "solid/24x24/notes.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAA8klEQVR4nGNgGOqAEZtgfnnmf3IMm9g5HcM8FmyG58RZMvALqRNt8Md3NxmmLDqOVQ7DAmRN1ABMVDEFD8DpAwYGBoaTl57h1WyuJ0WZBcQYQAjQPIhG4wADlM899r8z2Qqe4agaROVzj/0v9mJmKJ97DF4SUM0CDrVYhmIvZobebX/hljFQKw7mnFBBMZyBgYEBFkwUxwE+wxkoDSJChlNkATGGMxAKImxgyqLjDBxqsQwMDAwohv+4tRirerJ8gG5YisUdnGpx+gBbCjp94SGKJRxqsQy6XIcYGBhwJwYMC6DVHlFV5o9bixlOo1k8/AAAecBd+pC/qfgAAAAASUVORK5CYII=",
+  "solid/24x24/notifications.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAn0lEQVR4nGNgGOqAkViFd/YX/Ufmqzj2EaWXiRxXDSpAlDcLckP+45KbMHkNXjNYiDE8J0gOj4qQ//gswRsHhA1nYMgJksPrQ4KRzC9tTUgJXkDzVDRwFhAT/hRZQArAF9EDHwcfnx6lrQWUAqwWkBPBuOIBo6h4fWstzlxJCFTnWjMwMDCgFB0YZQglFjAwMDCIqgUTXcdQBYzWaAMPAC7JMv/McVZvAAAAAElFTkSuQmCC",
+  "solid/24x24/settings.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAABCUlEQVR4nNVVOw6DMAx1ELfqwowy9BAVS5cOXTgBS0/AKTpEzCzduQErt0iXJnKMHVwVteqTkJD/8csDgH+H0QTd7g8/Do71ub7L1ig1DcbBweV8SmzTvIDUFKOgBtu0nguc5iV5JND8gjqr2iZBUkPOz+XHFeE9V7UFAPDonQXyibGRoNB9L4yDA9d3pgTFGkIChWYg9S0SrmP21LZpvaEGOlmmeMyh8YD0kdyiLdFogeusdLA3vttAc5s0wHUMCORiSETntBPILuFFSm56rGzGLiIKTYN3VH49HuLAKx2EQuS7lAWNxStlT0B2LvJDRcWtcSU0SuiW+LjYrNA+VTPNV5Os+T3+BE/cGKTk4RMDmwAAAABJRU5ErkJggg==",
+  "solid/24x24/terminal.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAoklEQVR4nGNgGAUDDRjRBYzia/5Taui5hS1wc1EsMIqv+Z+ZmUqR4at2HmV4e+8a3BIWZMOFlbQYVu08SpEF6ICJqqYNKgvWloXQ1oLgrjVUsQRvEFHDErwWrC0LYQjuWkORBSz4JHEZjs1XuNTitYBUi7GBYZQPzi1sYXx77xrVLaB5aUoSCF5w5n/wgjMkOYDmcYDXK8S6dm2CCXlBMiQAAAeGNVK5E6AtAAAAAElFTkSuQmCC",
+  "solid/24x24/warning.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAyklEQVR4nOWTsQ2EMAxFLXSDMBJN2CNFIlFcRXEFm1CxBWvQM0SogsLJcb4DxUn3a8fv/9gm+jt5a4KmvqlproGoAERErm9V9TDAWxNic9e3cAp1Aq0gQOo+Ck1RBOyrO5sM40LDuCCecMA0b9nBIilEQOq+ViJAch9VSpEFaC82Vy8mQI9KqmMB3FoiEC7FS9Pk8+5UUOIS1LiP4lJcAKW1vH1oyFqW9J3inMG+ujDNm/j41gyecB+Vpmio4qhQeWvCZU1LX/STOgCFSF5vLCmPXAAAAABJRU5ErkJggg==",
+  "solid/24x24/web.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAABFElEQVR4nO2VQQqCQBSG/6IDBNYFQiGhXeAJAjetBG8gQV5CPEWbbiC0aiPeIGhdYN6g8AjTamwc38wQWBD0ljM/3+97/zgD/HoNTAIvSplJc9onSs7IBI/jDQLXwuHyaO3xtaKqAYCpTJQGXpQyxw8RuBYAcFDLIHAtFFUNxw+VJkMdnNf2eOto5DXHD8lxdgxE+G5tqxpsStRQJq2WOHw5vxvBVJ2vEwBAmWdN8E0G4pdz4W5tk+ORO9BpyAz6rI8btI4pFeq7QQPAKlcYyLP8Z/AVg+/9aHhduwx43UO6EKk9EQ5qRKd9MijzrAOi4HLJcNJANtEdQXGPgsP0onlRyqbOQifBeOYq4UYD9PBk/n49AWKsiycS9rS8AAAAAElFTkSuQmCC",
+  "outline/16x16/calendar.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAhUlEQVR4nGNgoAV4+v79f2LEGBgYGJgotYwRmXP5yZP/DAwMDELc3Azvvn5FUYgupisjw8jAwMDAgqyZbfJMCKeiiAHOhgEksV+56fi98KWjjygxnAaQBWD+J1UthgsuP3nyH6bgZnnt/5vltf/RxZHBIPcCLjYyGHgvYE3KxABYUqYYAAAjj2O3BI6vbAAAAABJRU5ErkJggg==",
+  "outline/16x16/error.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAc0lEQVR4nGNgoBAwYhN8ManvPy4NEnlFWPUQpZmgPCHNeNURqxmrenTNnw7sxTAMXQymhwmb6XwOzozIGj4d2Pufz8EZa+Cx4HIisiG4NON0ASkApwEwZ6N7h2gDkJ2NzwtwQFE0kmoIRakRXZ76mYlUAABuek8DXwD7IgAAAABJRU5ErkJggg==",
+  "outline/16x16/files.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAASklEQVR4nGNgGPKAEca4tzv5P7qkkutcRgwd2AA2zfjEkQELPkkl17mMuAyBuY6RWJvwGUKWATA9TOTYjAxGDSCQEgkBolMqTQEAfJ8dAx8qg1YAAAAASUVORK5CYII=",
+  "outline/16x16/games.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAaElEQVR4nGNgGAWMyJyLXVP/E6tRvywbRS9JmjHUI3Oe7D6E1aCP5yr/fzxX+R9dDxMptmIDLNhshrFlXO3g/uQ3amfEoh9hAEzxk92H/iNrxOYVBgYGhgd7IHyKvQAH5MYC9dLB0AUA6xk1E14wlFMAAAAASUVORK5CYII=",
+  "outline/16x16/generic.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAZUlEQVR4nGNgoBAwogvM233+PzaFSa6GGGoxAC7Nx288/o9Ljokod0JdgM0Qog3AZQgLsZqP33j8H5ltqSHLSLQBMMUwgOwKrAYg24bPIJwGYFOIC5AUiNjAMPAC9cMAV5qnGQAAIYEtQ0m9zvMAAAAASUVORK5CYII=",
+  "outline/16x16/image.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAdklEQVR4nGNgGPKAEcbo3HvhP6may50NGMnWDNPDRKyGL1da/n+50oJhEdEG4AI4DWja0YtiG49ODSOPTg0jujqsBjTt6P1f51HMiG4IOh+vCxgYGBiQDUGnUQByLGBTgCwGY2ONBaymQ12CVx0l6YA6KXFAAQDYP0eD8PIhTAAAAABJRU5ErkJggg==",
+  "outline/16x16/info.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAY0lEQVR4nGNgoBAwYhPse7zuPy4NRbJBWPUQpZmgPCHNeNVhE9z7/sL/ve8vYDUUpp4JxiHoNxyABZ+ks6ABQUOZ8Eni8wJRBhADBokBRbJBjMSmAbyAooRErCHo8tTPTKQCAL5XPbDWu5beAAAAAElFTkSuQmCC",
+  "outline/16x16/music.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAaklEQVR4nGNgGAiwftKl/+snXfrPwMDAwEKMYnzyOA0gpBEGmIhRRJYLYCAwT48RXQzZdRS7YBgYQDAQYQBXtLIQo2j9pEv/kWMDqzp0QeTkik0DwaQcmKfHCFOEzEYHKIkEmyJsCYmqAAD65Dj8Vp6ESQAAAABJRU5ErkJggg==",
+  "outline/16x16/network.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWUlEQVR4nGNgoBAw4pLI273rPzJ/kqsbTrUENaPzkQET0abiALTxAgysvnEdp9NhgGIvUDcMiHEyAwMDQ6iGJvbwIMYAdDXU8wIx0YZTDTEpD5eaQeIFSgAAmb03Z70KNiAAAAAASUVORK5CYII=",
+  "outline/16x16/notes.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAjElEQVR4nGNgoBAwInPuXp37nxhNytrJjBiCxGpGV8dEjCZ8gAVd4PXzYxguEZW0wnQyLgPwKcYGBsYL5XMhajqTrRhJ9sKsE5oofJK8ALMZZjsDKV7AphmrAdi8gKw5zeI6QycpXsBlM1EGFJSn//95ayFOzQyEMtPkRacYGBgYGHLjzFA0Yc1M5AIA7hc7Rsg1qM8AAAAASUVORK5CYII=",
+  "outline/16x16/notifications.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAU0lEQVR4nGNgoCW4dyDv/70Def/xqWGi1BJGXDZjE1dymIRVPYZmXAYQ8g5RitDlKQ6DUQPQAFHRhKYOnjDe3FpNlGYY+PTsMHEJiyJATGaiGAAApjIsiApK4XsAAAAASUVORK5CYII=",
+  "outline/16x16/settings.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAkUlEQVR4nGNgoBAw4pPs23DgPzK/KMABQz0TPs36ilIM+opSWDViGNC34cB/mI0w2llfjdFZX40RWQ26WgwXwCTQbYXx0b2F1a/orsInj+F8XIZi46OIYQsDXDZiDQN8IY0NwNSjxAIpBuB0Pi4D8YYBJbGAkUhgAFuYYFODkZBwJRhcCQwnIBQGMMBCiiHYAADrMpiqYZ7rkQAAAABJRU5ErkJggg==",
+  "outline/16x16/terminal.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAZklEQVR4nGNgGPKAEZkTuvD4f2I1ro63RNFLkmYM9aRqRtbDhC4x58R9kgzDMCDFQpGRFEMwDCDVEKwGzDlx/3+KhSIjNjl0wILLBegG4pKDA3KjkXoJCZcthAzFMIWQBqJsJgUAABZHNfDA5w4xAAAAAElFTkSuQmCC",
+  "outline/16x16/warning.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAbUlEQVR4nGNgoDV4e7zgPz55JmI04zMErwEMDAwMwpYTGAmpwWs7Lj7RLqDI9q/31/z/en/Nf3Rx2roA2RZ0F2BzBXVdQCjRYFOH1wXYvECS7fgMgKlnwaWZgYGBgVsxBG8qfHu84D8jPgPoAgCJvE+Yh56D3QAAAABJRU5ErkJggg==",
+  "outline/16x16/web.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAgElEQVR4nGNgoBAwYhOMXXPxPy4Ni0P0sepB0bzw/BMMA2Bi+AyHS+IzAN0QRmTBxSH6jH2XD+G2gYGBoUjXjhFZPYaJ2GzH5womfLYRA1iwmU6MK/bcfYsQHFAvUCcMFofoM8Ki5S3LPQZcUfmW4R5+08hJSDgNIVae+pmJVAAA2Zdv3iaLT0kAAAAASUVORK5CYII=",
+  "outline/24x24/calendar.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAmklEQVR4nGNgGNbg6fv3/ymRZ2BgYGCiqouwAEZ0gctPnsBdJcTNzfDu61ecmnHJ68rIwM1lQTecbfJMhEBFEQMKHx1gkf+Vm47CxxtEXzr68EkTlCdoATUAzS1AAcgRTC0zhn4QYbXg8pMn/9G9erO89v/N8tr/hNQRZQHNwGgkE20BtsgjVowoC2gGhmQk461wyAXIFc7QBwCA6mPDCXxDtQAAAABJRU5ErkJggg==",
+  "outline/24x24/error.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAlUlEQVR4nGNgGOqAkZCCF5P6/hNSI5FXRNAcsg0nRR1FmkhST5aLiNVHruFE6afUcLzm4DL804G9/z8d2Ishh0sc3SwmYl2FbBgug7EBghbwOTjD0zi6q5HlyLYAl0HEGE60BZQAoizAFclUsQA9zNHjhGILYAYiG4xNjChA04xGLUtoWh7RtESlaZ2AT93AVplDAgAAYap5h5ZZ+BEAAAAASUVORK5CYII=",
+  "outline/24x24/files.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAa0lEQVR4nGNgGAUDDRiROfd2J//HpVDJdS4jLjmiAD7DiZHHBZjIdhGRgIVYhUqucxmJ9QXW4CQ3CLABZLMwfEBNizAMppbhyOagRDLFSRELoHkqGrVg1ALKAdHFNakAlqdoktFokWGHMQAAt9woCwJGbUYAAAAASUVORK5CYII=",
+  "outline/24x24/games.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAiElEQVR4nGNgGAWjgFLAiE3wYtfU/+QaqF+WjdVMqhhOUD+lhmMzhwVZENl7T3Yf+s/AwMAg42qH08sfz1XCDeI3aseqjokaLsYHWNAFYC5H5+PzCUkWkAJwBQteC2AuJdXlyPHxYA9CnOZxQJIFc4vq/88tqic/KdMiH1DdEnT99C+LRsHwAwAeaEJHJQxJXQAAAABJRU5ErkJggg==",
+  "outline/24x24/generic.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAfElEQVR4nGNgGOqAEZfEvN3n/xPSnORqiFM/XkCM4cdvPP5PjDomslwABUmuhoyELKHIAmIsodgCQpawUGLw8RuP/6PzLTVkUSKebAvQDWLAkTioEkT4AEEfoAcDOsDmE5IsIGQAIUDzIBqNA4JgNA5GQBzg9AExtdXIAAA9HDXSOEoIcQAAAABJRU5ErkJggg==",
+  "outline/24x24/image.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAApklEQVR4nO2UMQ6AIAxFqfFA3IHF+zCwObg5eB8X7+CNcDL5qS1gQF38E/mFV/pJMObX1yJuzNsea6HB2Qu3GVzltIJzVt8SJkXT1cKDs6RmXtugREUNpnUR3yc4S/O2x6L30zadcK2J5CMrOQEeHgdPHDatS5R8VDaicfCEa5wIa1nxiFK3kmroZSNKwQ2bCj3pnBrRrfFL9NRX8UgT5Lz7Xf/6RAfE43B7WijuawAAAABJRU5ErkJggg==",
+  "outline/24x24/info.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAhklEQVR4nGNgGOqAkZCCvsfr/hNSUyQbRNAcsg0nRR1FmkhST5aLiNWHT9He9xf+731/Aa8heC0h5AJiLMBpDrnBQsgCJmoZiguQZAGxQUS2BeSAUQsGkQVFskGM1MwLMIBRzPY9XvcfvfjFlTSdBQ2I0o8BaFrYkWsJTesEfOoGtsocEgAAYBJlEsUb4WYAAAAASUVORK5CYII=",
+  "outline/24x24/music.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAk0lEQVR4nGNgGAVIYP2kS//XT7r0H1mMhVIDCakhyQJiDCTLgvWTLv1X0hMmqO7epbfkWYBLMzGAojgIzNNjROZjC0KSLEA3kBjARKqGUQuGngWDq6hAN5zsfEDIZdgMJ8ll2MSQxfE5AF2OCV2SGJcF5ukxEluyEhUH2AzEZQlBB+JyGTl1AQMDAwNW28hy2bAFAK4RVb2kZ1p6AAAAAElFTkSuQmCC",
+  "outline/24x24/network.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAZklEQVR4nGNgGOqAkRhFebt3/ccmPsnVjSj9ZBmOSxwdMFHsgoG2YODjgK5g9Y3r/1ffuE5U5MLA0I/koW8B1mRGakTCQKiGJnHJlhwLcOkZZnFATpFAtB5yimVi9IzGwTAqynEBAIo8Osp3srluAAAAAElFTkSuQmCC",
+  "outline/24x24/notes.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAzElEQVR4nGNgGOqAEZvg3atz/5NjmLJ2MlbzqGI4Ln1M5BhGCqC5BSz4JF8/P4Y3uEQlrQiGOV4LiDGAEBiNA9KDkNJ8UD4X1VFUDaLyucf+l3ihWkI1C2ad0GQo8WJg6NmGsIyBWnEAcznMcAYGBobOZIgcxfkAn+EMlAYRIcMpsoAYwxkIBRE2UFCe/p9dLZ6BgQHV8DSL6wydWNST5YOftxai8LG5nCwLCsrT4akKZgk+wxlIrTInLzrFwMDAwJAbZ4bVMKKqzCEHABOpXIJamNYUAAAAAElFTkSuQmCC",
+  "outline/24x24/notifications.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAcElEQVR4nGNgGOqAkViF9w7k/UfmKzlMIkovEzmuGlSAKG+iBw8yIDaoyDKcGHmKDCdGHc0jeehbgBOQEnlkRTSpmnCpH/pxMDCRTG7uxKYPoxx5c2s1+VmfgYHh07PDKOUT1YOI4sKPVDBaow08AABoADJ6ohqbgQAAAABJRU5ErkJggg==",
+  "outline/24x24/settings.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAt0lEQVR4nNVVwQ2AIBADwhT+/PhlBRMXcBYHYRZGYDN8kRzm4IqiiX32asvBgUr9HRoV+hATxx/72vSwqLmbp4Lb3KJroaIZwvVqiyIV+RBTK+CqbYagxmgQ3toNZD+LmnMaaYJUzxRxZjW+uihu36XuOD3lDC0iLSOgPqYtfY5vA0aNKnS4SLD0jQ8xaUp0jZwwFNkPugeSGYw33iK2A7pdWVy7ybQGLejV/0FPKGoGH/Lo53wYThzbx5MxIFpDAAAAAElFTkSuQmCC",
+  "outline/24x24/terminal.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAg0lEQVR4nGNgGAUDDRjRBUIXHv9PqaGr4y0xzKWa4TjNoZbh6GYxUctQXGDgLJhz4j5VggynBSkWiozUsARvEFHDErwWzDlx/3+KhSL2NE0kYMEnictwbL7CpRavBaRajA0M/XyAAmhRFtG3NCUEQhce/0+qA2geB3i9QqxryQ6SIQEAG8U2vBKcwlkAAAAASUVORK5CYII=",
+  "outline/24x24/warning.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAm0lEQVR4nGNgGHHg7fGC/6SoZyLHcFIsIckCBgYGBmHLCYyk6iEKoLuaWF+Q7AOaAFyuJcYXJPng6/01/7/eX0NSKiIIkF2JzQJCvhjYOEB3Ha4gwucLnD4gNcfiUo83iIjNVCRnPlyuIZSKsOljIcVibsUQyosJUsOekH76ZjRCrifWAmRz6BcHlIY9LvOYaGE4siWMtLSALgAAW5N48QAOsSsAAAAASUVORK5CYII=",
+  "outline/24x24/web.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAoklEQVR4nGNgGOqAkZCC2DUX/xNSszhEn6A5eA1feP4JhiXIYsQ4Aq/huCwg2xJkxdgMxyVHlCXohhOygJAljOiSi0P0GfsuHyI9TBkYGIp07RiRzcHpcmQXEjIUmxpks5jIcSkpgOYWsCBzCKV3XABdzZ67bzEVjcbBgFlAv4yGbAkyn5SyCJt+gpYQW5oSbTguSwi5nqI6gRJ1A1tlDgkAAJlHtU5LVFpsAAAAAElFTkSuQmCC"
+};
+const $ = id => document.getElementById(id);
+const grid = $('grid'), preview = $('preview'), nav = document.querySelector('nav');
+const status = message => { document.querySelector('footer').textContent = message };
+const docs = new Map();
+const cell = 20;
+let active, directory, stroke, erase = false;
+const colors = ['#20252c','#424f60','#768b98','#bdccd0','#f2f7fa','#7c4a44','#c86a69','#ec9991',
+  '#b2824f','#ebc775','#71864e','#8bd29d','#4581a6','#75dceb','#79699e','#af92d2'];
+let ink = colors[13];
+function chooseColor(hex) {
+  ink=hex; setTool(false); $('color').textContent=hex.toUpperCase();
+  for(const button of $('palette').children) button.setAttribute('aria-pressed',String(button.title===hex));
+}
+for(const hex of colors) {
+  const b=document.createElement('button'); b.title=hex; b.setAttribute('aria-label',hex);
+  b.style.setProperty('--ink',hex); b.onclick=()=>chooseColor(hex); $('palette').append(b);
+}
+function components(hex) {return [1,3,5].map(index=>parseInt(hex.slice(index,index+2),16))}
+const paletteRGB=colors.map(components);
+function dimensions(path) {return path.split('/')[1].split('x').map(Number)}
+function filename(path){return path.split('/').pop()}
+function group(){return $('style').value+'/'+$('variant').value+'/'}
+function switchGroup(){select(docs.get(group()+filename(active.name)))}
+$('style').onchange=$('variant').onchange=switchGroup;
+async function fileHandle(root,path){
+  const [style,size,name]=path.split('/');
+  const styleDir=await root.getDirectoryHandle(style);
+  const sizeDir=await styleDir.getDirectoryHandle(size);
+  return sizeDir.getFileHandle(name);
+}
+async function decode(name, url) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const [w,h] = dimensions(name);
+  if (image.width !== w || image.height !== h) throw Error('Для ' + name + ' нужен размер ' + w + '×' + h);
+  const canvas = document.createElement('canvas');
+  canvas.width=w; canvas.height=h;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(image,0,0);
+  const rgba=ctx.getImageData(0,0,w,h).data;
+  return rgba;
+}
+async function fromFile(name,file) {
+  const url=URL.createObjectURL(file);
+  try { return await decode(name,url) } finally { URL.revokeObjectURL(url) }
+}
+function paintIcon(canvas, doc) {
+  const [w,h]=dimensions(doc.name);
+  canvas.width=w; canvas.height=h;
+  const ctx=canvas.getContext('2d'), data=ctx.createImageData(w,h);
+  data.data.set(doc.pixels);
+  ctx.putImageData(data,0,0);
+}
+function draw() {
+  const d=active, [w,h]=dimensions(d.name);
+  $('name').textContent=d.name; $('size').textContent=w+' × '+h+' px';
+  $('undo').disabled=!d.history.length;
+  grid.width=w*cell; grid.height=h*cell; grid.style.setProperty('--board',grid.width+'px');
+  const ctx=grid.getContext('2d');
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    ctx.fillStyle=(x+y)%2 ? '#28332d' : '#303d35';
+    ctx.fillRect(x*cell,y*cell,cell,cell);
+    const k=4*(y*w+x);
+    ctx.fillStyle='rgba('+d.pixels[k]+','+d.pixels[k+1]+','+d.pixels[k+2]+','+d.pixels[k+3]/255+')';
+    ctx.fillRect(x*cell,y*cell,cell-1,cell-1);
+  }
+  paintIcon(preview,d); paintIcon(d.thumb,d);
+  for(const item of docs.values()) {
+    item.button.setAttribute('aria-pressed',String(item===d));
+    item.button.hidden=!item.name.startsWith(group());
+    item.label.textContent=filename(item.name).slice(0,-4)+(item.dirty?' *':'');
+  }
+}
+function select(doc) { stroke=null; active=doc; draw() }
+function setTool(value) {
+  erase=value; $('pen').setAttribute('aria-pressed',String(!value)); $('eraser').setAttribute('aria-pressed',String(value));
+}
+$('pen').onclick=()=>setTool(false); $('eraser').onclick=()=>setTool(true);
+function point(e) {
+  const r=grid.getBoundingClientRect(), [w,h]=dimensions(active.name);
+  return [Math.floor((e.clientX-r.left)*w/r.width),Math.floor((e.clientY-r.top)*h/r.height)];
+}
+function segment(e) {
+  if(!stroke || stroke.id!==e.pointerId) return;
+  const [w,h]=dimensions(active.name), [x,y]=point(e);
+  if(x<0||y<0||x>=w||y>=h){stroke.last=null;return}
+  const [a,b]=stroke.last||[x,y], steps=Math.max(1,Math.abs(x-a),Math.abs(y-b));
+  for(let i=0;i<=steps;i++) {
+    const index=4*(Math.round(b+(y-b)*i/steps)*w+Math.round(a+(x-a)*i/steps));
+    if(stroke.value.every((v,j)=>active.pixels[index+j]===v)) continue;
+    if(!stroke.changed) {
+      active.history.push(active.pixels.slice()); if(active.history.length>64) active.history.shift();
+      stroke.changed=true;
+    }
+    active.pixels.set(stroke.value,index); active.dirty=true;
+  }
+  stroke.last=[x,y]; draw();
+}
+grid.onpointerdown=e=>{
+  if(!active || stroke || ![0,2].includes(e.button)) return;
+  grid.setPointerCapture(e.pointerId);
+  stroke={id:e.pointerId,value:e.button===2||erase?[0,0,0,0]:[...components(ink),255]};
+  segment(e);
+};
+grid.onpointermove=segment;
+grid.onpointerup=e=>{if(stroke?.id===e.pointerId){segment(e);stroke=null}};
+grid.onlostpointercapture=grid.onpointercancel=()=>{stroke=null};
+grid.oncontextmenu=e=>e.preventDefault();
+$('reduce').onclick=()=>{
+  const d=active, reduced=d.pixels.slice();
+  for(let k=0;k<reduced.length;k+=4){
+    if(!reduced[k+3]) continue;
+    let best, distance=Infinity;
+    for(const rgb of paletteRGB){
+      const delta=rgb.reduce((sum,v,j)=>sum+(v-reduced[k+j])**2,0);
+      if(delta<distance){distance=delta;best=rgb}
+    }
+    reduced.set(best,k);
+  }
+  if(reduced.every((v,i)=>v===d.pixels[i])){status('Все цвета уже входят в палитру.');return}
+  d.history.push(d.pixels); if(d.history.length>64)d.history.shift();
+  d.pixels=reduced; d.dirty=true; draw(); status('Применена палитра из 16 цветов.');
+};
+$('undo').onclick=()=>{if(active?.history.length){active.pixels=active.history.pop();active.dirty=true;draw()}};
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$('undo').click()}});
+window.onbeforeunload=e=>{if([...docs.values()].some(d=>d.dirty)){e.preventDefault();e.returnValue=''}};
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const file=e.target.files[0]; e.target.value=''; if(!file)return;
+  try {
+    const d=docs.get(group()+file.name);
+    if(!d) throw Error('Выбери PNG с именем одного из значков выбранного набора.');
+    const pixels=await fromFile(d.name,file);
+    if(d.dirty&&!confirm('Заменить несохранённые правки '+file.name+'?'))return;
+    d.pixels=pixels; d.history=[]; d.dirty=Boolean(directory); select(d); status('Открыт '+file.name);
+  } catch(err){status(err.message)}
+};
+$('folder').onclick=async()=>{
+  try {
+    const handle=await window.showDirectoryPicker({mode:'readwrite'});
+    const loaded=new Map();
+    for(const [name] of docs) {
+      const file=await (await fileHandle(handle,name)).getFile();
+      loaded.set(name,await fromFile(name,file));
+    }
+    if([...docs.values()].some(d=>d.dirty)&&!confirm('Загрузить иконки из папки вместо текущих правок?'))return;
+    for(const [name,pixels] of loaded) {
+      const d=docs.get(name); d.pixels=pixels; d.dirty=false; d.history=[]; paintIcon(d.thumb,d);
+    }
+    directory=handle; $('save').textContent='Сохранить PNG'; draw(); status('Папка открыта: '+handle.name);
+  } catch(err){if(err.name!=='AbortError')status('Не удалось открыть папку icons (с solid и outline): '+err.message)}
+};
+$('save').onclick=async()=>{
+  const d=active, saved=d.pixels.slice(), dest=directory, canvas=document.createElement('canvas');
+  paintIcon(canvas,d);
+  try {
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!blob)throw Error('Не удалось создать PNG');
+    if(dest){
+      const file=await fileHandle(dest,d.name);
+      const writer=await file.createWritable(); await writer.write(blob); await writer.close();
+    }else{
+      const url=URL.createObjectURL(blob), link=document.createElement('a');
+      link.href=url; link.download=filename(d.name); link.click(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
+    if(d.pixels.every((v,i)=>v===saved[i]))d.dirty=false;
+    draw(); status(dest?'Сохранено: '+d.name:'Передано в загрузки: '+d.name);
+  } catch(err){status(err.message)}
+};
+async function init() {
+  for(const [name,encoded] of Object.entries(originals)){
+    const source=location.protocol==='file:'?'data:image/png;base64,'+encoded:'./'+name;
+    const pixels=await decode(name,source);
+    const button=document.createElement('button'),thumb=document.createElement('canvas'),label=document.createElement('span');
+    const doc={name,pixels,button,thumb,label,history:[],dirty:false};
+    button.append(thumb,label); nav.append(button); docs.set(name,doc); paintIcon(thumb,doc);
+    button.onclick=()=>select(doc);
+  }
+  chooseColor(ink); select(docs.get(group()+'terminal.png'));
+  $('folder').hidden=!window.showDirectoryPicker;
+  status(location.protocol==='file:'?'Открыт исходный набор. Чтобы продолжить правку с диска, открой папку или PNG.':'Иконки загружены из каталога редактора.');
+}
+init().catch(err=>status('Ошибка загрузки: '+err.message));
+</script>
+</html>

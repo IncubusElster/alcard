@@ -12,6 +12,10 @@ use crate::{
 };
 use alcard_ui::dialog::{ChoiceList, TextInput};
 
+pub const MENU_COLUMNS: usize = 4;
+pub const MENU_ROWS: usize = 3;
+pub const MENU_PAGE_SIZE: usize = MENU_COLUMNS * MENU_ROWS;
+
 mod applications;
 mod notifications;
 mod quick_settings;
@@ -498,7 +502,8 @@ pub struct Shell {
     pub locale: Locale,
     pub theme: Theme,
     pub selected: usize,
-    pub page: usize,
+    pub marquee_offset: usize,
+    pub menu_top_row: usize,
     pub dialog: Option<Dialog>,
     pub dialog_scroll: usize,
     dialog_window_app_id: Option<String>,
@@ -550,7 +555,8 @@ impl Shell {
             locale,
             theme,
             selected: 0,
-            page: 0,
+            marquee_offset: 0,
+            menu_top_row: 0,
             dialog: None,
             dialog_scroll: 0,
             dialog_window_app_id: None,
@@ -784,7 +790,7 @@ impl Shell {
         self.remember_selection();
         self.screen = screen;
         self.selected = 0;
-        self.page = 0;
+        self.menu_top_row = 0;
         self.dialog = None;
         self.dialog_scroll = 0;
         self.search_input = None;
@@ -884,14 +890,14 @@ impl Shell {
                 self.selected = match (self.screen, key) {
                     (Screen::Menu, Key::Left) => pos.saturating_sub(1),
                     (Screen::Menu, Key::Right) => (pos + 1).min(count - 1),
-                    (Screen::Menu, Key::Up) => pos.saturating_sub(4),
-                    (Screen::Menu, Key::Down) => (pos + 4).min(count - 1),
+                    (Screen::Menu, Key::Up) => pos.saturating_sub(MENU_COLUMNS),
+                    (Screen::Menu, Key::Down) => (pos + MENU_COLUMNS).min(count - 1),
                     (_, Key::Up) => pos.saturating_sub(1),
                     (_, Key::Down) => (pos + 1).min(count - 1),
                     _ => pos,
                 };
                 if self.screen == Screen::Menu {
-                    self.page = self.selected / 8;
+                    self.reveal_menu_selection(count);
                 }
                 self.remember_selection();
             }

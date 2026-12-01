@@ -2,7 +2,7 @@
 # Alcard Cardputer Zero v5 board DTBO and Raspberry Pi boot profile.
 pkgname=alcard-boot-zero
 pkgver=0.1.0
-pkgrel=5
+pkgrel=6
 pkgdesc="Cardputer Zero v5 Device Tree, first-boot storage growth and diagnostics"
 url="https://github.com/IncubusElster/alcard"
 arch="noarch"
@@ -16,7 +16,7 @@ builddir="$srcdir/$pkgname-$pkgver"
 sha512sums=""
 
 # DTBOs are installed in the rootfs /boot staging tree. The image builder copies
-# this payload into the three FAT partitions; this APK does not edit config.txt.
+# this payload into the BOOT partition; this APK does not edit config.txt.
 _dtbos="alcard-zero-v5 alcard-bq27220-v5 alcard-bmi270-bmm150 alcard-bmi270-only"
 
 build() {

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-desktop-minimal
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc="Optional GTK-free Alcard Wayland labwc, Foot and Pixman prototype"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
@@ -23,4 +23,5 @@ package() {
     install -Dm755 "$builddir/autostart" "$pkgdir/etc/xdg/labwc/autostart"
     install -Dm644 "$builddir/environment" "$pkgdir/etc/xdg/labwc/environment"
     install -Dm644 "$builddir/foot.ini" "$pkgdir/etc/alcard/foot.ini"
+    install -Dm644 "$builddir/rc-minimal.xml" "$pkgdir/etc/xdg/labwc/rc.xml"
 }

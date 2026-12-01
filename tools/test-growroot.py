@@ -37,7 +37,7 @@ if REQUIRE_TOOLS:
 
 MIB = 1024 * 1024
 SECTOR = 512
-STARTS = (2048, 67584, 133120, 198656)
+STARTS = (2048, 67584)
 PART_SECTORS = 65536
 
 
@@ -52,7 +52,7 @@ def run(*args, input=None, check=True):
 def table(disk="/dev/mmcblk0", prefix="/dev/mmcblk0p"):
     return (f"label: dos\nlabel-id: 0x1234abcd\ndevice: {disk}\nunit: sectors\n"
             "sector-size: 512\n\n" + "\n".join(
-                f"{prefix}{i} : start={start}, size={PART_SECTORS}, type={'c' if i<4 else '83'}"
+                f"{prefix}{i} : start={start}, size={PART_SECTORS}, type={'c' if i<2 else '83'}"
                 + (", bootable" if i == 1 else "")
                 for i, start in enumerate(STARTS, 1)) + "\n")
 
@@ -81,7 +81,7 @@ class ShellCase(unittest.TestCase):
 GR_DISK=/dev/mmcblk0
 GR_PREFIX=/dev/mmcblk0p
 GR_TOTAL={total}
-GR_KERNEL_START={STARTS[3]}
+GR_KERNEL_START={STARTS[1]}
 sfdisk() {{ cat {shlex.quote(str(path))}; }}
 growroot_read_layout
 printf '%s\\n' "$GR_LAYOUT"
@@ -93,7 +93,7 @@ class AdmissionTests(ShellCase):
         result = self.parse(table())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(),
-                         "0x1234abcd 2048 65536 67584 65536 133120 65536 198656 65536")
+                         "0x1234abcd 2048 65536 67584 65536")
 
     def test_rejects_unsupported_or_ambiguous_tables(self):
         valid = table()
@@ -107,7 +107,7 @@ class AdmissionTests(ShellCase):
             "extended_root": valid.replace("type=83", "type=5"),
             "wrong_boot_type": valid.replace("type=c", "type=83", 1),
             "overlap": valid.replace("start=67584", "start=65536"),
-            "wrong_root_start": valid.replace("start=198656", "start=200704"),
+            "wrong_root_start": valid.replace("start=67584", "start=69632"),
             "malformed_number": valid.replace("size=65536", "size=65536x", 1),
             "duplicate_size": valid.replace("size=65536", "size=65536,size=65536", 1),
             "missing_partition": "\n".join(line for line in valid.splitlines() if "mmcblk0p2 " not in line),
@@ -123,7 +123,7 @@ class AdmissionTests(ShellCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout)
 
     def test_rejects_partition_beyond_actual_disk(self):
-        self.assertNotEqual(self.parse(table(), total=250000).returncode, 0)
+        self.assertNotEqual(self.parse(table(), total=STARTS[-1] + PART_SECTORS - 1).returncode, 0)
 
     def test_rejects_non_ext4_and_readonly_mounts(self):
         for kind, options in (("overlay", "rw"), ("ext4", "ro,relatime")):
@@ -135,9 +135,9 @@ growroot_discover
                 self.assertEqual(result.returncode, 1, result.stderr)
 
     def test_rejects_nonpartition_and_nonblock_root(self):
-        fake = self.base / "sys/disk/partition4"
+        fake = self.base / "sys/disk/partition2"
         fake.mkdir(parents=True)
-        for name, value in (("partition", "4"), ("dev", "123:4"), ("start", "198656")):
+        for name, value in (("partition", "2"), ("dev", "123:4"), ("start", "67584")):
             (fake / name).write_text(value + "\n")
         (fake.parent / "dev").write_text("123:0\n")
         setup = f"""
@@ -150,7 +150,7 @@ readlink() {{ echo {shlex.quote(str(fake))}; }}
         (fake / "partition").write_text("3\n")
         result = self.shell(setup + "growroot_discover\n")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("numbered 4", result.stderr)
+        self.assertIn("numbered 2", result.stderr)
         regular = self.base / "regular-file"
         regular.write_bytes(b"not a block device")
         result = self.shell(f"growroot_device_matches {shlex.quote(str(regular))} 123:4\n")
@@ -172,7 +172,7 @@ class RealFilesystemTests(ShellCase):
     def setUp(self):
         super().setUp()
         self.disk = self.base / "disk.img"
-        self.rootfs = self.base / "disk.img4"
+        self.rootfs = self.base / "disk.img2"
         self.state = self.base / "state"
         self.state.mkdir()
         self.sysdisk = self.base / "sys/disk"
@@ -185,8 +185,8 @@ class RealFilesystemTests(ShellCase):
             partition = self.base / f"disk.img{i}"
             with partition.open("wb") as out:
                 out.truncate(PART_SECTORS * SECTOR)
-            if i < 4:
-                run("mkfs.vfat", "-F", "32", "-n", ("ALCARDSEL", "ALCARDA", "ALCARDB")[i - 1], partition)
+            if i < 2:
+                run("mkfs.vfat", "-F", "32", "-n", "ALCARDBOOT", partition)
             else:
                 run("mkfs.ext4", "-q", "-F", "-L", "ALCARDROOT", partition)
             self.copy_sparse(partition, self.disk, start * SECTOR)
@@ -229,7 +229,7 @@ class RealFilesystemTests(ShellCase):
         digest = hashlib.sha256()
         with self.disk.open("rb") as inp:
             inp.seek(STARTS[0] * SECTOR)
-            left = (STARTS[3] - STARTS[0]) * SECTOR
+            left = (STARTS[1] - STARTS[0]) * SECTOR
             while left:
                 data = inp.read(min(left, MIB))
                 digest.update(data)
@@ -244,7 +244,7 @@ GR_DISK={q(str(self.disk))}
 GR_PREFIX=$GR_DISK
 GR_ROOT={q(str(self.rootfs))}
 GR_TOTAL={self.capacity // SECTOR}
-GR_KERNEL_START={STARTS[3]}
+GR_KERNEL_START={STARTS[1]}
 GR_SYS_DISK={q(str(self.sysdisk))}
 GR_STATE={q(str(self.state))}
 GR_READY=1
@@ -277,11 +277,11 @@ growroot_resize
     def verify_preserved_and_full(self):
         current = self.partition_table()
         self.assertEqual(current["id"], self.old_table["id"])
-        self.assertEqual(current["partitions"][:3], self.old_table["partitions"][:3])
-        self.assertEqual(current["partitions"][3]["start"], STARTS[3])
+        self.assertEqual(current["partitions"][:1], self.old_table["partitions"][:1])
+        self.assertEqual(current["partitions"][1]["start"], STARTS[1])
         self.assertEqual(self.boot_digest(), self.boot_hash)
         self.assertEqual(self.uuid(), self.old_uuid)
-        root = current["partitions"][3]
+        root = current["partitions"][1]
         self.assertLessEqual(self.capacity // SECTOR - root["start"] - root["size"], 4096)
         blocks, blocksize = self.fs_size()
         page = os.sysconf("SC_PAGESIZE")
@@ -308,7 +308,7 @@ growroot_resize
         self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
         self.assertEqual(self.fs_size(), self.old_fs_size)
         self.assertIn("state=pending-reboot", (self.state / "status").read_text())
-        self.assertGreater(self.partition_table()["partitions"][3]["size"], PART_SECTORS)
+        self.assertGreater(self.partition_table()["partitions"][1]["size"], PART_SECTORS)
         enlarged = self.partition_table()
         result = self.execute(busy=True)
         self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
@@ -330,11 +330,11 @@ growroot_resize
         result = self.execute(crash_before_mbr_backup=True)
         self.assertEqual(result.returncode, 98, result.stdout + result.stderr)
         self.assertEqual(self.partition_table(), self.old_table)
-        self.assertTrue((self.state / "table-1234abcd-04.sfdisk").is_file())
-        self.assertFalse((self.state / "mbr-1234abcd-04.bin").exists())
+        self.assertTrue((self.state / "table-1234abcd-02.sfdisk").is_file())
+        self.assertFalse((self.state / "mbr-1234abcd-02.bin").exists())
         result = self.execute()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual((self.state / "mbr-1234abcd-04.bin").stat().st_size, SECTOR)
+        self.assertEqual((self.state / "mbr-1234abcd-02.bin").stat().st_size, SECTOR)
         self.verify_preserved_and_full()
 
     def test_retries_filesystem_after_resize_failure(self):

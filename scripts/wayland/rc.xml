@@ -7,6 +7,7 @@
      HideCursor runs on Shell's first map and on Home; pointer activity
      shows the cursor again. No idle timer or lock-surface policy here. -->
 <labwc_config>
+  <theme><keepBorder>no</keepBorder></theme>
   <focus>
     <followMouse>no</followMouse>
   </focus>
@@ -19,6 +20,7 @@
     </keybind>
   </keyboard>
   <windowRules>
+    <windowRule identifier="*" serverDecoration="no" />
     <!-- Shell initially creates a windowed toplevel. Apply fullscreen once;
          this also works on the oldest supported labwc (before SetFullscreen). -->
     <windowRule identifier="alcard-shell" serverDecoration="no" event="onFirstMap">

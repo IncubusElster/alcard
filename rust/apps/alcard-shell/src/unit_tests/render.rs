@@ -644,7 +644,7 @@ fn long_unicode_search_keeps_its_viewport_and_caret_inside_the_input() {
             for y in 0..HEIGHT as u32 {
                 for x in 0..WIDTH as u32 {
                     if start.pixel(x, y) != end.pixel(x, y) {
-                        assert!((20..300).contains(&x) && (71..93).contains(&y));
+                        assert!((0..284).contains(&x) && (138..154).contains(&y));
                     }
                 }
             }
@@ -687,7 +687,7 @@ fn search_preview_count_changes_without_committing_the_menu_query() {
     // The result counter must follow the draft while the background
     // catalog and the committed query remain unchanged until Enter.
     assert!(
-        (102..111).any(|y| { (20..292).any(|x| one_match.pixel(x, y) != no_matches.pixel(x, y)) })
+        (142..150).any(|y| { (284..316).any(|x| one_match.pixel(x, y) != no_matches.pixel(x, y)) })
     );
     assert!(shell.search_query.is_empty());
     assert_eq!(shell.menu_apps().len(), 2);
@@ -803,7 +803,14 @@ fn scrolling_long_confirmation_keeps_title_and_bottom_actions_fixed() {
 #[test]
 fn overlay_notification_is_premultiplied_and_fully_bounded() {
     let mut image = Pixmap::new(WIDTH as u32, 40).unwrap();
-    paint_notification(&mut image, &"X".repeat(250), 0x102030, 0xffffff, 0x6677aa);
+    paint_notification(
+        &mut image,
+        &"X".repeat(250),
+        0x102030,
+        0xffffff,
+        0x6677aa,
+        "classic",
+    );
     assert_eq!(image.data().len(), WIDTH * 40 * 4);
     assert_eq!(image.pixel(0, 0).unwrap().alpha(), 0);
     let accent = image.pixel(8, 4).unwrap();
@@ -987,7 +994,7 @@ fn unread_indicator_includes_expired_history_and_clears_only_when_read() {
     shell.notices[0].unread = false;
     let mut read = image();
     status(&mut read, &shell, "12:34");
-    assert!((3..15).any(|y| (127..158).any(|x| unread.pixel(x, y) != read.pixel(x, y))));
+    assert!((3..15).any(|y| (180..220).any(|x| unread.pixel(x, y) != read.pixel(x, y))));
     assert_eq!(shell.unread_count(), 0);
 }
 #[test]
@@ -1072,7 +1079,7 @@ fn every_critical_percentage_has_a_visible_danger_outline_in_both_themes() {
                     &theme,
                     BatteryPreferences::default(),
                 );
-                let tip = canvas.pixel(256, 8).unwrap();
+                let tip = canvas.pixel(266, 8).unwrap();
                 assert_eq!((tip.red(), tip.green(), tip.blue()), danger, "{percent}%");
                 assert_eq!(tip.alpha(), 255);
                 assert!(canvas.pixels()[WIDTH * 18..]
@@ -1083,7 +1090,7 @@ fn every_critical_percentage_has_a_visible_danger_outline_in_both_themes() {
         for state in [BatteryState::Unknown, BatteryState::Absent] {
             let mut canvas = image();
             battery_icon(&mut canvas, state, &theme, BatteryPreferences::default());
-            let tip = canvas.pixel(256, 8).unwrap();
+            let tip = canvas.pixel(266, 8).unwrap();
             assert_ne!((tip.red(), tip.green(), tip.blue()), danger);
         }
     }
@@ -1117,7 +1124,7 @@ fn battery_colors_follow_configured_thresholds_and_charging_or_full_are_positive
             &theme,
             preferences,
         );
-        let tip = canvas.pixel(256, 8).unwrap();
+        let tip = canvas.pixel(266, 8).unwrap();
         assert_eq!(
             (tip.red(), tip.green(), tip.blue()),
             (
@@ -1145,4 +1152,63 @@ fn translucent_dimming_preserves_opaque_destination_and_clips() {
     assert_eq!(shaded.alpha(), 255);
     assert!((126..=128).contains(&shaded.red()));
     assert_eq!(image.pixel(7, 7).unwrap().red(), 255);
+}
+
+#[test]
+fn inactive_links_share_one_offline_indicator_and_wifi_hides_idle_ethernet() {
+    fn bar(wifi: LinkState, ethernet: LinkState) -> Pixmap {
+        let mut shell = Shell::new(Locale::En, Theme::classic());
+        shell.status.wifi.state = wifi;
+        shell.status.ethernet.state = ethernet;
+        let mut pixels = image();
+        status(&mut pixels, &shell, "12:34");
+        pixels
+    }
+    let offline = bar(LinkState::Disabled, LinkState::Absent);
+    assert_eq!(
+        offline.data(),
+        bar(LinkState::Absent, LinkState::Disconnected).data()
+    );
+    let wireless = bar(LinkState::Routed, LinkState::Absent);
+    assert_eq!(
+        wireless.data(),
+        bar(LinkState::Routed, LinkState::Disconnected).data()
+    );
+    assert_ne!(offline.data(), wireless.data());
+    assert_ne!(
+        wireless.data(),
+        bar(LinkState::Routed, LinkState::Routed).data()
+    );
+}
+
+#[test]
+fn menu_scrollbar_appears_on_overflow_and_reaches_the_last_row() {
+    use crate::model::MenuApp;
+    let apps = |count| {
+        (0..count)
+            .map(|i| MenuApp {
+                desktop_id: format!("app{i}.desktop"),
+                name: format!("App {i}"),
+                icon: None,
+                startup_wm_class: None,
+            })
+            .collect()
+    };
+    let mut shell = Shell::new(Locale::En, Theme::classic());
+    shell.set_applications(apps(12));
+    shell.enter(Screen::Menu);
+    let mut full = image();
+    menu(&mut full, &shell);
+    assert_eq!(full.pixel(317, 18).unwrap().alpha(), 0);
+    shell.set_applications(apps(13));
+    let mut first = image();
+    menu(&mut first, &shell);
+    assert!(shell.scroll_menu(1));
+    let mut last = image();
+    menu(&mut last, &shell);
+    assert_eq!(first.pixel(317, 18), last.pixel(317, 137));
+    assert_ne!(first.pixel(317, 18), last.pixel(317, 18));
+    assert_eq!(menu_tile_at(247, 110), Some(11));
+    assert_eq!(menu_tile_at(317, 110), None);
+    assert_eq!(menu_tile_at(12, 138), None);
 }

@@ -36,7 +36,7 @@ check() {
         desktop)
             [[ -s "$OUT/$(alcard_package filename alcard-fonts-gui)" ]] ||
                 fail "Build GUI fonts first: ./build.sh fonts-gui"
-            for name in wayland-session autostart environment foot.ini; do
+            for name in wayland-session autostart environment foot.ini rc-minimal.xml; do
                 [[ -s "$ROOT/scripts/wayland/$name" ]] ||
                     fail "Missing Wayland profile: $name"
             done
@@ -62,7 +62,7 @@ if profile == "fonts-gui":
     }
 else:
     files={name:root/"scripts/wayland"/name
-           for name in ("wayland-session", "autostart", "environment", "foot.ini")}
+           for name in ("wayland-session", "autostart", "environment", "foot.ini", "rc-minimal.xml")}
 with open(out, "wb") as output:
     with gzip.GzipFile(fileobj=output, mode="wb", filename="", mtime=0) as zipped:
         with tarfile.open(fileobj=zipped, mode="w|", format=tarfile.USTAR_FORMAT) as tar:

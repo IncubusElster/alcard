@@ -112,7 +112,8 @@ def provision(root, variant, password_file=None, ssh_key_file=None):
         raise ValueError("An offline rootfs is required")
     shadow = root / "etc/shadow"
     text = shadow.read_text()
-    root_password(text)
+    current = root_password(text)
+    password = None
     if variant == "developer":
         if password_file is None or password_file.is_symlink() or not password_file.is_file():
             raise ValueError("Missing regular developer password hash file")
@@ -121,6 +122,10 @@ def provision(root, variant, password_file=None, ssh_key_file=None):
         password = password_file.read_text().strip()
         if SHA512_CRYPT.fullmatch(password) is None:
             raise ValueError("Expected a single valid SHA-512 crypt hash")
+    elif variant == "normal" and current == "":
+        # alpine-base initializes root with an empty password.
+        password = "!"
+    if password is not None:
         rows = []
         for row in text.splitlines():
             fields = row.split(":")

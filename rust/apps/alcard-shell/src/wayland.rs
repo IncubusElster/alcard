@@ -5,7 +5,7 @@ use crate::{
     app::{Application, InputAnchor},
     controls, home,
     input::Input,
-    layer::Popup,
+    layer::PanelSurface,
     locking,
     model::Request,
     notifications, radios, render,
@@ -29,6 +29,7 @@ use smithay_client_toolkit::{
     registry_handlers,
     seat::{
         keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers},
+        pointer::{PointerEvent, PointerEventKind, PointerHandler},
         Capability, SeatHandler, SeatState,
     },
     shell::{
@@ -48,6 +49,7 @@ use wayland_client::{
     protocol::{
         wl_keyboard::WlKeyboard,
         wl_output::{self, WlOutput},
+        wl_pointer::WlPointer,
         wl_seat::WlSeat,
         wl_surface::WlSurface,
     },
@@ -81,9 +83,14 @@ pub struct Runtime {
     image: Pixmap,
     buffers: Buffers,
     layer_shell: Option<LayerShell>,
-    popup: Option<Popup>,
+    popup: Option<PanelSurface>,
+    status_bar: Option<PanelSurface>,
+    bar_failed: bool,
+    home_dirty: bool,
     overlay_failed: bool,
     keyboards: Vec<Keyboard>,
+    pointers: Vec<(WlSeat, WlPointer)>,
+    wheel_remainder: f64,
     last_seat: Option<WlSeat>,
     windows: toplevel::State,
     manager: Option<Manager>,
@@ -156,8 +163,13 @@ pub fn run(app: Application) -> Result<()> {
         buffers,
         layer_shell: LayerShell::bind(&globals, &qh).ok(),
         popup: None,
+        status_bar: None,
+        bar_failed: false,
+        home_dirty: true,
         overlay_failed: false,
         keyboards: Vec::new(),
+        pointers: Vec::new(),
+        wheel_remainder: 0.0,
         last_seat: None,
         windows,
         manager,
@@ -300,7 +312,7 @@ pub fn run(app: Application) -> Result<()> {
         } else {
             runtime.windows.cancel_shell_activation();
         }
-        runtime.update_popup(&qh)?;
+        runtime.update_panels(&qh)?;
         runtime.draw(&qh)?;
         let wait = runtime.app.wait_duration();
         event_loop.dispatch(wait, &mut runtime)?;
@@ -358,7 +370,22 @@ impl Runtime {
         }
         true
     }
-    fn update_popup(&mut self, qh: &QueueHandle<Self>) -> Result<()> {
+    fn update_panels(&mut self, qh: &QueueHandle<Self>) -> Result<()> {
+        if self.windows.show_status() && !self.app.lock_inhibits_activation() {
+            if self.status_bar.is_none() && !self.bar_failed {
+                if let Some(layer) = self.layer_shell.as_ref() {
+                    match PanelSurface::new(layer, &self.compositor, &self.shm, qh, None) {
+                        Ok(bar) => self.status_bar = Some(bar),
+                        Err(error) => {
+                            eprintln!("Status layer unavailable: {error}");
+                            self.bar_failed = true;
+                        }
+                    }
+                }
+            }
+        } else {
+            self.status_bar = None;
+        }
         let banner = self.app.banner();
         match banner {
             None => {
@@ -371,7 +398,13 @@ impl Runtime {
                     popup.update(banner);
                 } else if !self.overlay_failed {
                     if let Some(layer) = self.layer_shell.as_ref() {
-                        match Popup::new(layer, &self.compositor, &self.shm, qh, banner) {
+                        match PanelSurface::new(
+                            layer,
+                            &self.compositor,
+                            &self.shm,
+                            qh,
+                            Some(banner),
+                        ) {
                             Ok(popup) => self.popup = Some(popup),
                             Err(error) => {
                                 eprintln!("Notification layer unavailable: {error}");
@@ -386,9 +419,15 @@ impl Runtime {
         Ok(())
     }
     fn draw(&mut self, qh: &QueueHandle<Self>) -> Result<()> {
-        if let Some(popup) = self.popup.as_mut() {
+        if std::mem::take(&mut self.app.dirty) {
+            self.home_dirty = true;
+            if let Some(bar) = &mut self.status_bar {
+                bar.dirty = true;
+            }
+        }
+        for popup in self.popup.iter_mut().chain(self.status_bar.iter_mut()) {
             if popup.configured && popup.dirty && !popup.frame_pending {
-                popup.paint();
+                popup.paint(&self.app.state, &self.app.clock);
                 let surface = popup.layer.wl_surface();
                 if popup
                     .buffers
@@ -404,7 +443,7 @@ impl Runtime {
                 }
             }
         }
-        if self.configured && self.app.dirty && !self.frame_pending {
+        if self.configured && self.home_dirty && !self.frame_pending {
             let fallback = if self.popup.as_ref().is_some_and(|p| p.mapped) {
                 None
             } else {
@@ -424,10 +463,21 @@ impl Runtime {
                 present(surface, qh, self.size, self.scale);
                 self.committed_input_anchor = Some(self.app.input_anchor());
                 self.frame_pending = true;
-                self.app.dirty = false;
+                self.home_dirty = false;
             }
         }
         Ok(())
+    }
+    fn remove_pointer(&mut self, seat: &WlSeat) {
+        self.pointers.retain(|(owner, pointer)| {
+            if owner != seat {
+                return true;
+            }
+            if pointer.version() >= 3 {
+                pointer.release();
+            }
+            false
+        });
     }
     fn remove_keyboard(&mut self, seat: &WlSeat) {
         self.keyboards.retain(|binding| {
@@ -481,8 +531,9 @@ impl CompositorHandler for Runtime {
             self.app.dirty = true;
         } else if let Some(popup) = self
             .popup
-            .as_mut()
-            .filter(|p| p.layer.wl_surface() == surface)
+            .iter_mut()
+            .chain(self.status_bar.iter_mut())
+            .find(|p| p.layer.wl_surface() == surface)
         {
             if let Err(error) = shm::dimensions(popup.size, scale) {
                 self.error = Some(error.to_string());
@@ -506,8 +557,9 @@ impl CompositorHandler for Runtime {
             self.frame_pending = false;
         } else if let Some(popup) = self
             .popup
-            .as_mut()
-            .filter(|p| p.layer.wl_surface() == surface)
+            .iter_mut()
+            .chain(self.status_bar.iter_mut())
+            .find(|p| p.layer.wl_surface() == surface)
         {
             popup.frame_pending = false;
         }
@@ -565,6 +617,9 @@ impl LayerShellHandler for Runtime {
             self.popup = None;
             self.overlay_failed = true;
             self.app.dirty = true;
+        } else if self.status_bar.as_ref().is_some_and(|p| &p.layer == layer) {
+            self.status_bar = None;
+            self.bar_failed = true;
         }
     }
     fn configure(
@@ -577,8 +632,9 @@ impl LayerShellHandler for Runtime {
     ) {
         if let Some(popup) = self
             .popup
-            .as_mut()
-            .filter(|p| p.layer.wl_surface() == layer.wl_surface())
+            .iter_mut()
+            .chain(self.status_bar.iter_mut())
+            .find(|p| p.layer.wl_surface() == layer.wl_surface())
         {
             let size = (
                 if config.new_size.0 == 0 {
@@ -587,7 +643,7 @@ impl LayerShellHandler for Runtime {
                     config.new_size.0
                 },
                 if config.new_size.1 == 0 {
-                    crate::layer::HEIGHT
+                    popup.image.height()
                 } else {
                     config.new_size.1
                 },
@@ -628,6 +684,12 @@ impl SeatHandler for Runtime {
         seat: WlSeat,
         capability: Capability,
     ) {
+        if capability == Capability::Pointer {
+            if let Ok(pointer) = self.seats.get_pointer(qh, &seat) {
+                self.pointers.push((seat, pointer));
+            }
+            return;
+        }
         if capability == Capability::Keyboard && !self.keyboards.iter().any(|k| k.seat == seat) {
             match self.seats.get_keyboard::<Self>(qh, &seat, None) {
                 Ok(keyboard) => self.keyboards.push(Keyboard {
@@ -648,13 +710,87 @@ impl SeatHandler for Runtime {
         seat: WlSeat,
         capability: Capability,
     ) {
+        if capability == Capability::Pointer {
+            self.remove_pointer(&seat);
+        }
         if capability == Capability::Keyboard {
             self.remove_keyboard(&seat);
         }
     }
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: WlSeat) {
+        self.remove_pointer(&seat);
         self.idle.remove_seat(&seat);
         self.remove_keyboard(&seat);
+    }
+}
+impl PointerHandler for Runtime {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlPointer,
+        events: &[PointerEvent],
+    ) {
+        use crate::model::{ApplicationView, Screen};
+        let state = &mut self.app.state;
+        if state.screen != Screen::Menu
+            || state.modal_active()
+            || !matches!(state.application_view, ApplicationView::List)
+        {
+            return;
+        }
+        let scale = f64::from(self.scale);
+        let width = f64::from(self.size.0) * scale;
+        let height = f64::from(self.size.1) * scale;
+        let zoom = (width / render::WIDTH as f64).min(height / render::HEIGHT as f64);
+        let zoom = if zoom >= 1.0 { zoom.floor() } else { zoom };
+        for event in events {
+            if event.surface != *self.window.wl_surface() {
+                continue;
+            }
+            if let PointerEventKind::Axis { vertical, .. } = &event.kind {
+                let movement = if vertical.value120 != 0 {
+                    f64::from(vertical.value120) / 120.0
+                } else if vertical.discrete != 0 {
+                    f64::from(vertical.discrete)
+                } else {
+                    vertical.absolute / 41.0
+                };
+                self.wheel_remainder += movement;
+                let rows = self.wheel_remainder.trunc();
+                self.wheel_remainder = if vertical.stop {
+                    0.0
+                } else {
+                    self.wheel_remainder - rows
+                };
+                if rows != 0.0 && state.scroll_menu(rows as isize) {
+                    self.app.dirty = true;
+                }
+                continue;
+            }
+            if !matches!(
+                event.kind,
+                PointerEventKind::Motion { .. } | PointerEventKind::Enter { .. }
+            ) {
+                continue;
+            }
+            let x = ((event.position.0 * scale
+                - ((width - render::WIDTH as f64 * zoom) / 2.0).floor())
+                / zoom)
+                .floor() as i32;
+            let y = ((event.position.1 * scale
+                - ((height - render::HEIGHT as f64 * zoom) / 2.0).floor())
+                / zoom)
+                .floor() as i32;
+            let Some(slot) = render::menu_tile_at(x, y) else {
+                continue;
+            };
+            let index = state.menu_top_row * crate::model::MENU_COLUMNS + slot;
+            if state.selected != index && state.menu_app(index).is_some() {
+                state.selected = index;
+                self.app.dirty = true;
+            }
+        }
     }
 }
 impl KeyboardHandler for Runtime {

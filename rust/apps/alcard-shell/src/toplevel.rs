@@ -12,6 +12,8 @@ struct Entry {
     handle: ZwlrForeignToplevelHandleV1,
     window: WindowInfo,
     ready: bool,
+    fullscreen: bool,
+    show_status: bool,
 }
 
 pub struct State {
@@ -57,6 +59,9 @@ impl State {
         windows.sort_by(|a, b| b.activity.cmp(&a.activity).then_with(|| b.id.cmp(&a.id)));
         windows.truncate(128);
         Some(Ok(windows))
+    }
+    pub fn show_status(&self) -> bool {
+        self.windows.values().any(|entry| entry.show_status)
     }
     fn handle_for(&self, id: u64) -> Option<&ZwlrForeignToplevelHandleV1> {
         self.windows
@@ -123,6 +128,8 @@ impl State {
                             activity: 0,
                         },
                         ready: false,
+                        fullscreen: false,
+                        show_status: false,
                     },
                 );
             }
@@ -150,11 +157,18 @@ impl State {
                         .0
                         .iter()
                         .any(|chunk| u32::from_ne_bytes(*chunk) == 2);
+                    entry.fullscreen = bytes
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .any(|v| u32::from_ne_bytes(*v) == handle::State::Fullscreen as u32);
                     activated_now = active && !entry.window.active;
                     entry.window.active = active;
                 }
                 handle::Event::Done => {
                     entry.ready = true;
+                    entry.show_status =
+                        entry.window.active && !entry.fullscreen && !is_own_window(&entry.window);
                     self.dirty = true;
                 }
                 _ => {}

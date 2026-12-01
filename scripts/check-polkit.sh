@@ -12,7 +12,7 @@ unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_TARGET CARGO_ENCODED_RUS
 export CARGO_HOME="$ROOT/.alcard-local/cargo-home/polkit-aarch64-musl"
 export CARGO_TARGET_DIR="$ROOT/.alcard-local/cargo-target/polkit-aarch64-musl"
 /usr/bin/rustc -vV
-/usr/bin/rustc -vV | grep -Eq '^host: aarch64-(unknown|alpine)-linux-musl$'
+/usr/bin/rustc -vV | grep -E '^host: aarch64-(unknown|alpine)-linux-musl$' >/dev/null
 pkg-config --modversion glib-2.0 gio-2.0 polkit-gobject-1 polkit-agent-1 xkbcommon
 for project in rust/crates/alcard-ui rust/apps/alcard-polkit-agent; do
   cd "$ROOT/$project"

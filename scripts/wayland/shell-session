@@ -41,6 +41,7 @@ export XDG_CURRENT_DESKTOP=Alcard:labwc
 export WLR_RENDERER=pixman
 export LIBSEAT_BACKEND=logind
 export ALCARD_FOOT_CONFIG=/etc/alcard/foot.ini
+export XDG_CONFIG_DIRS="/etc/alcard/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"
 # Native, Pulse and ALSA-through-PipeWire clients use this login's default
 # server. The session client starts it after the compositor is ready.
 unset PIPEWIRE_RUNTIME_DIR PIPEWIRE_DAEMON

@@ -12,7 +12,7 @@ export CARGO_HOME="$ROOT/.alcard-local/cargo-home/lock-aarch64-musl"
 export CARGO_TARGET_DIR="$ROOT/.alcard-local/cargo-target/lock-aarch64-musl"
 unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_TARGET CARGO_ENCODED_RUSTFLAGS RUSTFLAGS
 /usr/bin/rustc -vV
-/usr/bin/rustc -vV | grep -Eq '^host: aarch64-(unknown|alpine)-linux-musl$'
+/usr/bin/rustc -vV | grep -E '^host: aarch64-(unknown|alpine)-linux-musl$' >/dev/null
 pkg-config --modversion xkbcommon wayland-client
 cd "$ROOT/rust/apps/alcard-lock"
 /usr/bin/cargo fmt --check

@@ -9,6 +9,7 @@ import struct
 import tarfile
 
 from package_metadata import Catalog
+from shell_artwork import icon_paths
 
 
 def native_binary(path):
@@ -35,13 +36,16 @@ def main():
     version = Catalog(args.root)[package].pkgver
     files = {}
     if args.profile == "session":
-        for name in ("shell-session", "session-client", "audio-session", "rc.xml", "environment", "autostart"):
+        for name in ("shell-session", "session-client", "audio-session", "rc.xml", "foot-window.ini", "environment", "autostart"):
             mode = 0o755 if name in ("shell-session", "session-client", "audio-session", "autostart") else 0o644
             files[name] = (args.root / "scripts/wayland" / name, mode)
     else:
         binary = args.target / "release" / package
         files[package] = native_binary(binary)
         if args.profile == "shell":
+            icons = args.root / "assets/icons"
+            for path in icon_paths():
+                files[f"icons/{path}"] = (icons / path, 0o644)
             files["alcard-radio-helper"] = native_binary(args.target / "release/alcard-radio-helper")
             policy = "org.alcard.radio.policy"
             files[policy] = (args.root / "scripts/radios" / policy, 0o644)

@@ -79,6 +79,7 @@ pub struct Application {
     pub state: Shell,
     pub dirty: bool,
     pub clock: String,
+    marquee: Option<(String, Instant)>,
     desktop_apps: Vec<desktop::DesktopApp>,
     launches: launch::Tracker,
     launch_snapshot: Vec<launch::LaunchStatus>,
@@ -132,6 +133,7 @@ impl Application {
         Self {
             state,
             dirty: true,
+            marquee: None,
             clock: Local::now().format("%H:%M").to_string(),
             last_date: Local::now().format("%Y-%m-%d").to_string(),
             desktop_apps,
@@ -781,6 +783,32 @@ impl Application {
             self.dirty = true;
         }
         let monotonic = Instant::now();
+        let tile = (self.focused
+            && self.state.screen == Screen::Menu
+            && !self.state.modal_active()
+            && matches!(self.state.application_view, ApplicationView::List))
+        .then(|| self.state.menu_app(self.state.selected))
+        .flatten()
+        .filter(|app| app.name.chars().count() > 8);
+        match (tile, &mut self.marquee) {
+            (Some(app), Some((id, next))) if *id == app.desktop_id => {
+                if monotonic >= *next {
+                    self.state.marquee_offset =
+                        (self.state.marquee_offset + 1) % (app.name.chars().count() + 3);
+                    *next = monotonic + Duration::from_millis(350);
+                    self.dirty = true;
+                }
+            }
+            (tile, _) => {
+                self.marquee = tile.map(|app| {
+                    (
+                        app.desktop_id.clone(),
+                        monotonic + Duration::from_millis(750),
+                    )
+                });
+                self.state.marquee_offset = 0;
+            }
+        }
         let effects = self.battery_policy.tick(monotonic);
         self.apply_battery_effects(effects);
         if self.battery_sleep.as_ref().is_some_and(|automatic| {
@@ -805,6 +833,9 @@ impl Application {
         let now = Local::now();
         let mut wait = Duration::from_secs(60 - u64::from(now.second()))
             .saturating_sub(Duration::from_nanos(u64::from(now.nanosecond())));
+        if let Some((_, deadline)) = &self.marquee {
+            wait = wait.min(deadline.saturating_duration_since(Instant::now()));
+        }
         if let Some((_, deadline)) = self.banner {
             wait = wait.min(deadline.saturating_duration_since(Instant::now()));
         }

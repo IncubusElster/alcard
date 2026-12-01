@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build/inspect Alcard MBR + FAT/FAT/ext4 images without loop or host mounts.
+"""Build/inspect Alcard MBR + FAT/ext4 images without loop or host mounts.
 
 Only accepts files and directories created by the dedicated image worker.
 Not a general-purpose disk writer. Never accepts a block-device destination.
@@ -19,8 +19,8 @@ from image_identity import BOOT_FILES, checksum, validate_root
 
 SECTOR = 512
 SPM = 2048
-NAMES = ("BOOT-SELECT", "BOOT-A", "BOOT-B", "ROOT")
-KINDS = (0x0C, 0x0C, 0x0C, 0x83)
+NAMES = ("BOOT", "ROOT")
+KINDS = (0x0C, 0x83)
 
 
 def run(*args):
@@ -33,7 +33,7 @@ def check_regular(path):
 
 
 def layout(sizes):
-    if len(sizes) != 4 or any(n < 32 for n in sizes[:3]) or sizes[3] < 256:
+    if len(sizes) != 2 or sizes[0] < 32 or sizes[1] < 256:
         raise ValueError("FAT sizes >= 32 MiB and ROOT >= 256 MiB are required")
     start = SPM
     partitions = []
@@ -112,7 +112,7 @@ def copy_to_fat(image, directory):
 
 def pack(args):
     work = Path(args.work).resolve()
-    stages = [work / p for p in ("select", "boot-a", "boot-b", "rootfs")]
+    stages = [work / p for p in ("boot", "rootfs")]
     for stage in stages:
         if not stage.is_dir() or stage.is_symlink():
             raise ValueError(f"Missing or unsafe staging directory: {stage}")
@@ -120,19 +120,19 @@ def pack(args):
     identity = json.loads(Path(args.identity).read_text())
     if identity.get("profile") != args.profile or identity.get("variant") not in ("normal", "developer"):
         raise ValueError("Image identity has the wrong profile or variant")
-    if json.loads((stages[3] / "etc/alcard/image.json").read_text()) != identity:
+    if json.loads((stages[1] / "etc/alcard/image.json").read_text()) != identity:
         raise ValueError("Rootfs image identity differs from manifest input")
-    validate_root((stages[3] / "etc/shadow").read_text(), identity["variant"])
-    for stage in stages[:3]:
-        for name in BOOT_FILES:
-            if checksum(stage / name) != identity.get("boot_sha256", {}).get(name):
-                raise ValueError(f"Divergent boot payload: {stage.name}/{name}")
+    validate_root((stages[1] / "etc/shadow").read_text(), identity["variant"])
+    stage = stages[0]
+    for name in BOOT_FILES:
+        if checksum(stage / name) != identity.get("boot_sha256", {}).get(name):
+            raise ValueError(f"Divergent boot payload: {stage.name}/{name}")
 
     destination = Path(args.output).absolute()
     check_regular(destination)
     if str(destination).startswith("/dev/"):
         raise ValueError("Refusing block-device destination")
-    sizes = [args.select_mib, args.boot_mib, args.boot_mib, args.root_mib]
+    sizes = [args.boot_mib, args.root_mib]
     partitions, total = layout(sizes)
     disk_id = int(args.disk_id, 16)
     if not (0 < disk_id <= 0xFFFFFFFF):
@@ -147,8 +147,8 @@ def pack(args):
             check_regular(file)
             with file.open("wb") as output:
                 output.truncate(size * 1024 * 1024)
-            if i < 3:
-                run("mkfs.vfat", "-F", "32", "-n", ("ALCARDSEL", "ALCARDA", "ALCARDB")[i], file)
+            if i == 0:
+                run("mkfs.vfat", "-F", "32", "-n", "ALCARDBOOT", file)
                 copy_to_fat(file, stage)
             else:
                 run("mkfs.ext4", "-q", "-F", "-L", "ALCARDROOT", "-U", str(ext4_uuid), "-d", stage, file)
@@ -168,14 +168,13 @@ def pack(args):
         destination.parent.mkdir(parents=True, exist_ok=True)
         os.replace(temporary, destination)
         metadata = {
-            "format": "Alcard-image-v2",
+            "format": "Alcard-image-v3",
             "profile": args.profile,
             "disk_id": f"{disk_id:08x}",
-            "root_partuuid": f"{disk_id:08x}-04",
+            "root_partuuid": f"{disk_id:08x}-02",
             "root_uuid": str(ext4_uuid),
             "partitions": partitions,
             "identity": identity,
-            "note": "BOOT-SELECT holds a bootable copy of BOOT-A until CM0 A/B is validated; automatic tryboot disabled",
         }
         manifest = destination.with_suffix(".json")
         check_regular(manifest)
@@ -225,6 +224,8 @@ def verify_file(image, expected_disk_id=None):
             if found != kind or start == 0 or sectors == 0 or start % SPM:
                 raise ValueError(f"Bad partition {i + 1}")
             parts.append(dict(start=start, sectors=sectors))
+        if any(boot[478:510]):
+            raise ValueError("Unexpected additional MBR partition")
         if parts[0]["start"] != SPM:
             raise ValueError("First FAT not at 1 MiB")
         for left, right in zip(parts, parts[1:]):
@@ -232,29 +233,30 @@ def verify_file(image, expected_disk_id=None):
                 raise ValueError("Overlapping partitions")
         if (parts[-1]["start"] + parts[-1]["sectors"]) * SECTOR > image.stat().st_size:
             raise ValueError("Truncated image")
-        inp.seek(parts[3]["start"] * SECTOR + 1024 + 56)
+        inp.seek(parts[1]["start"] * SECTOR + 1024 + 56)
         if inp.read(2) != b"\x53\xef":
             raise ValueError("No ext4 superblock signature in ROOT")
+        inp.seek(parts[1]["start"] * SECTOR + 1024 + 104)
+        root_uuid = uuid.UUID(bytes=inp.read(16))
     required = (
         "bootcode.bin", "start.elf", "fixup.dat", "vmlinuz-rpi",
         "initramfs-rpi", "bcm2710-rpi-cm0.dtb",
         "overlays/alcard-zero-v5.dtbo", "alcard.cfg", "config.txt", "cmdline.txt",
     )
-    for index in (0, 1, 2):
-        for name in required:
-            fat_exists(image, parts[index], name)
-        cfg = fat_file(image, parts[index], "config.txt").decode()
-        cmd = fat_file(image, parts[index], "cmdline.txt").decode()
-        profile_cfg = fat_file(image, parts[index], "alcard.cfg").decode()
-        if cfg.count("include alcard.cfg") != 1:
-            raise ValueError("config.txt must include alcard.cfg exactly once")
-        if "tryboot_a_b=1" in cfg or "autoboot.txt" in cfg:
-            raise ValueError("A/B controls unexpectedly enabled")
-        if f"root=PARTUUID={disk_id:08x}-04" not in cmd:
-            raise ValueError(f"Wrong root PARTUUID in FAT partition {index + 1}")
-        if "dtoverlay=alcard-zero-v5" not in profile_cfg:
-            raise ValueError("Missing main board overlay")
-    print(f"PASS: MBR, 4 partitions, 3 FAT boot payloads, ext4 signature, root PARTUUID={disk_id:08x}-04")
+    for name in required:
+        fat_exists(image, parts[0], name)
+    cfg = fat_file(image, parts[0], "config.txt").decode()
+    cmd = fat_file(image, parts[0], "cmdline.txt").decode()
+    profile_cfg = fat_file(image, parts[0], "alcard.cfg").decode()
+    if cfg.count("include alcard.cfg") != 1:
+        raise ValueError("config.txt must include alcard.cfg exactly once")
+    if "tryboot_a_b=1" in cfg or "autoboot.txt" in cfg:
+        raise ValueError("A/B controls unexpectedly enabled")
+    if f"root=UUID={root_uuid}" not in cmd.split():
+        raise ValueError("Wrong root filesystem UUID in BOOT")
+    if "dtoverlay=alcard-zero-v5" not in profile_cfg:
+        raise ValueError("Missing main board overlay")
+    print(f"PASS: MBR, 2 partitions, 1 FAT boot payload, ext4 signature, root PARTUUID={disk_id:08x}-02")
     return disk_id
 
 
@@ -268,7 +270,6 @@ def main():
     p.add_argument("--root-uuid", required=True)
     p.add_argument("--identity", required=True, type=Path)
     p.add_argument("--profile", choices=("v5", "v5-lite"), required=True)
-    p.add_argument("--select-mib", type=int, default=64)
     p.add_argument("--boot-mib", type=int, default=128)
     p.add_argument("--root-mib", type=int, default=2048)
     v = commands.add_parser("verify")

@@ -100,7 +100,7 @@ Kernel changes form a coordinated release unit:
 4. Verify both mutually exclusive profiles in clean root filesystems.
 5. Validate the actual boot payload and hardware before promoting a supported release.
 
-An APK dependency pin protects dependency resolution; it does not synchronize FAT or preserve an old kernel's modules during an A/B trial. The current image also pins the kernel in `/etc/apk/world`. A future new-kernel release needs an intentional world-pin transition, preserving the old ABI tree while it is needed. Force options and manual package-database changes are not the normal update procedure. See [boot and updates](boot-updates.md).
+An APK dependency pin protects dependency resolution; it does not synchronize FAT or preserve an old kernel's modules across a kernel update. The current image also pins the kernel in `/etc/apk/world`. A future new-kernel release needs an intentional world-pin transition, preserving the old ABI tree while it is needed. Force options and manual package-database changes are not the normal update procedure. See [boot and updates](boot-updates.md).
 
 ## Repository publication is still pending
 

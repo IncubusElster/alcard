@@ -15,18 +15,19 @@ use crate::{
     system::Capability,
     theme::Theme,
 };
-use alcard_ui::{
-    chrome,
-    icons::{self, IconKind},
-    preferences::BatteryPreferences,
-};
+use alcard_ui::{chrome, icons::IconKind, preferences::BatteryPreferences};
 use tiny_skia::{Color, Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
 
 mod indicators;
 mod quick_settings;
 
-use indicators::{bell, status};
+use indicators::status;
 use quick_settings::system_view;
+
+pub const STATUS_HEIGHT: u32 = 18;
+pub fn paint_status(canvas: &mut Pixmap, shell: &Shell, clock: &str) {
+    status(canvas, shell, clock);
+}
 
 pub const WIDTH: usize = 320;
 pub const HEIGHT: usize = 170;
@@ -93,6 +94,7 @@ pub fn paint_notification(
     background: u32,
     foreground: u32,
     accent: u32,
+    theme_id: &str,
 ) {
     assert_eq!((target.width(), target.height()), (WIDTH as u32, 40));
     target.fill(Color::TRANSPARENT);
@@ -105,7 +107,7 @@ pub fn paint_notification(
         chrome::mix(background, foreground, 8),
         background,
     );
-    bell(target, 13, 13, accent);
+    crate::icon_cache::status_mask(target, "bell", 11, 11, accent, theme_id);
     font::text(target, 33, 16, &abbreviated(title, 34), foreground, 34);
 }
 
@@ -210,15 +212,42 @@ fn search_caption(s: &Shell, count: usize) -> String {
     format!("{prefix}{}{suffix}", abbreviated(&s.search_query, columns))
 }
 
+const TILE_WIDTH: i32 = 72;
+const TILE_HEIGHT: i32 = 38;
+const MENU_INFO_Y: i32 = SOFTKEY_TOP - 16;
+fn tile_origin(slot: usize) -> (i32, i32) {
+    (
+        8 + (slot % crate::model::MENU_COLUMNS) as i32 * 78,
+        STATUS_HEIGHT as i32 + (slot / crate::model::MENU_COLUMNS) as i32 * 41,
+    )
+}
+pub fn menu_tile_at(x: i32, y: i32) -> Option<usize> {
+    (0..crate::model::MENU_PAGE_SIZE).find(|&slot| {
+        let (left, top) = tile_origin(slot);
+        (left..left + TILE_WIDTH).contains(&x) && (top..top + TILE_HEIGHT).contains(&y)
+    })
+}
+
 fn menu(canvas: &mut Pixmap, s: &Shell) {
     let t = &s.theme;
     let apps = s.menu_apps();
     let count = apps.len();
     let filtered = !s.search_query.is_empty();
-    if filtered {
-        font::text(canvas, 8, 20, &search_caption(s, count), t.accent, 38);
-    } else if let Some(app) = apps.get(s.selected) {
-        font::text(canvas, 8, 20, &abbreviated(&app.name, 38), t.text, 38);
+    if filtered
+        && !s.is_text_editing()
+        && apps
+            .get(s.selected)
+            .and_then(|app| s.launch_status(&app.desktop_id))
+            .is_none()
+    {
+        font::text(
+            canvas,
+            8,
+            MENU_INFO_Y + 4,
+            &search_caption(s, count),
+            t.accent,
+            38,
+        );
     }
     if count == 0 {
         font::centered(
@@ -235,15 +264,38 @@ fn menu(canvas: &mut Pixmap, s: &Shell) {
         );
         return;
     }
-    let start = s.page * 8;
-    for (index, app) in apps.iter().enumerate().skip(start).take(8) {
-        let i = index - start;
-        let col = i % 4;
-        let row = i / 4;
-        let x = 8 + col as i32 * 78;
-        let y = 31 + row as i32 * 52;
+    let rows = count.div_ceil(crate::model::MENU_COLUMNS);
+    if rows > crate::model::MENU_ROWS {
+        let height = (MENU_INFO_Y - STATUS_HEIGHT as i32) as usize;
+        let thumb = (height * crate::model::MENU_ROWS / rows).max(4);
+        let offset = (height - thumb) * s.menu_top_row / (rows - crate::model::MENU_ROWS);
+        rect(
+            canvas,
+            316,
+            STATUS_HEIGHT as i32,
+            3,
+            height as i32,
+            t.surface,
+        );
+        rect(
+            canvas,
+            316,
+            STATUS_HEIGHT as i32 + offset as i32,
+            3,
+            thumb as i32,
+            t.accent,
+        );
+    }
+    let start = s.menu_top_row * crate::model::MENU_COLUMNS;
+    for (index, app) in apps
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(crate::model::MENU_PAGE_SIZE)
+    {
+        let (x, y) = tile_origin(index - start);
         if s.selected == index {
-            chrome::selection(canvas, (x, y, 72, 47), t);
+            chrome::selection(canvas, (x, y, TILE_WIDTH, TILE_HEIGHT), t);
         }
         crate::icon_cache::draw_application(
             canvas,
@@ -282,8 +334,18 @@ fn menu(canvas: &mut Pixmap, s: &Shell) {
             );
         }
         let name = app.name.as_str();
-        // Limit each glyph row to the width of one 4x2 menu tile.
-        font::centered(canvas, x + 36, y + 34, &abbreviated(name, 8), t.text, 8);
+        // Limit each glyph row to the width of one menu tile.
+        let label = if index == s.selected && name.chars().count() > 8 {
+            name.chars()
+                .chain("   ".chars())
+                .cycle()
+                .skip(s.marquee_offset)
+                .take(8)
+                .collect()
+        } else {
+            abbreviated(name, 8)
+        };
+        font::centered(canvas, x + 36, y + 28, &label, t.text, 8);
     }
     if let Some(status) = apps
         .get(s.selected)
@@ -292,20 +354,12 @@ fn menu(canvas: &mut Pixmap, s: &Shell) {
         font::text(
             canvas,
             8,
-            136,
+            MENU_INFO_Y + 4,
             s.locale.launch_phase(status.phase),
             t.accent,
             30,
         );
     }
-    font::centered(
-        canvas,
-        288,
-        136,
-        &format!("{}/{}", s.page + 1, count.div_ceil(8)),
-        t.muted,
-        6,
-    );
 }
 fn list(canvas: &mut Pixmap, s: &Shell) {
     let t = &s.theme;
@@ -384,7 +438,7 @@ fn list(canvas: &mut Pixmap, s: &Shell) {
                 } else {
                     IconKind::Notifications
                 };
-                icons::draw_icon(canvas, 14, y + 2, 16, kind, t);
+                crate::icon_cache::draw_icon(canvas, 14, y + 2, 16, kind, t);
                 if item.unread {
                     rect(canvas, 10, y + 9, 2, 2, t.accent);
                 }
@@ -636,7 +690,7 @@ fn modal_view(canvas: &mut Pixmap, s: &Shell, view: &View, scroll: usize) {
     } else {
         IconKind::Info
     };
-    icons::draw_icon(canvas, 20, top + 3, 16, marker, t);
+    crate::icon_cache::draw_icon(canvas, 20, top + 3, 16, marker, t);
     font::text(
         canvas,
         42,
@@ -665,64 +719,41 @@ fn modal_view(canvas: &mut Pixmap, s: &Shell, view: &View, scroll: usize) {
 }
 
 const SEARCH_COLUMNS: usize = 32;
-const SEARCH_FIELD_X: i32 = 20;
-const SEARCH_FIELD_Y: i32 = 71;
-const SEARCH_TEXT_X: i32 = 32;
-const SEARCH_TEXT_Y: i32 = 78;
-const SEARCH_CARET_Y: i32 = 77;
-
-fn search_dialog(canvas: &mut Pixmap, s: &Shell) {
+fn search_field(canvas: &mut Pixmap, s: &Shell) {
     let Some(input) = s.search_input.as_ref() else {
         return;
     };
     let t = &s.theme;
-    dim(canvas, 0, 18, WIDTH as i32, SOFTKEY_TOP - 18);
-    chrome::shadow(canvas, (12, 32, 296, 112));
-    chrome::panel(canvas, (12, 32, 296, 112), t.surface, t.border);
-    chrome::gradient(
-        canvas,
-        (13, 33, 294, 20),
-        1,
-        chrome::mix(t.selected, t.text, 12),
-        t.selected,
-    );
-    rect(canvas, 13, 53, 294, 1, t.border);
-    font::text(canvas, 20, 39, s.locale.search_title(), t.text, 35);
-    font::text(canvas, 20, 58, s.locale.search_hint(), t.muted, 34);
     chrome::panel(
         canvas,
-        (SEARCH_FIELD_X, SEARCH_FIELD_Y, 280, 22),
+        (0, MENU_INFO_Y, WIDTH as i32, 16),
         t.background,
         t.accent,
     );
     let viewport = input.viewport(SEARCH_COLUMNS);
+    let y = MENU_INFO_Y + 4;
     font::text(
         canvas,
-        SEARCH_TEXT_X,
-        SEARCH_TEXT_Y,
-        &viewport.text,
-        t.text,
-        SEARCH_COLUMNS,
+        4,
+        y,
+        if viewport.offset > 0 { "<" } else { "/" },
+        t.muted,
+        1,
     );
-    if viewport.offset > 0 {
-        font::text(canvas, 24, SEARCH_TEXT_Y, "<", t.muted, 1);
-    }
+    font::text(canvas, 16, y, &viewport.text, t.text, SEARCH_COLUMNS);
     if viewport.offset + viewport.text.chars().count() < input.value().chars().count() {
-        font::text(canvas, 288, SEARCH_TEXT_Y, ">", t.muted, 1);
+        font::text(canvas, 272, y, ">", t.muted, 1);
     }
-    // The shared viewport reserves a blank final cell when the cursor is at
-    // the end, keeping the insertion point inside the field for long UTF-8.
-    let caret_x = SEARCH_TEXT_X + viewport.cursor.min(SEARCH_COLUMNS - 1) as i32 * 8;
-    rect(canvas, caret_x, SEARCH_CARET_Y, 1, 11, t.accent);
+    let caret = 16 + viewport.cursor.min(SEARCH_COLUMNS - 1) as i32 * 8;
+    rect(canvas, caret, y - 1, 1, 11, t.accent);
     font::text(
         canvas,
-        20,
-        102,
-        &s.locale.search_matches(s.search_match_count()),
-        t.text,
-        34,
+        284,
+        y,
+        &s.search_match_count().to_string(),
+        t.accent,
+        4,
     );
-    font::text(canvas, 20, 124, s.locale.search_clear_hint(), t.muted, 34);
 }
 pub fn paint(canvas: &mut Pixmap, s: &Shell, clock: &str, banner: Option<&str>) {
     let t: &Theme = &s.theme;
@@ -763,7 +794,7 @@ pub fn paint(canvas: &mut Pixmap, s: &Shell, clock: &str, banner: Option<&str>) 
         dialog(canvas, s, d);
     }
     if s.is_text_editing() {
-        search_dialog(canvas, s);
+        search_field(canvas, s);
     }
 }
 

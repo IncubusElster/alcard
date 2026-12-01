@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/installation.md)
 
-> Scope: current source tree · Updated: 2026-11-30
+> Scope: current source tree · Updated: 2026-12-01
 
 Alcard targets Alpine 3.24 aarch64 on Cardputer Zero. The source implements a full initial image and three installation modes. Physical Cardputer boot, display, keyboard and device acceptance remain open; a successful package or VM check is not a hardware result. Use [Building](building.md) for the complete build sequence and [Boot and updates](boot-updates.md) for the disk layout and recovery limitations.
 
@@ -31,7 +31,7 @@ A successful `cmp` prints nothing and returns zero. Safely eject the card, inser
 
 ## Use the full card capacity
 
-The first boot runs the OpenRC service `alcard-growroot` before normal login. It extends partition 4 and its ext4 filesystem to the available end of the card, preserving the first three FAT partitions, the ROOT start, UUID and PARTUUID. The image's default 2048 MiB ROOT is the initial size, not the final capacity of a larger card.
+The first boot runs the OpenRC service `alcard-growroot` before normal login. It extends partition 2 and its ext4 filesystem to the available end of the card, preserving the BOOT partition, the ROOT start, UUID and PARTUUID. The image's default 2048 MiB ROOT is the initial size, not the final capacity of a larger card.
 
 The service checks the expected Alcard MBR layout and the mounted `ALCARDROOT` filesystem before making changes. An unsupported layout or a resize failure is recorded without preventing boot. It does not reboot the device automatically. If the kernel cannot update the mounted partition's size immediately, a normal reboot allows the next service run to finish growing ext4. An interrupted filesystem resize is retried rather than hidden behind an already-completed marker.
 
@@ -65,7 +65,7 @@ Hello contains six steps:
 
 1. **Welcome:** system language EN/RU/ES and keyboard selection. Original US is mandatory and first; RU, ES and DE are optional additions.
 2. **Account and security:** username, display name, user password and confirmation, doas choice, optional root password and confirmation. At least one administrative route must remain available.
-3. **Network:** Ethernet state, Wi-Fi discovery and optional connection through NetworkManager. Skipping network setup is supported.
+3. **Network:** Ethernet state, Wi-Fi discovery and optional connection through NetworkManager. The strongest available signal for each SSID determines its position. The list scrolls with the selection. Selecting a network opens a masked password field. Skipping network setup is supported.
 4. **Date and time:** timezone and optional NTP.
 5. **Session:** one of the three available installation modes.
 6. **Review and finish:** a summary without secrets, followed by a real apply operation.
@@ -136,7 +136,7 @@ The development root-password option belongs to image construction and has diffe
 
 The serial QEMU firstboot runner uses `ttyAMA0`, where the dispatcher always uses getty after Hello, regardless of the saved graphical choice. It can check firstboot and persistence but does not exercise agreety or a graphical VT login. The separate real-login VM uses VT1, virtio DRM and keyboard input to exercise actual greetd/PAM/elogind.
 
-Use the current CI result for the source and package set being installed. Installed-package, three-mode VM and physical Cardputer acceptance have separate scopes. Physical installation still needs boot, display, keyboard, login/logout and device verification. See [Testing](testing.md) and [Current status](status.md) for the relevant gates.
+Use the current CI result for the source and package set being installed. Installed-package, three-mode VM and physical Cardputer acceptance have separate scopes. On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Full peripheral acceptance and a fresh-card test of each new image remain open. See [Testing](testing.md) and [Current status](status.md) for the relevant gates.
 
 ## Source map
 

@@ -72,7 +72,11 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
         sections[1],
     );
 
-    let rows = {
+    let rows = app.wizard.rows();
+    let height = usize::from(sections[2].height.saturating_sub(2));
+    let focus = rows.iter().position(|row| row.selected).unwrap_or(0);
+    let offset = (focus + 1).saturating_sub(height);
+    let lines = {
         let mut lines = vec![
             Line::styled(
                 clipped(app.wizard.title(), 40),
@@ -80,7 +84,7 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
             ),
             Line::from(""),
         ];
-        for row in app.wizard.rows() {
+        for row in rows.into_iter().skip(offset).take(height) {
             let prefix = if row.selected { "> " } else { "  " };
             let color = if row.selected {
                 Color::Yellow
@@ -110,7 +114,7 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
         }
         lines
     };
-    frame.render_widget(Paragraph::new(rows), sections[2]);
+    frame.render_widget(Paragraph::new(lines), sections[2]);
 
     let status = if app.network_job.is_some() {
         t("s.wait")

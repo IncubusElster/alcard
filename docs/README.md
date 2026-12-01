@@ -16,7 +16,7 @@ Each topic has the same filename in `en/` and `ru/`, a reciprocal language link 
 | Authentication, locking and recovery / Авторизация, блокировка и восстановление | [Security](en/security.md) | [Безопасность](ru/security.md) |
 | Display, audio, idle, sleep and battery / Экран, звук, простой, сон и батарея | [Power and audio](en/power-audio.md) | [Питание и звук](ru/power-audio.md) |
 | Board variants, pins, display and drivers / Ревизии, GPIO, дисплей и драйверы | [Hardware](en/hardware.md) | [Аппаратная часть](ru/hardware.md) |
-| Boot layout, A/B design and update limits / Загрузка, A/B и ограничения обновлений | [Boot and updates](en/boot-updates.md) | [Загрузка и обновления](ru/boot-updates.md) |
+| Boot layout, recovery and update limits / Загрузка, восстановление и ограничения обновлений | [Boot and updates](en/boot-updates.md) | [Загрузка и обновления](ru/boot-updates.md) |
 | APK versions, ownership and dependencies / Версии APK, владение файлами и зависимости | [Packaging](en/packaging.md) | [Упаковка](ru/packaging.md) |
 | Fonts, glyph coverage and input layouts / Шрифты, глифы и раскладки | [Fonts and keyboard](en/fonts-keyboard.md) | [Шрифты и клавиатура](ru/fonts-keyboard.md) |
 | Source, package, VM and hardware checks / Проверки исходников, APK, VM и устройства | [Testing](en/testing.md) | [Проверки](ru/testing.md) |

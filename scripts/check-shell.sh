@@ -18,7 +18,7 @@ export ALCARD_CARGO=/usr/bin/cargo
 unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_TARGET CARGO_ENCODED_RUSTFLAGS RUSTFLAGS
 export CARGO_TARGET_DIR="$ROOT/.alcard-local/cargo-target/shell-aarch64-musl"
 /usr/bin/rustc -vV
-/usr/bin/rustc -vV | grep -Eq '^host: aarch64-(unknown|alpine)-linux-musl$'
+/usr/bin/rustc -vV | grep -E '^host: aarch64-(unknown|alpine)-linux-musl$' >/dev/null
 pkg-config --modversion xkbcommon
 cd "$ROOT/rust/apps/alcard-shell"
 /usr/bin/cargo fmt --check

@@ -1145,12 +1145,14 @@ fn menu_launches_only_discovered_apps() {
 #[test]
 fn menu_paging_and_home_preserve_window_state() {
     let mut shell = new();
-    shell.set_applications((0..10).map(|i| app(&format!("app{i}"))).collect());
+    shell.set_applications((0..13).map(|i| app(&format!("app{i}"))).collect());
     shell.enter(Screen::Menu);
-    for _ in 0..8 {
+    for _ in 0..11 {
         shell.on_key(Key::Right);
     }
-    assert_eq!(shell.page, 1);
+    assert_eq!((shell.selected, shell.menu_top_row), (11, 0));
+    shell.on_key(Key::Right);
+    assert_eq!((shell.selected, shell.menu_top_row), (12, 1));
     shell.sync_windows(vec![window(15, 1)]);
     shell.on_key(Key::Home);
     assert_eq!(shell.screen, Screen::Home);
@@ -1637,13 +1639,13 @@ fn menu_and_recent_remember_identity_across_home_and_background_refresh() {
         "app9.desktop"
     );
     assert_eq!(shell.selected, 7);
-    assert_eq!(shell.page, 0);
+    assert_eq!(shell.menu_top_row, 0);
     shell.enter(Screen::Recent);
     assert_eq!(shell.window_at(shell.selected).unwrap().0.id, 2);
     shell.go_home();
     shell.set_applications(vec![app("only")]);
     shell.enter(Screen::Menu);
-    assert_eq!((shell.selected, shell.page), (0, 0));
+    assert_eq!((shell.selected, shell.menu_top_row), (0, 0));
 }
 
 #[test]
@@ -1893,7 +1895,7 @@ fn search_cancel_empty_results_and_clear_preserve_the_committed_view() {
     type_query(&mut shell, "app1");
     shell.on_key(Key::Escape);
     assert_eq!(shell.search_query, "");
-    assert_eq!((shell.selected, shell.page), (9, 1));
+    assert_eq!((shell.selected, shell.menu_top_row), (9, 0));
     shell.on_key(Key::Soft(3));
     type_query(&mut shell, "APP1");
     shell.on_key(Key::Enter);
@@ -2097,4 +2099,23 @@ fn late_unlock_keeps_the_users_new_screen_and_selection() {
     assert!(shell.lock_unlocked(id));
     assert_eq!(shell.screen, Screen::Menu);
     assert!(shell.system_view.is_none());
+}
+
+#[test]
+fn overflowing_menu_scrolls_by_rows_and_clamps_at_both_ends() {
+    let mut shell = new();
+    shell.set_applications((0..17).map(|i| app(&format!("app{i}"))).collect());
+    shell.enter(Screen::Menu);
+    assert!(shell.scroll_menu(1));
+    assert_eq!((shell.selected, shell.menu_top_row), (4, 1));
+    assert!(shell.scroll_menu(99));
+    assert_eq!((shell.selected, shell.menu_top_row), (8, 2));
+    assert!(!shell.scroll_menu(1));
+    shell.on_key(Key::Up);
+    assert_eq!((shell.selected, shell.menu_top_row), (4, 1));
+    assert!(shell.scroll_menu(-99));
+    assert!(!shell.scroll_menu(-1));
+    shell.set_applications(vec![app("one")]);
+    assert!(!shell.scroll_menu(1));
+    assert_eq!((shell.selected, shell.menu_top_row), (0, 0));
 }

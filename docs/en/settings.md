@@ -58,7 +58,7 @@ Original US cannot be removed and stays first. RU/ES/DE can be enabled or disabl
 
 ## Date and time
 
-Timezone is an installed IANA zone such as `America/Montevideo`. The backend validates the name and zone file before updating `/etc/localtime` and `/etc/timezone`.
+Timezone is an installed IANA zone such as `America/Montevideo`. The backend validates the name and zone file before updating `/etc/localtime` and `/etc/timezone`. Choose the installed timezone from the list with F/X or the arrow keys and confirm with Enter. Settings requests administrator authentication to save it.
 
 NTP uses the installed OpenRC service, preferring `chronyd` and falling back to `ntpd`. Toggling it changes both the running service and its default-runlevel registration. Manual local time uses the exact format `YYYY-MM-DD HH:MM:SS`, is validated by `date`, and is rejected while either NTP service is enabled/running. If `/dev/rtc0` exists, successful manual time setting also writes the hardware clock in UTC.
 
