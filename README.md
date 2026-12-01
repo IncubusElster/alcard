@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md) · [Documentation](docs/README.md)
 
-Alcard is a compact **Alpine Linux distribution for M5Stack Cardputer Zero**, built around OpenRC, APK, a keyboard-operated interface and a software-rendered Wayland desktop.
+Alcard is a compact **Alpine Linux distribution for M5Stack Cardputer Zero**, built around OpenRC, APK, a keyboard-operated interface and a Wayland desktop with VC4 acceleration on standard v5.
 
 **Development status: experimental, hardware bring-up.** The historical software baseline on commit `164878f` passed full Alpine aarch64 acceptance of source, signed APKs, installed services, login modes, Hello and Settings ([CI evidence](https://github.com/IncubusElster/alcard/actions/runs/45096681285)). On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Full peripheral acceptance and a fresh-card test of each new image remain open. This repository does not yet provide a supported public image or an operational Alcard APK update channel.
 
@@ -23,8 +23,8 @@ The user interface currently supports English, Russian and Spanish. This documen
 
 | Hello choice | Session | Package policy |
 | --- | --- | --- |
-| Graphics | labwc/Pixman with Alcard Shell and its supervised agents | Keeps Shell and the Foot fallback profile |
-| Graphics Minimal | labwc/Pixman with Foot | Keeps both graphical package sets; runs the minimal profile |
+| Graphics | labwc with Alcard Shell and its supervised agents | Keeps Shell and the Foot fallback profile |
+| Graphics Minimal | labwc with Foot | Keeps both graphical package sets; runs the minimal profile |
 | Console | Normal console login | Removes the defined graphical/login packages; retains TUI settings, networking and the hardware base |
 
 Details: [installation and first boot](docs/en/installation.md), [desktop controls](docs/en/desktop.md), [settings](docs/en/settings.md), [authentication and recovery](docs/en/security.md).

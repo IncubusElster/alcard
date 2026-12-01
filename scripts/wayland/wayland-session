@@ -29,8 +29,12 @@ fi
 
 export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=labwc
-# The first Alcard Wayland test targets the CPU compositor. GPU is optional.
 export WLR_RENDERER=pixman
+if [ -c /dev/dri/by-path/platform-soc:gpu-render ] && [ -c /dev/dri/by-path/platform-3f204000.spi-card ]; then
+    export WLR_RENDERER=gles2
+    export WLR_RENDER_DRM_DEVICE=/dev/dri/by-path/platform-soc:gpu-render
+    export WLR_DRM_DEVICES=/dev/dri/by-path/platform-3f204000.spi-card
+fi
 export LIBSEAT_BACKEND=logind
 # No X11 applications in the initial graphical profile.
 # The terminal is the session client, not a detached autostart process.

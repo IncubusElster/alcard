@@ -43,8 +43,8 @@ sync
 
 | Выбор Hello | Значение плана | `/etc/alcard/default-session` | Вход и сессия |
 | --- | --- | --- | --- |
-| Graphics | `graphics` | `alcard-shell` | greetd/agreety → PAM/elogind → labwc/Pixman → Shell и polkit-agent под supervisor; независимый locker |
-| Graphics Minimal | `graphics_minimal` | `labwc` | greetd/agreety → PAM/elogind → labwc/Pixman с полноэкранным Foot |
+| Graphics | `graphics` | `alcard-shell` | greetd/agreety → PAM/elogind → labwc → Shell и polkit-agent под supervisor; независимый locker |
+| Graphics Minimal | `graphics_minimal` | `labwc` | greetd/agreety → PAM/elogind → labwc с полноэкранным Foot |
 | Console | `console` | `console` | getty/login → обычная login shell; необязательные графические/login-пакеты удаляются |
 
 Изначально Hello выбирает первый доступный режим в порядке Graphics, Graphics Minimal, Console. Явный доступный выбор пользователя сохраняется при обновлении проверок. Недоступный вариант нельзя отправить. Frontend и привилегированный backend независимо проверяют установленные пакеты, исполняемые файлы, владельцев, права и обязательные компоненты PAM. Backend повторяет проверку перед изменением аккаунтов и перед сохранением сессии.
@@ -103,7 +103,7 @@ Hello/Settings, консольные шрифты, клавиатура, инс�
 
 Графический вход пользователя использует PAM service `alcard-greetd`. Штатные проверки auth/account/password сохранены; обязательный `pam_elogind.so type=wayland` открывает настоящий графический login-сеанс до запуска launcher. Greeter использует дистрибутивный PAM service `greetd`. Непривилегированный аккаунт `greeter` имеет заблокированный пароль, `/sbin/nologin`, отключённое старение пароля и истечение аккаунта.
 
-Графические launchers требуют обычного пользователя и приватного `XDG_RUNTIME_DIR`, созданного настоящим login stack. Они выбирают `LIBSEAT_BACKEND=logind` и `WLR_RENDERER=pixman`. OpenRC управляет системным D-Bus, cgroups и службами устройств; elogind использует штатную D-Bus activation. Установленный, но неактивный subpackage `elogind-openrc` допустим; конкурирующий supervisor elogind — нет. Администрирование, авторизация и восстановление описаны в [документе о безопасности](security.md).
+Графические launchers требуют обычного пользователя и приватного `XDG_RUNTIME_DIR`, созданного настоящим login stack. Они выбирают `LIBSEAT_BACKEND=logind` и используют GLES2 при наличии узлов рендеринга VC4 и вывода SPI, в остальных случаях — Pixman. OpenRC управляет системным D-Bus, cgroups и службами устройств; elogind использует штатную D-Bus activation. Установленный, но неактивный subpackage `elogind-openrc` допустим; конкурирующий supervisor elogind — нет. Администрирование, авторизация и восстановление описаны в [документе о безопасности](security.md).
 
 Основной Graphics-профиль использует приватный session bus, `shell-session` и `session-client`. Закрытие запущенного Foot не завершает эту сессию. В Graphics Minimal Foot является session client композитора; его закрытие завершает labwc и возвращает ко входу. Minimal не предоставляет контроль потери служб основного профиля.
 

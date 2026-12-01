@@ -307,6 +307,12 @@ def check_boot(image, parts, profile, fs, temp, identity, root_uuid):
            "BOOT: wrong root filesystem UUID")
     ensure("rootfstype=ext4" in cmdline and "rootwait" in cmdline,
            "BOOT: incomplete ext4/rootwait options")
+    if profile == "v5":
+        ensure("fbcon=map:0" in cmdline.split(), "BOOT: missing v5 panel console mapping")
+        ensure("dtoverlay=vc4-kms-v3d,cma-64,noaudio" in board.splitlines(),
+               "BOOT: missing standard v5 VC4 overlay")
+        run(["mdir", "-i", f"{image}@@{start}", "::/overlays/vc4-kms-v3d.dtbo"])
+        fs.stat("/usr/lib/dri/vc4_dri.so")
     profile_valid(board, profile)
     ensure(fs.text("/boot/alcard.cfg") == board,
            "Selected FAT profile does not match APK-owned /boot/alcard.cfg in ROOT")

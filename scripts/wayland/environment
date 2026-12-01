@@ -1,4 +1,3 @@
-# Minimal labwc environment for 320x170 software rendering.
-WLR_RENDERER=pixman
+# The login launcher selects the renderer before labwc starts.
 WLR_XWAYLAND=
 XCURSOR_SIZE=16

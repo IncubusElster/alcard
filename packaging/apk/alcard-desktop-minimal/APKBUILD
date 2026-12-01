@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-desktop-minimal
 pkgver=0.1.0
-pkgrel=5
-pkgdesc="Optional GTK-free Alcard Wayland labwc, Foot and Pixman prototype"
+pkgrel=6
+pkgdesc="Optional GTK-free Alcard Wayland labwc and Foot session with VC4 and Pixman support"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
 license="GPL-3.0-or-later"
-depends="labwc foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0"
+depends="labwc mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0"
 options="!strip"
 source="$pkgname-$pkgver.tar.gz"
 builddir="$srcdir/$pkgname-$pkgver"

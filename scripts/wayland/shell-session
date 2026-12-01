@@ -39,6 +39,11 @@ export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP=alcard-shell
 export XDG_CURRENT_DESKTOP=Alcard:labwc
 export WLR_RENDERER=pixman
+if [ -c /dev/dri/by-path/platform-soc:gpu-render ] && [ -c /dev/dri/by-path/platform-3f204000.spi-card ]; then
+    export WLR_RENDERER=gles2
+    export WLR_RENDER_DRM_DEVICE=/dev/dri/by-path/platform-soc:gpu-render
+    export WLR_DRM_DEVICES=/dev/dri/by-path/platform-3f204000.spi-card
+fi
 export LIBSEAT_BACKEND=logind
 export ALCARD_FOOT_CONFIG=/etc/alcard/foot.ini
 export XDG_CONFIG_DIRS="/etc/alcard/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}"

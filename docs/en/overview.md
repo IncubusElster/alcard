@@ -14,8 +14,8 @@ Hello offers three modes from the same installation image. The saved session val
 
 | Hello choice | Saved value | Session after setup |
 | --- | --- | --- |
-| Graphics | `alcard-shell` | labwc/Pixman, Alcard Shell, graphical polkit-agent and the supervised user session |
-| Graphics Minimal | `labwc` | labwc/Pixman and Foot as the diagnostic graphical session |
+| Graphics | `alcard-shell` | labwc, Alcard Shell, graphical polkit-agent and the supervised user session |
+| Graphics Minimal | `labwc` | labwc and Foot as the diagnostic graphical session |
 | Console | `console` | Regular TTY login; first-run finalization removes the fixed graphical/login package set |
 
 Both graphical choices retain the Shell and fallback packages. Console retains terminal settings, networking, keyboard support and the board base. A fallback Foot session remains available as a distinct installed profile; an automatic change from a broken Shell session to Foot is not implemented. See [installation and recovery](installation.md).
@@ -53,7 +53,7 @@ The [current status](status.md) separates implemented functionality, automated c
 
 The [console workspace](../../rust/Cargo.toml) and the four independent graphical workspaces deliberately have separate lockfiles. Console does not inherit Wayland, SCTK, GLib/GIO or graphical rendering dependencies. PAM and privileged operations remain outside the Shell's ordinary rendering process. The [security guide](security.md) explains these boundaries.
 
-Graphics uses **labwc/wlroots with Pixman**, with Alcard clients built on **SCTK, tiny-skia and `wl_shm`**. PipeWire/WirePlumber belong to the Graphics user session in an OpenRC system; systemd user units are not the session mechanism. These choices are established architecture, not a list of alternative GUI frameworks.
+Graphics uses **labwc/wlroots with GLES2 on standard v5 and Pixman when the board DRM nodes are absent**, with Alcard clients built on **SCTK, tiny-skia and `wl_shm`**. PipeWire/WirePlumber belong to the Graphics user session in an OpenRC system; systemd user units are not the session mechanism. These choices are established architecture, not a list of alternative GUI frameworks.
 
 ### Rust implementation map
 

@@ -25,7 +25,7 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
     "$box" /bin/bash "$ROOT/scripts/verify-image-zero.sh" "$profile"
 fi
 (cd "$LOCAL/images" && sha256sum -c "$(basename "$image").sha256")
-for required in python3 e2fsck debugfs cpio mcopy mtype sha256sum; do
+for required in python3 e2fsck debugfs cpio mcopy mtype mdir sha256sum; do
   command -v "$required" >/dev/null 2>&1 || {
     echo "ERROR: missing verifier tool $required (install e2fsprogs-extra and cpio in alcard-arm64)" >&2
     exit 1

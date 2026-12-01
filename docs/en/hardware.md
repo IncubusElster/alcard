@@ -8,7 +8,7 @@ The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Modul
 
 A driver existing in Linux source, an enabled Alpine Kconfig option, a successful package build and a working physical device are four different claims. This page identifies the implementation and the remaining checks without treating one as evidence for another.
 
-The standard v5 image uses Pixman and `fbcon=map:1` because the firmware framebuffer registers before the SPI panel. On the separately tested VC4 setup, `dtoverlay=vc4-kms-v3d,cma-64,noaudio` makes the panel fb0. That setup uses `fbcon=map:0`, the SPI card for display and the VC4 render node for GLES2. Check `cat /proc/fb` before changing the mapping. The Lite image keeps the kernel default.
+The standard v5 image enables VC4 with `dtoverlay=vc4-kms-v3d,cma-64,noaudio` and maps tty to the SPI panel with `fbcon=map:0`. The overlay disables HDMI audio only. The panel is a separate DRM device and receives pixel data over SPI. Lite retains its original boot profile.
 
 ## Variants and source locks
 
@@ -121,7 +121,7 @@ The current kernel/package contract selects 13 external `.ko`, including `powerf
 
 Do not add unrelated vendor `aw882xx`, `tpa6130`, `lsm6ds3tr` or CM4 modules merely because they exist upstream. The standard RTC, IR, USB/Ethernet, Wi-Fi/Bluetooth and DRM drivers remain Alpine-owned. Alternate ST7789 drivers and the vendor `panel-mipi-dbi-m` implementation are not additional default providers.
 
-The default boot profile leaves `vc4-kms-v3d` disabled. To check application acceleration on a running board, inspect `/dev/dri/renderD*` and the GLES `GL_RENDERER` on the application’s Wayland display. A renderer of `llvmpipe` means Mesa is rendering on the CPU. The SPI panel has its own DRM device and can display those frames.
+To check application acceleration on a running board, inspect `/dev/dri/renderD*` and the GLES `GL_RENDERER` on the application’s Wayland display. A renderer of `llvmpipe` means Mesa is rendering on the CPU. The SPI panel has its own DRM device and can display those frames.
 
 The separate BMI270 initialization blob is 8,192 bytes, SHA-256 `2d75e68e343a13ff99be98261dfbd99d9e8c6f267da9e3c5aeb883276ad178db`. Its M5Stack source remains `modules/imu-1.0/bmi270-init-data.fw` at `4f7aeee9fc103ebb03d22cac476bb191ecfb321e`; provenance review matched it to Bosch's `bmi270_config_file[]`. The firmware APK installs it at `/usr/lib/firmware/bmi270-init-data.fw` with the Bosch BSD-3-Clause notice. This exact-byte provenance does not establish permission or compatibility for arbitrary other vendor blobs; see [licensing](licensing.md).
 
@@ -147,7 +147,7 @@ Do not hardcode `/dev/dri/card0` or `/dev/fb0`: SPI LCD and VC4/HDMI can be sepa
 
 ## Current board configurations
 
-[Standard v5](../../board/cardputer-zero/boot/alcard.cfg) enables the integrated board, battery and BMI270/BMM150 overlays, IR RX/TX and DWC2. IMX219 and optional VC4/HDMI overlay lines are commented; they are conditional capabilities, not automatic camera/HDMI acceptance. [Lite](../../board/cardputer-zero/boot/alcard-lite.cfg) omits the absent sensor/camera configuration. A separate BMI270-only DTBO exists for an explicitly verified sensor variant, but does not implement automatic SKU detection.
+[Standard v5](../../board/cardputer-zero/boot/alcard.cfg) enables the integrated board, battery and BMI270/BMM150 overlays, IR RX/TX and DWC2. IMX219 remains opt-in. [Lite](../../board/cardputer-zero/boot/alcard-lite.cfg) omits the absent sensor/camera configuration. A separate BMI270-only DTBO exists for an explicitly verified sensor variant, but does not implement automatic SKU detection.
 
 Only the chosen board-profile owns `/boot/alcard.cfg`. It contains device settings; root PARTUUID and `console=tty1` belong in `cmdline.txt`. Packages and boot staging are described in [packaging](packaging.md) and [boot and updates](boot-updates.md).
 

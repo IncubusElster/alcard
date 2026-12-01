@@ -271,9 +271,9 @@ kernel=vmlinuz-rpi
 initramfs initramfs-rpi followkernel
 include alcard.cfg
 EOF
-# Without VC4 the firmware framebuffer registers before the SPI panel on v5.
+# With VC4 enabled the integrated SPI panel registers as fb0 on standard v5.
 fbcon_arg=
-if [[ "$2" == v5 ]]; then fbcon_arg=' fbcon=map:1'; fi
+if [[ "$2" == v5 ]]; then fbcon_arg=' fbcon=map:0'; fi
 printf 'console=tty1 root=UUID=%s rootfstype=ext4 rootwait rw%s\n' \
         "$ROOT_UUID" "$fbcon_arg" > "$WORK/boot/cmdline.txt"
 IDENTITY_ARGS=(--root "$ROOT" --sysroot "$SYSROOT" --boot "$WORK/boot"

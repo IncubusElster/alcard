@@ -30,7 +30,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-keyboard-zero` | Данные XKB и консольных раскладок US/RU/ES/DE |
 | `alcard-fonts-console` | Консольные PSF2 Regular/Bold |
 | `alcard-fonts-gui` | TTF Regular/Bold для приложений, например Foot |
-| `alcard-desktop-minimal` | Резервная сессия labwc/Pixman и Foot |
+| `alcard-desktop-minimal` | Резервная сессия labwc и Foot |
 | `alcard-hello` | Settings/Hello на Ratatui, служба настройки, точки входа первичной настройки и авторизации, общая конфигурация радиослужб |
 | `alcard-shell` | Shell и вспомогательная программа управления радиоустройствами с ограниченными полномочиями |
 | `alcard-polkit-agent` | Графический агент авторизации |
