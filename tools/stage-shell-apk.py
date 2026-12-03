@@ -45,7 +45,7 @@ def main():
         binary = args.target / "release" / package
         files[package] = native_binary(binary)
         if args.profile == "apk-ostree":
-            for name in ("apk-ostree-finalize", "apk-ostreed", "apk-ostree-automatic", "apk-wrapper","org.alcard.ApkOstree1.service", "org.alcard.ApkOstree1.conf"):
+            for name in ("alcard-enroll-rc", "apk-ostree-finalize", "apk-ostreed", "apk-ostree-automatic", "apk-wrapper","org.alcard.ApkOstree1.service", "org.alcard.ApkOstree1.conf"):
                 files[name] = (args.root / "packaging/apk/apk-ostree" / name, 0o644 if name.endswith((".conf",".service")) else 0o755)
         if args.profile == "camera":
             files["alcard-camera.png"] = (args.root / "assets/icons/apps/alcard-camera.png", 0o644)

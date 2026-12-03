@@ -1,0 +1,56 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Opt a fresh Atomic installation into the public experimental v5 channel.
+set -eu
+fail() { echo "Alcard enrollment: $*" >&2; exit 1; }
+[ "$#" -eq 0 ] || fail "usage: doas alcard-enroll-rc"
+[ "$(id -u)" -eq 0 ] && [ -f /run/ostree-booted ] || fail 'run as root on Alcard Atomic'
+apk info --exists alcard-board-zero-v5 alcard-keys >/dev/null || fail 'standard v5 and alcard-keys required'
+grep -Fxq alcard-keys /etc/apk/world || fail 'release key package is missing from APK world'
+key=/etc/apk-ostree/keys/alcard-rc.pub
+[ "$(readlink "$key")" = alcard-rc.keys ] && [ -s "$key" ] || fail 'packaged OSTree key list required'
+cmp -s "$key" /usr/etc/apk-ostree/keys/alcard-rc.keys || fail 'OSTree trust differs from the deployment'
+keys=$(apk info -L alcard-keys | grep -E '^/?etc/apk/keys/[^/]+[.]rsa[.]pub$' | sed 's@^/@@')
+[ -n "$keys" ] || fail 'release package contains no APK key'
+for path in $keys; do
+    cmp -s "/$path" "/usr/$path" || fail "APK trust differs from the deployment: $path"
+done
+base=https://alcard.166-1-227-122.sslip.io
+repo=$base/apk/v3.24/alcard
+remote=$base/ostree/v5/
+conf=/etc/ostree/remotes.d/alcard-rc.conf
+repos=/etc/apk/repositories
+exec 9>>/run/apk-ostree.lock
+flock -n 9 || fail 'another transaction is running'
+[ -f "$repos" ] && [ ! -L "$repos" ] || fail 'expected a regular APK repositories file'
+install -d -m755 /etc/ostree/remotes.d
+tmpconf=$(mktemp "${conf%/*}/.alcard-rc.XXXXXXXX")
+tmprepos=
+trap 'rm -f "$tmpconf" ${tmprepos:+"$tmprepos"}' EXIT
+cat >"$tmpconf" <<CONFIG
+[remote "alcard-rc"]
+url=$remote
+gpg-verify=false
+verification-ed25519-file=$key
+sign-verify=ed25519
+CONFIG
+remotes=$(ostree remote list)
+if [ -e "$conf" ] || [ -L "$conf" ]; then
+    [ -f "$conf" ] && [ ! -L "$conf" ] && cmp -s "$tmpconf" "$conf" || fail "conflicting $conf"
+elif printf '%s\n' "$remotes" | grep -Fxq alcard-rc; then
+    fail 'alcard-rc is already configured elsewhere'
+fi
+count=$(awk -v url="$repo" '{ line=$0; sub(/[[:space:]]*#.*/, "", line); gsub(/^[[:space:]]+|[[:space:]]+$/, "", line); sub(/\/$/, "", line); if (line == url) n++ } END {print n+0}' "$repos")
+[ "$count" -le 1 ] || fail "multiple channel entries in $repos"
+if [ "$count" -eq 0 ]; then
+    tmprepos=$(mktemp "${repos%/*}/.alcard-repositories.XXXXXXXX")
+    cp -p "$repos" "$tmprepos"
+    awk -v url="$repo" '{ print } END { print url }' "$repos" >"$tmprepos"
+fi
+if [ ! -f "$conf" ]; then
+    chmod 644 "$tmpconf"
+    mv "$tmpconf" "$conf"
+fi
+[ "$(ostree remote show-url alcard-rc)" = "$remote" ] || fail 'unexpected effective OSTree URL'
+if [ -n "$tmprepos" ]; then mv "$tmprepos" "$repos"; fi
+echo 'Alcard RC channel configured. Use apk-ostree rebase alcard-rc:releases/v5/<profile> to select it.'

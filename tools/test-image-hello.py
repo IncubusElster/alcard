@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Exercise Console provisioning on a disposable copy of a finished v5 card in aarch64 QEMU."""
+"""Exercise Hello or release-channel enrollment on a disposable v5 card in aarch64 QEMU."""
 import argparse
 import importlib.util
 import json
 from pathlib import Path
 import shutil
 import subprocess
+import time
 
 
 def load_deep():
@@ -21,11 +22,13 @@ def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
 
-def test(image, work, session):
+def test(image, work, session, enroll_rc=False):
     deep = load_deep()
     _, parts = deep.get_partitions(image)
     identity = json.loads(image.with_suffix(".json").read_text())["identity"]
     atomic = identity.get("edition") == "atomic"
+    if enroll_rc and not atomic:
+        raise ValueError("Release-channel enrollment requires an Atomic image")
     ext4 = work / "root.ext4"
     deep.extract_partition(image, *parts[1], ext4)
     fs = deep.Ext4(ext4)
@@ -33,16 +36,16 @@ def test(image, work, session):
         raise ValueError("This classic image probe exercises Hello Console")
     dest = "/etc"
     deployment = ""
-    menu = {}
     if atomic:
-        menu = dict(line.split("=", 1) for line in fs.text("/boot/loader/uEnv.txt").splitlines())
         deployment = "/ostree/deploy/alcard/deploy/" + identity["deployments"][0]["commit"] + ".0"
         dest = "/ostree/deploy/alcard/var/lib/alcard-etc/upper"
     inittab = work / "inittab"
     expect_keys = int("alcard-keys" in identity["packages"])
+    probe_args = str(int(time.time())) if enroll_rc else f"{session} {expect_keys}"
     inittab.write_text(fs.text(deployment + "/etc/inittab") +
-                       f"\n::wait:/bin/sh /etc/alcard-image-probe {session} {expect_keys}\n")
-    fixture = Path(__file__).resolve().parent / "fixtures/image-hello-console.sh"
+                       f"\n::wait:/bin/sh /etc/alcard-image-probe {probe_args}\n")
+    tools = Path(__file__).resolve().parent
+    fixture = tools / "fixtures" / ("image-rc-channel.sh" if enroll_rc else "image-hello-console.sh")
     ops = []
     if atomic:
         upper_parent = dest.rsplit("/", 1)[0]
@@ -50,6 +53,8 @@ def test(image, work, session):
     else:
         ops.append("rm /etc/inittab")
     ops.extend([f'write "{inittab}" {dest}/inittab', f'write "{fixture}" {dest}/alcard-image-probe'])
+    if enroll_rc:
+        ops.append(f'write "{tools.parent / "packaging/apk/apk-ostree/alcard-enroll-rc"}" {dest}/alcard-enroll-rc')
     run("debugfs", "-w", "-f", "-", ext4, input="\n".join(ops) + "\n", text=True)
     if fs.cat(dest + "/alcard-image-probe") != fixture.read_bytes():
         raise RuntimeError("Could not inject disposable Hello probe")
@@ -66,50 +71,66 @@ def test(image, work, session):
                              ("/aliases", "serial0", uart), ("/aliases", "serial1", "/soc/serial@7e215040"),
                              ("/chosen", "stdout-path", "serial0:115200n8")):
         run("fdtput", "-t", "s", dtb, node, key, value)
-    kernel, initrd = work / "kernel", work / "initrd"
-    # All factory profiles and the Hello transaction in this scenario use the
-    # image's original ABI. Read the actual payload for each initial entry.
-    def fat(name):
-        return deep.run(["mtype", "-i", f"{image}@@{parts[0][0]}", "::/" + name])
-    args = fat("cmdline.txt").decode().strip()
     steps = ["initial", "base", "foot", "shell", "rollback-foot", "factory"] if atomic else ["initial"]
     if session == "graphics_minimal":
         steps = ["initial", "foot"]
     elif session == "graphics":
         steps = ["initial"]
+    if enroll_rc:
+        steps = ["offline-hello", "enrollment", "public-release"]
     for step in steps:
-        if atomic and step != "factory":
-            kernel.write_bytes(fs.cat(menu["kernel_image"]))
-            initrd.write_bytes(fs.cat(menu["ramdisk_image"]))
-            cmdline = args + " " + menu["bootargs"] + " alcard.boot=ostree"
-        else:
-            kernel.write_bytes(fat("vmlinuz-rpi"))
-            initrd.write_bytes(fat("initramfs-rpi"))
-            cmdline = fat("cmdline-recovery.txt").decode().strip() if atomic else args
-        cmdline += " console=ttyAMA0,115200 earlycon=pl011,mmio32,0x3f201000 panic=1"
-        log = work / (step + ".log")
-        with log.open("w") as stream:
-            run("qemu-system-aarch64", "-M", "raspi3b", "-nographic", "-no-reboot",
-                "-monitor", "none", "-nic", "none", "-drive", f"if=sd,format=raw,file={disk}",
-                "-dtb", dtb, "-kernel", kernel, "-initrd", initrd, "-append", cmdline,
-                timeout=1800, stdout=stream, stderr=subprocess.STDOUT)
-        lines = log.read_text(errors="replace").splitlines()
-        if "ALCARD_PROBE_EXIT 0" not in lines or ((step == "base" or not atomic) and "ALCARD_PRUNED" not in lines):
-            raise RuntimeError(f"Hello {step} failed: {log}")
-        if atomic:
-            menu = dict(line.removeprefix("ALCARD_ENV ").split("=", 1)
-                        for line in lines if line.startswith("ALCARD_ENV "))
-        print(f"PASS {image.name}: {session} / {step}", flush=True)
+        boot_step(deep, work, step, atomic)
+        scenario = "RC channel" if enroll_rc else session
+        print(f"PASS {image.name}: {scenario} / {step}", flush=True)
     # Retain the serial logs. Keep large working media only for failed runs.
     disk.unlink()
     ext4.unlink()
+
+
+def boot_step(deep, work, step, atomic):
+    # A deployment can publish a new boot checksum or kernel ABI between boots.
+    disk = work / "sd.img"
+    _, parts = deep.get_partitions(disk)
+    kernel, initrd, dtb = work / "kernel", work / "initrd", work / "raspi3b.dtb"
+
+    def fat(name):
+        return deep.run(["mtype", "-i", f"{disk}@@{parts[0][0]}", "::/" + name])
+
+    args = fat("cmdline.txt").decode().strip()
+    if atomic and step != "factory":
+        fs = deep.Ext4(f"{disk}?offset={parts[1][0]}")
+        menu = dict(line.split("=", 1) for line in fs.text("/boot/loader/uEnv.txt").splitlines())
+        kernel.write_bytes(fs.cat(menu["kernel_image"]))
+        initrd.write_bytes(fs.cat(menu["ramdisk_image"]))
+        cmdline = args + " " + menu["bootargs"] + " alcard.boot=ostree"
+    else:
+        kernel.write_bytes(fat("vmlinuz-rpi"))
+        initrd.write_bytes(fat("initramfs-rpi"))
+        cmdline = fat("cmdline-recovery.txt").decode().strip() if atomic else args
+    cmdline += " console=ttyAMA0,115200 earlycon=pl011,mmio32,0x3f201000 panic=1"
+    log = work / (step + ".log")
+    network = ["-nic", "none"]
+    if step == "enrollment":
+        network = ["-netdev", "user,id=channel", "-device", "usb-net,netdev=channel"]
+    with log.open("w") as stream:
+        run("qemu-system-aarch64", "-M", "raspi3b", "-nographic", "-no-reboot",
+            "-monitor", "none", *network, "-drive", f"if=sd,format=raw,file={disk}",
+            "-dtb", dtb, "-kernel", kernel, "-initrd", initrd, "-append", cmdline,
+            timeout=1800, stdout=stream, stderr=subprocess.STDOUT)
+    lines = log.read_text(errors="replace").splitlines()
+    if "ALCARD_PROBE_EXIT 0" not in lines or ((step == "base" or not atomic) and "ALCARD_PRUNED" not in lines):
+        raise RuntimeError(f"Hello {step} failed: {log}")
+    if step == "public-release" and not any(line.startswith("ALCARD_RC_ENROLL_OK ") for line in lines):
+        raise RuntimeError(f"Missing channel acceptance result: {log}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("work", type=Path, help="New empty directory on a filesystem with room for the VM")
-    parser.add_argument("--hello-session", choices=("console", "graphics_minimal", "graphics"), default="console")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hello-session", choices=("console", "graphics_minimal", "graphics"), default="console")
+    mode.add_argument("--enroll-rc", action="store_true", help="Provision offline, enroll over HTTPS and boot the public release")
     options = parser.parse_args()
     options.work.mkdir(mode=0o700)
-    test(options.image.resolve(strict=True), options.work.resolve(), options.hello_session)
+    test(options.image.resolve(strict=True), options.work.resolve(), options.hello_session, options.enroll_rc)

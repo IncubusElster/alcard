@@ -8,7 +8,7 @@ This is the single plan for the current source tree. [Current status](status.md)
 
 Package versions come from APKBUILD through the shared metadata reader. The single CI workflow uses one runner with sequential stages; full package, VM and Hello acceptance is an explicit manual mode. Keep those constraints while completing the work below. See [building](building.md), [packaging](packaging.md) and [testing](testing.md).
 
-**Next on Atomic is fresh-card enrollment in the public channel (stage 3).** Start from the offline factory remote, complete Hello, enroll the public APK and OSTree repositories and stage a signed update. Verify this first in a disposable VM and then on a spare card. [Integration milestones](#next-atomic-and-desktop-integration-milestones)
+**Next on Atomic is download interruption, retry and rollback (stage 3).** Exercise these on a disposable enrolled VM. Test key rotation with disposable signers and repeat fresh enrollment on a spare physical card. [Integration milestones](#next-atomic-and-desktop-integration-milestones)
 
 ## apk-ostree and rpm-ostree feature parity
 
@@ -57,7 +57,8 @@ Track coverage against the pinned [command reference](https://github.com/coreos/
 2. **Status and progress — implemented in r11.** Text and JSON distinguish booted, default, reserve and factory deployments, layer requests and signed bases. KVM exercised transfer reporting. Menu roles and the retained layer were checked on standard v5.
 3. **Release channel and Atomic updates in Settings — in progress.**
    - [x] Preserve the unversioned `alcard-keys` world entry in Classic and all three Atomic profiles. Check the installed verification keys in the image and after Classic Hello Console provisioning.
-   - Enroll a fresh factory installation using packaged keys. Keep offline Hello working. Verify the signed APK index, all three OSTree branches and a second enrollment without duplicate configuration.
+   - [x] In aarch64 QEMU, complete Hello Graphics offline, enroll twice with the packaged keys, verify the APK index and all three signed OSTree heads, rebase to public Shell and boot it offline.
+   - Repeat fresh enrollment on a spare physical card and inspect the U-Boot menu.
    - Interrupt a public download, retry, boot the update and roll back. Test overlapping keys, a skipped release and pinned factory recovery with disposable signers before rotating production keys.
    - Connect Settings to the transaction service. Show available version, download size when known, progress, errors and the choice to reboot later. [Acceptance procedure](testing.md#fresh-card-channel-acceptance)
 4. **Flatpak inventory in Settings.** Detect the installed client in Classic and Atomic. List one entry per app ID and show declared and effective permissions, including for OpenGalaxy with its two launchers.

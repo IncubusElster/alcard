@@ -148,11 +148,10 @@ The live host uses the existing Caddy HTTPS proxy and a separate file server wit
 
 For the first Atomic release use the archive printed by the Atomic builder. For subsequent releases keep the same publication repository, import the new build with `ostree pull-local` into a candidate ref, then run `apk-ostree compose publish` on the release ref. This keeps channel history for ordinary upgrades. See [channel publication and enrollment](boot-updates.md). Stage complete releases, verify an APK fetch and an OSTree pull with only the published public keys, then switch the served directory atomically. Retain old APKs and OSTree objects for clients already downloading them. Back up the archive, the retained package inputs and the signing keys (separately). Size storage for retained snapshots and optional images. The current images use Alpine mirrors and the signed on-card factory remote until a public Alcard channel is enrolled.
 
-On a fresh standard v5 installation built with `alcard-keys`, the factory remote serves offline Hello and profile selection. To enroll manually, retain Alpine main and community and add `https://alcard.166-1-227-122.sslip.io/apk/v3.24/alcard` once in `/etc/apk/repositories`. For Atomic, the following example enrolls the OSTree remote and selects Graphics; use `alcard-console` for Foot or `alcard-base` for Console. Run the rebase as the Hello administrator and inspect the next boot entry before restarting. End-to-end enrollment from a fresh card is the next acceptance test.
+Complete Hello offline on the standard v5 Atomic factory image. To opt into the experimental channel, run the enrollment tool shipped in `apk-ostree` r12. On an earlier image containing `alcard-keys`, use `doas sh packaging/apk/apk-ostree/alcard-enroll-rc` from this checkout. It retains the Alpine mirrors and factory remote, registers the public APK repository once and configures Ed25519 verification using the key shipped with the image. Running it again checks the existing configuration. A conflicting remote requires inspection. Enrollment leaves the current deployment selected. For the first public deployment run the rebase as the Hello administrator. Choose `alcard-shell` for Graphics, `alcard-console` for Foot or `alcard-base` for Console. Check the next boot entry before restarting.
 
 ```sh
-RELEASE_REPO=https://alcard.166-1-227-122.sslip.io/ostree/v5/
-doas ostree remote add --no-gpg-verify --sign-verify=ed25519=file:/etc/apk-ostree/keys/alcard-rc.pub alcard-rc "$RELEASE_REPO"
+doas alcard-enroll-rc
 apk-ostree rebase alcard-rc:releases/v5/alcard-shell
 apk-ostree status
 ```

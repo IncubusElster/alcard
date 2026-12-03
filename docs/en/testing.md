@@ -62,6 +62,12 @@ The KVM guest verifies the initramfs and kernel selected for each boot, includin
 
 First verify `alcard-keys` is installed and listed in the APK world of every fresh profile after package reduction. Then start with a disposable standard v5 Atomic image on its factory remote. Complete Hello offline, enroll the public channel with the packaged keys and repeat enrollment. Verify one APK repository entry, one OSTree remote, the signed index and all three signed profile heads. Stage an update and compare `apk-ostree status --json` before and after reboot. Check the default, booted and reserve checksums, the requested package list and the pinned factory target. Repeat on a spare physical card.
 
+Use a disposable factory build with the packaged keys and a Shell commit different from the public head. The following QEMU probe provisions Graphics with the virtual network disconnected, attaches USB Ethernet for enrollment and boots the selected public deployment offline. It requires outbound HTTPS during the middle boot. A probe on a pre-r12 image supplies the enrollment script from this checkout.
+
+```sh
+python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_WORK" --enroll-rc
+```
+
 Use a test repository and disposable keys for failure and rotation cases. Interrupt a transfer before activation and check that the original default still boots and the download can resume or retry. Exercise a client that skips the transition release, a cold pull with signed history, a reserve boot and FAT recovery. Record which keys each deployment trusts and whether it can fetch an update. The post-update inventory of the enrolled rc6 device is evidence for the retained entries; these boot and rotation scenarios need separate runs.
 
 ## ROOT expansion, image identity and keyboard regressions
