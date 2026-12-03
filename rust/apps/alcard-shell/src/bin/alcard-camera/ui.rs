@@ -1,4 +1,5 @@
 use super::media::{gallery, save_photo, Frame, Media, Space, Task};
+use super::still::{Photo, Settings};
 use super::thumbnails::{Thumbnails, COLUMNS, ROWS, VISIBLE};
 use alcard_l10n::Locale;
 use alcard_shell::icon_cache::status_mask;
@@ -13,7 +14,7 @@ use tiny_skia::{Pixmap, PixmapPaint, Transform};
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Screen {
     Live,
-    Resolution,
+    Settings { hd: bool, photo: Settings },
     Gallery,
     Viewer,
     ConfirmDelete,
@@ -31,11 +32,12 @@ pub struct Camera {
     screen: Screen,
     video: bool,
     hd: bool,
+    photo: Settings,
     choice: usize,
     entries: Vec<PathBuf>,
     media: Option<Media>,
     frame: Option<Frame>,
-    displayed: Option<std::sync::Arc<Vec<u8>>>,
+    displayed: Option<std::sync::Arc<Photo>>,
     save: Option<std::thread::JoinHandle<std::io::Result<()>>>,
     quit_after: bool,
     pub exit: bool,
@@ -49,12 +51,13 @@ pub struct Camera {
 }
 impl Camera {
     pub fn new(locale: Locale, theme: Theme) -> Self {
-        let mut s = Self {
+        Self {
             top_row: 0,
             thumbnails: Thumbnails::default(),
             screen: Screen::Live,
             video: false,
             hd: false,
+            photo: Settings::default(),
             choice: 0,
             entries: vec![],
             media: None,
@@ -70,9 +73,7 @@ impl Camera {
             battery: None,
             charging: false,
             battery_read: None,
-        };
-        s.live();
-        s
+        }
     }
     fn tr(&self, en: &'static str, ru: &'static str, es: &'static str) -> &'static str {
         self.locale.text(en, ru, es)
@@ -110,9 +111,13 @@ impl Camera {
     pub fn presented(&mut self) {
         self.displayed = self.frame.as_ref().and_then(|f| f.still.clone());
     }
-    fn live(&mut self) {
+    pub(super) fn live(&mut self) {
         self.screen = Screen::Live;
-        self.start(Task::Preview(!self.video));
+        self.start(if self.video {
+            Task::VideoPreview
+        } else {
+            Task::PhotoPreview(self.photo)
+        });
     }
     fn recording(&self) -> bool {
         self.media.as_ref().is_some_and(|m| m.recording)
@@ -186,9 +191,22 @@ impl Camera {
                 let row = self.choice / COLUMNS;
                 self.top_row = self.top_row.clamp((row + 1).saturating_sub(ROWS), row);
             }
-            Screen::Resolution => {
-                self.choice = usize::from(matches!(direction, Direction::Down | Direction::Right))
-            }
+            Screen::Settings {
+                ref mut hd,
+                ref mut photo,
+            } => match direction {
+                Direction::Up => self.choice = 0,
+                Direction::Down => self.choice = usize::from(!self.video),
+                Direction::Left | Direction::Right => {
+                    if self.video {
+                        *hd = !*hd;
+                    } else if self.choice == 0 {
+                        photo.wide = !photo.wide;
+                    } else {
+                        photo.full = !photo.full;
+                    }
+                }
+            },
             _ => return,
         }
         self.dirty = true;
@@ -212,9 +230,16 @@ impl Camera {
             }
             (Screen::Live, 4) => self.close(),
             (Screen::Live, _) if self.recording() => (),
-            (Screen::Live, 1) if self.video => {
-                self.screen = Screen::Resolution;
-                self.choice = usize::from(self.hd);
+            (Screen::Live, 1) => {
+                self.media.take();
+                self.frame = None;
+                self.displayed = None;
+                self.notice = None;
+                self.screen = Screen::Settings {
+                    hd: self.hd,
+                    photo: self.photo,
+                };
+                self.choice = 0;
             }
             (Screen::Live, 2) => self.load_gallery(),
             (Screen::Live, 3) => {
@@ -226,11 +251,12 @@ impl Camera {
                 self.media.as_mut().unwrap().stop();
             }
             (Screen::Confirm, 4) => self.screen = Screen::Live,
-            (Screen::Resolution, 0) => {
-                self.hd = self.choice == 1;
-                self.screen = Screen::Live;
+            (Screen::Settings { hd, photo }, 0) => {
+                self.hd = hd;
+                self.photo = photo;
+                self.live();
             }
-            (Screen::Resolution, 4) => self.screen = Screen::Live,
+            (Screen::Settings { .. }, 4) => self.live(),
             (Screen::Gallery, 0) => {
                 if let Some(path) = self.entries.get(self.choice).cloned() {
                     self.screen = Screen::Viewer;
@@ -254,8 +280,8 @@ impl Camera {
                 self.screen = Screen::Gallery;
             }
             (Screen::Gallery, 4) => self.live(),
-            (Screen::Resolution | Screen::Gallery, 1) => self.navigate(Direction::Left),
-            (Screen::Resolution | Screen::Gallery, 3) => self.navigate(Direction::Right),
+            (Screen::Settings { .. } | Screen::Gallery, 1) => self.navigate(Direction::Left),
+            (Screen::Settings { .. } | Screen::Gallery, 3) => self.navigate(Direction::Right),
             _ => (),
         }
     }
@@ -509,14 +535,18 @@ impl Camera {
                     } else {
                         self.tr("Shoot", "Снять", "Foto")
                     },
-                    if self.video && !rec {
+                    if rec {
+                        ""
+                    } else if self.video {
                         if self.hd {
                             "1080p"
                         } else {
                             "720p"
                         }
+                    } else if self.photo.wide {
+                        "16:9"
                     } else {
-                        ""
+                        "4:3"
                     },
                     if rec {
                         ""
@@ -563,26 +593,45 @@ impl Camera {
                 }
                 [delete, "", "", "", self.tr("Cancel", "Отмена", "Volver")]
             }
-            Screen::Resolution => {
+            Screen::Settings { hd, photo } => {
                 image.fill(chrome::rgb(t.background));
-                font::text(
-                    image,
-                    5,
-                    4,
-                    self.tr("Video mode", "Режим видео", "Modo de vídeo"),
-                    t.accent,
-                    34,
+                let title = if self.video {
+                    self.tr("Video mode", "Режим видео", "Modo de vídeo")
+                } else {
+                    self.tr("Photo mode", "Режим фото", "Modo de foto")
+                };
+                font::text(image, 5, 4, title, t.accent, 34);
+                let first = if self.video {
+                    (
+                        self.tr("Quality", "Качество", "Calidad"),
+                        if hd { "1080p" } else { "720p" },
+                    )
+                } else {
+                    (
+                        self.tr("Aspect ratio", "Формат", "Formato"),
+                        if photo.wide { "16:9" } else { "4:3" },
+                    )
+                };
+                let detail = (
+                    self.tr("Resolution", "Разрешение", "Resolución"),
+                    if photo.full {
+                        self.tr("8 MP", "8 Мп", "8 MP")
+                    } else {
+                        self.tr("2 MP", "2 Мп", "2 MP")
+                    },
                 );
-                let rate = self.tr("30 fps", "30 кадров/с", "30 fps");
-                for (i, resolution) in ["720p", "1080p"].iter().enumerate() {
-                    let label = format!("{resolution}  {rate}");
+                for (i, (label, value)) in std::iter::once(first)
+                    .chain((!self.video).then_some(detail))
+                    .enumerate()
+                {
                     let y = 24 + i as i32 * 18;
                     if i == self.choice {
                         chrome::selection(image, (3, y - 3, 314, 16), t);
                     }
-                    font::text(image, 7, y, &label, t.text, 38);
+                    font::text(image, 7, y, label, t.text, 23);
+                    font::centered(image, 267, y, &format!("← {value} →"), t.text, 11);
                 }
-                [select, "↑", "", "↓", back]
+                [self.tr("Apply", "Принять", "Aplicar"), "←", "", "→", back]
             }
             Screen::Viewer => [self.tr("Replay", "Снова", "Repetir"), "", "", "", back],
             Screen::Confirm => {
@@ -665,3 +714,7 @@ impl Camera {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "unit_tests/settings.rs"]
+mod tests;

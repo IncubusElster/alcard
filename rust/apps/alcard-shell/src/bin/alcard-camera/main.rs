@@ -82,7 +82,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     window.commit();
     let shm = Shm::bind(&globals, &qh)?;
     let buffers = Buffers::new(&shm)?;
-    let camera = Camera::new(locale, prefs.theme);
+    let mut camera = Camera::new(locale, prefs.theme);
+    camera.live();
     let mut state = Runtime {
         registry: RegistryState::new(&globals),
         seats: SeatState::new(&globals, &qh),

@@ -144,13 +144,15 @@ Open Camera (the standalone `alcard-camera` APK) from Applications in Graphics o
 
 | Key | Viewfinder action |
 | --- | --- |
-| 4 | Take a 3280×2464 JPEG, or start/stop video recording |
-| 5 | In video mode, select 720p or 1080p at a target of 30 fps |
+| 4 | Take a JPEG with the current framing, or start/stop video recording |
+| 5 | Open the settings for the current photo or video mode |
 | 6 | Open the gallery. Select a capture to view a photo or play a video with sound |
 | 7 | Switch between photo and video |
 | 8 | Exit. During recording, confirm to finish and save the MP4 |
 
-In photo mode Camera requests a continuous 3280×2464 still stream at 5 fps. The 192×144 viewfinder samples the entire frame. Pressing the shutter keeps the full-resolution source of the last preview submitted to Wayland and encodes it as a JPEG in the background. Actual preview cadence and shutter response on v5 require a hardware check.
+In video settings, Z/C or the left/right arrows switch the **Quality** row between 720p and 1080p. Both target 30 fps. In photo settings the first row switches between 4:3 and 16:9. Use F/X or up/down to reach **Resolution**, then Z/C to choose 2 or 8 MP. Press 4 or Enter to apply, or 8 to discard. The choices last until Camera closes.
+
+Photos default to 4:3 at 2 MP (1640×1232). This mode requests 20 fps and transfers a quarter as many pixels per frame as the 8 MP mode (3280×2464, 15 fps requested). Choose 8 MP when detail matters more than preview speed. The 4:3 viewfinder uses the full sensor field. The 16:9 viewfinder shows the same central crop as the JPEG (1632×918 or 3264×1836). The shutter encodes the last preview frame submitted to Wayland in the background.
 
 Video uses hardware H.264 and the session's default microphone through PipeWire, with mono AAC audio at 48 kHz. The viewfinder shows the elapsed time during recording. Camera saves into the `Camera` subdirectory of the user's XDG Pictures or Videos directory. The gallery shows twelve previews in a four-column, three-row grid, newest first. A play marker identifies videos. Use the arrow keys or F/Z/X/C to move up, left, down or right. The grid scrolls by row and shows a scrollbar when more captures are available.
 

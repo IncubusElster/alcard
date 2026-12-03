@@ -1,11 +1,75 @@
 //! Read packed I420 from y4menc, which removes any camera DMA stride padding.
 use super::media::Frame;
-use std::io::{self, BufRead, Read};
+use std::io::{self, BufRead, Read, Write};
 use std::sync::Arc;
 use tiny_skia::Pixmap;
 
-const WIDTH: usize = 3280;
-const HEIGHT: usize = 2464;
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Settings {
+    pub wide: bool,
+    pub full: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Crop {
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+}
+
+impl Settings {
+    pub fn source(self) -> (usize, usize) {
+        if self.full {
+            (3280, 2464)
+        } else {
+            (1640, 1232)
+        }
+    }
+
+    fn crop(self) -> Crop {
+        let (w, h) = self.source();
+        // An exact 16:9 rectangle with even coordinates for subsampled chroma.
+        let width = if self.wide { w / 32 * 32 } else { w };
+        let height = if self.wide { width / 16 * 9 } else { h };
+        Crop {
+            x: ((w - width) / 2) & !1,
+            y: ((h - height) / 2) & !1,
+            width,
+            height,
+        }
+    }
+}
+
+pub struct Photo {
+    settings: Settings,
+    raw: Vec<u8>,
+}
+
+impl Photo {
+    pub fn dimensions(&self) -> (usize, usize) {
+        let crop = self.settings.crop();
+        (crop.width, crop.height)
+    }
+
+    pub fn write_i420(&self, mut out: impl Write) -> io::Result<()> {
+        if !self.settings.wide {
+            return out.write_all(&self.raw);
+        }
+        let (width, height) = self.settings.source();
+        let crop = self.settings.crop();
+        let size = width * height;
+        for (start, divisor) in [(0, 1), (size, 2), (size + size / 4, 2)] {
+            let stride = width / divisor;
+            let offset = start + (crop.y / divisor) * stride + crop.x / divisor;
+            for y in 0..crop.height / divisor {
+                let row = offset + y * stride;
+                out.write_all(&self.raw[row..row + crop.width / divisor])?;
+            }
+        }
+        Ok(())
+    }
+}
 
 fn line(input: &mut impl BufRead) -> io::Result<String> {
     let mut line = String::new();
@@ -19,12 +83,13 @@ fn line(input: &mut impl BufRead) -> io::Result<String> {
     Ok(line)
 }
 
-pub fn header(input: &mut impl BufRead) -> io::Result<()> {
+pub fn header(input: &mut impl BufRead, settings: Settings) -> io::Result<()> {
     let header = line(input)?;
     let fields: Vec<_> = header.split_whitespace().collect();
+    let (width, height) = settings.source();
     if fields.first() != Some(&"YUV4MPEG2")
-        || !fields.contains(&"W3280")
-        || !fields.contains(&"H2464")
+        || !fields.contains(&format!("W{width}").as_str())
+        || !fields.contains(&format!("H{height}").as_str())
         || !fields
             .iter()
             .any(|s| matches!(*s, "C420" | "C420jpeg" | "C420mpeg2" | "C420paldv"))
@@ -37,17 +102,20 @@ pub fn header(input: &mut impl BufRead) -> io::Result<()> {
     Ok(())
 }
 
-pub fn read(input: &mut impl BufRead) -> io::Result<Frame> {
+pub fn read(input: &mut impl BufRead, settings: Settings) -> io::Result<Frame> {
     if line(input)?.split_whitespace().next() != Some("FRAME") {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "Missing frame marker",
         ));
     }
-    let size = WIDTH * HEIGHT;
+    let (width, height) = settings.source();
+    let crop = settings.crop();
+    let size = width * height;
     let mut raw = vec![0; size + size / 2];
     input.read_exact(&mut raw)?;
-    let mut preview = Pixmap::new(192, 144).unwrap();
+    let pw: usize = if settings.wide { 256 } else { 192 };
+    let mut preview = Pixmap::new(pw as u32, 144).unwrap();
     for (index, pixel) in preview
         .data_mut()
         .as_chunks_mut::<4>()
@@ -55,10 +123,10 @@ pub fn read(input: &mut impl BufRead) -> io::Result<Frame> {
         .iter_mut()
         .enumerate()
     {
-        let x = (index % 192 * (WIDTH - 1) + 95) / 191;
-        let y = (index / 192 * (HEIGHT - 1) + 71) / 143;
-        let chroma = y / 2 * (WIDTH / 2) + x / 2;
-        let luma = 298 * (i32::from(raw[y * WIDTH + x]) - 16);
+        let x = crop.x + (index % pw * (crop.width - 1) + (pw - 1) / 2) / (pw - 1);
+        let y = crop.y + (index / pw * (crop.height - 1) + 71) / 143;
+        let chroma = y / 2 * (width / 2) + x / 2;
+        let luma = 298 * (i32::from(raw[y * width + x]) - 16);
         let u = i32::from(raw[size + chroma]) - 128;
         let v = i32::from(raw[size + size / 4 + chroma]) - 128;
         let channel = |value: i32| ((value + 128) >> 8).clamp(0, 255) as u8;
@@ -71,7 +139,7 @@ pub fn read(input: &mut impl BufRead) -> io::Result<Frame> {
     }
     Ok(Frame {
         preview,
-        still: Some(Arc::new(raw)),
+        still: Some(Arc::new(Photo { raw, settings })),
     })
 }
 

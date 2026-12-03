@@ -16,7 +16,7 @@ Standard v5 has two card editions. Build classic Alcard with `bash build.sh imag
 - **Alcard Shell** on SCTK, tiny-skia and Wayland shared-memory buffers, with an application menu, recent windows, notifications, themes and quick settings.
 - Separate **graphical polkit agent** and **PAM-backed session locker**.
 - **PipeWire / WirePlumber** audio in the main Graphics session, brightness and volume controls, idle/display handling, suspend coordination and battery policy.
-- **Camera and MeshTerm** in the graphical image. Camera takes 3280×2464 photos and records video with sound. MeshTerm opens in Foot with a dedicated Terminus profile for the LoRa-1262 Cap.
+- **Camera and MeshTerm** in the graphical image. Camera takes 4:3 or 16:9 photos up to 3280×2464 and records video with sound. MeshTerm opens in Foot with a dedicated Terminus profile for the LoRa-1262 Cap.
 - Cardputer Zero board profiles, keyboard data, Alcard Pixel fonts and signed APK/image build tooling.
 - Automatic growth of the persistent ROOT partition/filesystem to the card size, a 4 GiB swap file after expansion, separate developer-image identity and an installed hardware diagnostics command.
 

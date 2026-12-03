@@ -5,11 +5,17 @@ umask 077
 case "$1" in
 view-photo)
     export LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/still.yaml
-    exec gst-launch-1.0 -q libcamerasrc src::stream-role=still-capture ! video/x-raw,format=I420,width=3280,height=2464,framerate=5/1 ! videoconvert ! video/x-raw,format=I420,colorimetry=bt601 ! y4menc ! fdsink fd=1 sync=false
+    case "$2" in
+        1640x1232) fps=20 ;;
+        3280x2464) fps=15 ;;
+        *) exit 2 ;;
+    esac
+    exec gst-launch-1.0 -q libcamerasrc src::stream-role=video-recording ! "video/x-raw,format=I420,width=${2%x*},height=${2#*x},framerate=$fps/1" ! videoconvert ! video/x-raw,format=I420,colorimetry=bt601 ! y4menc ! fdsink fd=1 sync=false
     ;;
 photo)
+    case "$2" in 1640x1232|3280x2464|1632x918|3264x1836) ;; *) exit 2 ;; esac
     # JPEG stores full-range YCbCr. The preview reader uses limited-range BT.601.
-    exec gst-launch-1.0 -q fdsrc fd=0 ! rawvideoparse format=i420 width=3280 height=2464 colorimetry=bt601 ! videoconvert ! video/x-raw,format=RGB ! jpegenc ! filesink location=photo.jpg
+    exec gst-launch-1.0 -q fdsrc fd=0 ! rawvideoparse format=i420 "width=${2%x*}" "height=${2#*x}" colorimetry=bt601 ! videoconvert ! video/x-raw,format=RGB ! jpegenc ! filesink location=photo.jpg
     ;;
 view-video)
     set -- libcamerasrc ! video/x-raw,format=I420,width=256,height=144,framerate=15/1 ! queue leaky=downstream max-size-buffers=1

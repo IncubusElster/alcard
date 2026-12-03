@@ -1,5 +1,6 @@
 //! One capture or playback pipeline at a time. The frame reader never blocks
 //! GStreamer on a slow Wayland surface: only the newest complete frame is kept.
+use super::still::{Photo, Settings};
 use chrono::Local;
 use nix::{
     sys::signal::{kill, Signal},
@@ -7,7 +8,7 @@ use nix::{
 };
 use std::{
     fs,
-    io::{self, BufReader, Read, Write},
+    io::{self, BufReader, Read},
     os::unix::{ffi::OsStrExt, fs::DirBuilderExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -134,23 +135,26 @@ impl Drop for Capture {
 }
 
 pub enum Task<'a> {
-    Preview(bool),
+    PhotoPreview(Settings),
+    VideoPreview,
     Record(bool),
     Show(&'a Path),
 }
 pub struct Frame {
     pub preview: Pixmap,
-    pub still: Option<Arc<Vec<u8>>>,
+    pub still: Option<Arc<Photo>>,
 }
 
-pub fn save_photo(raw: Arc<Vec<u8>>) -> io::Result<()> {
+pub fn save_photo(photo: Arc<Photo>) -> io::Result<()> {
     let capture = Capture::new(true)?;
+    let (width, height) = photo.dimensions();
     let mut encoder = Command::new("/bin/setpriv")
         .args(["--pdeathsig", "TERM", PIPELINE, "photo"])
+        .arg(format!("{width}x{height}"))
         .current_dir(&capture.dir)
         .stdin(Stdio::piped())
         .spawn()?;
-    let written = encoder.stdin.take().unwrap().write_all(&raw);
+    let written = photo.write_i420(encoder.stdin.take().unwrap());
     let result = encoder.wait()?;
     written?;
     if !result.success() {
@@ -175,7 +179,6 @@ impl Media {
         let mut cmd = Command::new("/bin/setpriv");
         cmd.args(["--pdeathsig", "TERM", PIPELINE]);
         let recording = matches!(task, Task::Record(_));
-        let still = matches!(task, Task::Preview(true));
         let capture = if recording {
             Some(Capture::new(false)?)
         } else {
@@ -184,33 +187,38 @@ impl Media {
         if let Some(asset) = &capture {
             cmd.current_dir(&asset.dir);
         }
-        match task {
-            Task::Preview(true) => {
-                cmd.arg("view-photo");
+        let still = match task {
+            Task::PhotoPreview(settings) => {
+                let (width, height) = settings.source();
+                cmd.arg("view-photo").arg(format!("{width}x{height}"));
+                Some(settings)
             }
-            Task::Preview(false) => {
+            Task::VideoPreview => {
                 cmd.arg("view-video");
+                None
             }
             Task::Record(hd) => {
                 cmd.arg(if hd { "1080p" } else { "720p" });
+                None
             }
             Task::Show(path) => {
                 let uri = file_uri(path);
                 cmd.args(["show", &uri]);
+                None
             }
-        }
+        };
         let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?;
         let frame = Arc::new(Mutex::new(None));
         let latest = Arc::clone(&frame);
         let reader = child.stdout.take().map(|mut pipe| {
             thread::spawn(move || {
-                if still {
+                if let Some(settings) = still {
                     let mut input = BufReader::new(pipe);
-                    if let Err(error) = super::still::header(&mut input) {
+                    if let Err(error) = super::still::header(&mut input, settings) {
                         eprintln!("Camera preview: {error}");
                         return;
                     }
-                    while let Ok(frame) = super::still::read(&mut input) {
+                    while let Ok(frame) = super::still::read(&mut input, settings) {
                         *latest.lock().unwrap() = Some(frame);
                     }
                 } else {
