@@ -8,7 +8,7 @@
 
 | Область | Ответственность |
 | --- | --- |
-| Workspace `rust/` | Ratatui Settings/Hello, setup backend и общие crates без GUI |
+| Workspace `rust/` | Ratatui Settings/Hello, setup backend, клиент и служба apk-ostree, общие crates без GUI |
 | `rust/crates/alcard-ui` | Общая графическая отрисовка; самостоятельный workspace |
 | `rust/apps/alcard-shell` | Управляемая клавиатурой Shell и ограниченный radio helper; самостоятельный workspace |
 | `rust/apps/alcard-polkit-agent` | Графическая polkit-авторизация; самостоятельный workspace |

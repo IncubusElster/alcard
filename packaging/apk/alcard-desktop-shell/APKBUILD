@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-desktop-shell
 pkgver=0.1.0
-pkgrel=25
+pkgrel=27
 pkgdesc="Alcard Shell login session with polkit, locker and Foot fallback"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
 license="GPL-3.0-or-later"
-depends="alcard-shell=0.1.0-r18 alcard-polkit-agent=0.1.0-r7 alcard-lock=0.1.0-r6 alcard-desktop-minimal=0.1.0-r6 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa"
+depends="flatpak alcard-shell=0.1.0-r19 alcard-polkit-agent=0.1.0-r7 alcard-lock=0.1.0-r6 alcard-desktop-minimal=0.1.0-r6 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa"
 options="!strip"
 source="$pkgname-$pkgver.tar.gz"
 builddir="$srcdir/$pkgname-$pkgver"

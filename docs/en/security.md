@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/security.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-12-03
 
 Alcard keeps login, administrative authorization and screen unlock separate. Shell presents actions and observes lifecycle events; it does not receive passwords or decide whether a system operation is authorized. For reporting a vulnerability, follow the repository [security policy](../../SECURITY.md). The contracts below describe the current implementation, not a completed hardware security assessment.
 
@@ -36,6 +36,8 @@ Credentials are transmitted separately from the nonsecret setup plan through std
 Managed files are `/etc/doas.d/alcard.conf` (root, 0600) and, for graphical installation, `/etc/polkit-1/rules.d/49-alcard-admin.rules` (root, 0644). Parent directories, ownership, modes and file types are checked; symlinks, unsafe paths and foreign policy content are rejected before account mutation. A retry reconciles only Alcard's exact known policy for the same progress account. Alcard does not replace an arbitrary administrator's rules.
 
 The doas rule requires the user's password. Validation reads all applicable trusted doas configuration, checks syntax and probes the real account with its actual UID, GID and supplementary groups. The noninteractive probe is the fixed harmless command `doas -n -u root /bin/ash -c 'exit 0'`. Only the expected “authentication required” outcome establishes the selected password route; nopass, denial or unexpected output does not. The probe has a five-second deadline and bounded stderr, which is not published as a user-facing diagnostic.
+
+On Atomic, `apk-ostreed` separately authorizes deployment transactions over the system bus. It checks the caller’s UID against the root-owned Hello administrator grant on each request. That user can run `apk-ostree upgrade` directly without a password prompt. Ordinary users can inspect `apk-ostree status`. [Client authorization](apk-ostree.md)
 
 The generated polkit `addAdminRule` applies to the requesting Hello user in an active local session and selects the configured identities. It does not return an authorization grant, bypass PAM or add broad device-access groups. Action-specific distribution policy still decides whether authentication is needed and whether the operation is allowed. Setup failures expose a fixed stage and allowlisted cause/error kind, not raw credential-bearing subprocess output.
 

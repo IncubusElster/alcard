@@ -154,6 +154,9 @@ def main():
         command = commands.add_parser(name)
         command.add_argument("packages", nargs="*")
         command.add_argument("--group", choices=sorted(GROUPS))
+    archives = commands.add_parser("check-archives", help="Verify exact APK filenames in a CI artifact")
+    archives.add_argument("group", choices=sorted(GROUPS))
+    archives.add_argument("directory", type=Path)
     group = commands.add_parser("group")
     group.add_argument("name", choices=sorted(GROUPS))
     for name in ("kernel-version", "kernel-abi", "manifest", "check"):
@@ -165,6 +168,16 @@ def main():
             print(json.dumps(catalog.manifest(), indent=2))
         elif args.command == "check":
             print(f"PASS: {len(catalog.packages)} package identities and exact dependency pins")
+        elif args.command == "check-archives":
+            expected = {catalog[name].filename for name in GROUPS[args.group]}
+            actual = set()
+            for apk in args.directory.glob("*.apk"):
+                if apk.is_symlink() or not apk.is_file():
+                    raise ValueError(f"Expected a regular APK file: {apk}")
+                actual.add(apk.name)
+            if actual != expected:
+                raise ValueError(f"APK set mismatch: missing {sorted(expected - actual)}, "
+                                 f"unexpected {sorted(actual - expected)}")
         elif args.command == "group":
             print("\n".join(GROUPS[args.name]))
         elif args.command == "kernel-version":

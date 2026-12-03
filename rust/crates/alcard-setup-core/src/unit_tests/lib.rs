@@ -504,7 +504,7 @@ fn firstboot_payload_is_separate_from_public_plan_and_demo_cannot_apply() {
 fn timezone_input_and_ntp_toggle_are_editable() {
     let mut wizard = Wizard::new();
     wizard.step = Step::DateTime;
-    wizard.handle(Intent::Soft(1));
+    wizard.handle(Intent::Soft(2));
     for _ in 0..7 {
         wizard.handle(Intent::Erase);
     } // Etc/UTC
@@ -662,4 +662,56 @@ fn session_picker_and_summary_expose_all_three_localized_choices() {
             assert!(w.rows().iter().any(|row| row.text.ends_with(label)));
         }
     }
+}
+
+#[test]
+fn timezone_list_marks_current_zone_and_commits_only_on_selection() {
+    let mut w = Wizard::new();
+    w.step = Step::DateTime;
+    w.set_timezones(vec!["America/Montevideo".into(), "Etc/UTC".into()]);
+    w.handle(Intent::Soft(1));
+    assert!(w.rows()[1].selected);
+    w.handle(Intent::Up);
+    w.handle(Intent::Soft(4));
+    assert_eq!(w.timezone, "Etc/UTC");
+    w.handle(Intent::Soft(1));
+    w.handle(Intent::Up);
+    w.handle(Intent::Soft(0));
+    assert_eq!(w.timezone, "America/Montevideo");
+}
+
+#[test]
+fn wifi_reveal_is_transient_and_preserves_input_on_toggle() {
+    let mut w = Wizard::new();
+    w.step = Step::Network;
+    w.focus = 1;
+    w.set_network_interfaces(None, Some("wlan0".into()));
+    w.set_wifi_networks(vec!["test".into()]);
+    w.handle(Intent::Soft(1));
+    w.handle(Intent::Soft(0));
+    for ch in "test 45".chars() {
+        w.handle(Intent::Insert(ch));
+    }
+    assert!(w.rows().iter().all(|r| w.revealed_secret(r).is_none()));
+    w.handle(Intent::FocusNext);
+    assert!(w.rows().iter().all(|r| !r.text.contains("test 45")));
+    assert!(w
+        .rows()
+        .iter()
+        .any(|r| w.revealed_secret(r) == Some(("test 45", true))));
+    w.handle(Intent::CancelEdit);
+    w.handle(Intent::Soft(0));
+    assert!(w.rows().iter().all(|r| w.revealed_secret(r).is_none()));
+}
+
+#[test]
+fn ssh_is_an_independent_opt_in_on_the_network_page() {
+    let mut wizard = Wizard::new();
+    wizard.step = Step::Network;
+    wizard.focus = 2;
+    assert!(!wizard.ssh_enabled);
+    wizard.handle(Intent::Soft(1));
+    assert!(wizard.ssh_enabled);
+    wizard.handle(Intent::Soft(1));
+    assert!(!wizard.ssh_enabled);
 }

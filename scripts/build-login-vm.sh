@@ -20,7 +20,7 @@ apk add --no-cache bash python3 e2fsprogs kmod mkinitfs
     cd "$INPUT"
     sha256sum -c SHA256SUMS
 ) > "$OUT/evidence/artifact-hashes.log"
-test "$(find "$INPUT/packages/aarch64" -name '*.apk' | wc -l)" -eq 9
+python3 "$ROOT/tools/package_metadata.py" check-archives user "$INPUT/packages/aarch64"
 test "$(cat "$INPUT/status.txt")" = exit_status=0
 for key in "$INPUT"/*.rsa.pub; do
     [ -f "$key" ] || { echo 'Missing CI public signing key' >&2; exit 1; }

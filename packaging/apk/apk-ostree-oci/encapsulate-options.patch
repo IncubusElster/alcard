@@ -1,0 +1,68 @@
+--- a/crates/ostree-ext/src/cli.rs
++++ b/crates/ostree-ext/src/cli.rs
+@@ -175,6 +175,18 @@
+         /// Path to a JSON-formatted content meta object.
+         #[clap(long)]
+         contentmeta: Option<Utf8PathBuf>,
++
++        /// Emit parent directory headers in the OCI tar layers.
++        #[clap(long)]
++        tar_create_parent_dirs: bool,
++
++        /// Preserve the previous image's component grouping.
++        #[clap(long)]
++        previous_manifest: Option<Utf8PathBuf>,
++
++        /// Architecture recorded in the OCI platform.
++        #[clap(long)]
++        architecture: Option<crate::oci_spec::image::Arch>,
+     },
+ 
+     /// Perform build-time checking and canonicalization.
+@@ -770,6 +782,9 @@
+     cmd: Option<Vec<String>>,
+     compression_fast: bool,
+     package_contentmeta: Option<Utf8PathBuf>,
++    tar_create_parent_dirs: bool,
++    previous_manifest: Option<Utf8PathBuf>,
++    architecture: Option<crate::oci_spec::image::Arch>,
+ ) -> Result<()> {
+     let container_config = if let Some(container_config) = container_config {
+         serde_json::from_reader(File::open(container_config).map(BufReader::new)?)?
+@@ -839,7 +854,16 @@
+         cmd,
+     };
+ 
++    let previous = previous_manifest
++        .map(crate::oci_spec::image::ImageManifest::from_file).transpose()?;
++    let platform = architecture.map(|arch| {
++        crate::oci_spec::image::PlatformBuilder::default().architecture(arch)
++            .os(crate::oci_spec::image::Os::default()).build()
++    }).transpose()?;
+     let opts = crate::container::ExportOpts {
++        tar_create_parent_dirs,
++        prior_build: previous.as_ref(),
++        platform,
+         copy_meta_keys,
+         copy_meta_opt_keys,
+         container_config,
+@@ -1072,6 +1096,9 @@
+                 cmd,
+                 compression_fast,
+                 contentmeta,
++                tar_create_parent_dirs,
++                previous_manifest,
++                architecture,
+             } => {
+                 let labels: Result<BTreeMap<_, _>> = labels
+                     .into_iter()
+@@ -1095,6 +1122,9 @@
+                     cmd,
+                     compression_fast,
+                     contentmeta,
++                    tar_create_parent_dirs,
++                    previous_manifest,
++                    architecture,
+                 )
+                 .await
+             }

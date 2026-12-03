@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/testing.md)
 
-> Scope: current source tree · Updated: 2026-12-01
+> Scope: current source tree · Updated: 2026-12-03
 
 Alcard records what a check actually exercised. Source tests, installed packages, a real login in a VM and a physical device are separate levels of evidence. A green result at one level does not imply success at the next.
 
@@ -34,6 +34,35 @@ This dispatches to [audit-build.sh](../../scripts/audit-build.sh). It checks Bas
 [package_metadata.py](../../tools/package_metadata.py) reads current recipe versions and kernel identity without executing APKBUILD. The audit checks exact own-package/kernel dependency pins for consistency. The recipes remain the source of version choices; a stale dependency pin fails rather than being silently accepted.
 
 For a documentation-only change, check both language copies, local links/anchors, commands, identifiers and validation boundaries. The documentation checker compares all topic pairs and the root entry points. Generated CI results remain run artifacts.
+
+## OSTree boot in QEMU
+
+Use the result directory printed by `ostree-compose-v5`. Run the following in a disposable Linux container with the same numeric owner mapping as the compose builder. It needs Python 3.11 or later, GNU coreutils, e2fsprogs, dosfstools, `sfdisk`, dtc with `fdtput`, and `qemu-system-aarch64`. Set `COMPOSE` to the result and `VM_WORK` to an existing writable directory under ignored local storage.
+
+```sh
+python3 tools/test-ostree-boot.py "$COMPOSE" "$VM_WORK"
+```
+
+The test copies the sysroot, adds a check after OpenRC reaches the default runlevel, and boots the same disposable ext4 filesystem three times on QEMU's Raspberry Pi 3 model. The test SD has a FAT BOOT and an initial 4 GiB ext4 ROOT on an 8 GiB disk. After each boot the test checks the FAT checksum, disk ID, partition geometry, ext4 UUID and size. It checks that one 4 GiB swap file is active with the same inode and swap UUID across all three boots. On every boot the Hello user runs the packaged `apk-ostree status` and `apk-ostree status --json`. The host checks the running and default flags, both menu entries, release IDs and commit checksums against the compose. Each time it passes the kernel, initramfs and arguments for the chosen U-Boot entry directly to QEMU. It verifies release IDs, commit checksums, the booted/default relationship, read-only `/usr`, D-Bus and NetworkManager startup, and a shared machine ID saved in a home file. On the first boot the fixture calls the installed Hello backend with a disposable credential on stdin and selects Graphics Minimal with doas. It saves a manual IPv4 Ethernet profile using `nmcli`. Each boot checks the account, authentication files, keyboard, timezone, session, completion marker and saved profile UUID. It changes DNS on the reserve and verifies the change after returning to the active deployment. This exercises the backend and saved NetworkManager state without a physical link or interactive Hello screen. The finished Atomic image exercises Hello Console separately using a signed rebase. The work directory retains the serial logs and VM disk. The physical pre-Linux display, keypad and FAT recovery require a separate Cardputer check.
+
+Run the signed update scenario in the same isolated Alpine QEMU environment with `python3 tools/test-ostree-boot.py COMPOSE WORK --transactions`. It generates a disposable Ed25519 key pair, rejects an unsigned release and an unprivileged mutation, then boots the signed reserve, its signed successor and the previous commit after rollback. It follows the actual default entry written by the guest at each boot. Both releases in this test use the same kernel.
+
+The layered-update fixture keeps the signed base fixed and publishes a newer jq and dependency index at the same APK repository URL. It checks the package diff, caches the APKs, shuts down the guest-local HTTP mirror, applies from cache and checks both menu roles.
+
+For signed APK layering in the aarch64 guest, pass `--layers APKDIR` with an Alpine repository containing jq, oniguruma and a local pv APK for aarch64. The Alpine x86_64 KVM fixture tests faster client iterations with two different kernel ABIs. Run it inside a disposable Alpine container with KVM access, OSTree, mkinitfs, QEMU, e2fsprogs, GNU coreutils, Python, OpenSSL, patch, Alpine signing keys and access to the official APK mirrors. Supply a native musl client and OCI helper. The compose fixture checks package locks, extensions and both OCI formats. Artifacts and serial logs belong under ignored storage.
+
+```sh
+python3 tools/test-apk-ostree-kvm.py "$CLIENT" "$OCI_HELPER" "$VM_WORK"
+sh tools/fixtures/ostree-compose.sh "$CLIENT" "$OCI_HELPER" "$VM_WORK"
+```
+
+The KVM guest verifies the initramfs and kernel selected for each boot, including a quoted kernel argument. It exercises transfer progress, denied/concurrent requests, a signed local HTTPS registry, live apply of the default and an explicitly selected deployment, an independent offline sysroot, and writable state shared across rollback. The build fixture requires skopeo, umoci and yq-go. It needs network access for signed Alpine APKs and uses temporary directories for every output.
+
+## Fresh-card channel acceptance
+
+First verify `alcard-keys` is installed and listed in the APK world of every fresh profile after package reduction. Then start with a disposable standard v5 Atomic image on its factory remote. Complete Hello offline, enroll the public channel with the packaged keys and repeat enrollment. Verify one APK repository entry, one OSTree remote, the signed index and all three signed profile heads. Stage an update and compare `apk-ostree status --json` before and after reboot. Check the default, booted and reserve checksums, the requested package list and the pinned factory target. Repeat on a spare physical card.
+
+Use a test repository and disposable keys for failure and rotation cases. Interrupt a transfer before activation and check that the original default still boots and the download can resume or retry. Exercise a client that skips the transition release, a cold pull with signed history, a reserve boot and FAT recovery. Record which keys each deployment trusts and whether it can fetch an update. The post-update inventory of the enrolled rc6 device is evidence for the retained entries; these boot and rotation scenarios need separate runs.
 
 ## ROOT expansion, image identity and keyboard regressions
 
@@ -180,7 +209,7 @@ Select the desired ref in GitHub Actions and choose `acceptance`. All stages use
 1. Perform the native Alpine source gate once, then explicitly run the NetworkManager/BlueZ private-bus integration cases as the ordinary build user.
 2. Build a fresh signed set of all eleven user/session APKs and verify production binaries and payloads. The clean-root MeshTerm check opens the installed CLI, imports its SPI/Bluetooth modules and verifies the 12-pixel Terminus face. RF exchange requires hardware.
 3. Install that exact set into the disposable native environment and exercise [session runtime](../../scripts/check-session-runtime.sh).
-4. Stage the same signed APKs for one login guest base; do not rebuild a different set between levels.
+4. Stage the same signed APKs for one login guest base; do not rebuild a different set between levels. Before copying and again inside the guest builder, CI compares the exact APK filenames and versions with the current user/session package recipes.
 5. Exercise Graphics, Graphics Minimal and Console sequentially.
 6. Run interactive Hello, installed Settings, reboot/persistence checks and the bounded idle-measurement scenario with those same APKs through the [Hello harness](../../scripts/ci/hello). The [Settings harness](../../scripts/ci/settings) reuses this persistent guest and its provisioned ordinary account.
 
@@ -211,6 +240,16 @@ The persistent Hello guest uses an isolated virtual Ethernet interface and the a
 The [private-bus runner](../../scripts/ci/settings-services.py) executes the production client/agent code against simulated NetworkManager and BlueZ peers. The cases check operation ownership, delayed replies, service/device disappearance and Bluetooth prompt/cancel lifecycles without depending on radio hardware. Their result must name the simulated participant. Passing these cases does not prove that real NetworkManager accepts a Wi-Fi password or that a physical Bluetooth device pairs.
 
 Open/protected Wi-Fi, wrong credentials, the actual adapter's saved-profile reconnect behavior, RF conditions and physical Bluetooth interoperability remain separate acceptance work. An Ethernet DHCP result is evidence for Ethernet and the exercised Settings path. It is not Wi-Fi authentication evidence. Physical adapters and platform behavior require the intended device or a separately identified radio-capable test platform.
+
+## Console and profile switching on the finished image
+
+Use the disposable native QEMU test environment with Python 3, `qemu-system-aarch64`, `fdtput`, `debugfs` and mtools. Pass the finished card file and a new work directory on a filesystem with room for a partition copy and a sparse 16 GiB test card. The test copies the partitions and injects a firstboot probe only in the copy. QEMU uses the shipped kernel/initramfs with a Pi 3 test DT and no network. On classic it checks Console provisioning. On Atomic it exercises a failed Hello finalization and retry, then boots base, Foot, Shell, rollback to Foot and the pinned FAT recovery with the same user and home. This targets the boot payloads and installed services. The physical LCD menu and firmware remain device checks.
+
+```sh
+python3 tools/test-image-hello.py "$IMAGE" "$NEW_WORK"
+python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_FOOT_WORK" --hello-session graphics_minimal
+python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_SHELL_WORK" --hello-session graphics
+```
 
 ## Physical acceptance and release evidence
 

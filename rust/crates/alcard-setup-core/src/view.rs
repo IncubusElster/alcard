@@ -14,6 +14,7 @@ impl Wizard {
     pub fn title(&self) -> &'static str {
         let key = match self.pane {
             Pane::Main => self.step.title_key(),
+            Pane::Timezones { .. } => "time.timezone",
             Pane::Languages { .. } => "pane.languages",
             Pane::Keyboards { .. } => "pane.keyboards",
             Pane::WifiNetworks { .. } => "pane.wifi",
@@ -37,6 +38,12 @@ impl Wizard {
     }
     pub fn rows(&self) -> Vec<Row> {
         match &self.pane {
+            Pane::Timezones { focus } => self
+                .timezones
+                .iter()
+                .enumerate()
+                .map(|(i, zone)| Row::focused(zone.as_str(), i == *focus))
+                .collect(),
             Pane::Languages { focus } => {
                 let mut rows = vec![
                     Row::plain(tr(self.locale, "language.intro")),
@@ -78,13 +85,27 @@ impl Wizard {
             Pane::WifiNetworks { focus } => {
                 if let Some(edit) = &self.editing {
                     if edit.field == EditField::WifiPassword {
-                        return vec![
-                            Row::plain(self.wifi_selected.as_deref().unwrap_or_default()),
-                            Row::plain(tr(self.locale, "network.wifi_password")),
+                        let password = if self.show_wifi_password {
+                            Row {
+                                text: String::new(),
+                                selected: true,
+                                reveal: Some(SecretField::WifiPassword),
+                            }
+                        } else {
                             Row::focused(
                                 format!("{}_", "*".repeat(edit.text.chars().count().min(36))),
                                 true,
-                            ),
+                            )
+                        };
+                        return vec![
+                            Row::plain(self.wifi_selected.as_deref().unwrap_or_default()),
+                            Row::plain(tr(self.locale, "network.wifi_password")),
+                            password,
+                            Row::plain(format!(
+                                "Tab [{}] {}",
+                                if self.show_wifi_password { 'x' } else { ' ' },
+                                tr(self.locale, "account.show_password")
+                            )),
                             Row::plain(tr(self.locale, "network.password_hint")),
                         ];
                     }
@@ -191,6 +212,14 @@ impl Wizard {
                             self.wifi_iface
                                 .as_deref()
                                 .unwrap_or(t("network.wifi_missing"))
+                        ),
+                    ),
+                    self.main_row(
+                        2,
+                        format!(
+                            "[{}] {}",
+                            if self.ssh_enabled { 'x' } else { ' ' },
+                            t("network.enable_ssh")
                         ),
                     ),
                     Row::plain(""),
@@ -320,6 +349,17 @@ impl Wizard {
     /// UI-only, explicitly disclosed view. Never put this reference into Row.text,
     /// JSON setup plans, logs, or serialized application state.
     pub fn revealed_secret<'a>(&'a self, row: &Row) -> Option<(&'a str, bool)> {
+        if row.reveal == Some(SecretField::WifiPassword) {
+            return self
+                .editing
+                .as_ref()
+                .filter(|edit| {
+                    self.step == Step::Network
+                        && self.show_wifi_password
+                        && edit.field == EditField::WifiPassword
+                })
+                .map(|edit| (edit.text.as_str(), true));
+        }
         if self.step != Step::Account {
             return None;
         }
@@ -336,7 +376,7 @@ impl Wizard {
                 return Some((editor.text.as_str(), true));
             }
         }
-        Some((self.passwords.borrow_for_display(field.slot()), false))
+        Some((self.passwords.borrow_for_display(field.slot()?), false))
     }
     fn layout_codes(&self) -> String {
         self.keyboard_layouts
@@ -410,7 +450,7 @@ impl Wizard {
             return keys;
         }
         match &self.pane {
-            Pane::Languages { .. } => {
+            Pane::Languages { .. } | Pane::Timezones { .. } => {
                 keys[0] = Softkey::enabled('4', "action.select");
                 keys[1] = Softkey::enabled('5', "action.select");
                 keys[4] = Softkey::enabled('8', "action.back");
@@ -449,15 +489,20 @@ impl Wizard {
                     }
                     Step::Network => {
                         keys[2] = Softkey::enabled('6', "action.skip");
-                        if self.focus == 1 && self.wifi_iface.is_some() {
+                        if self.focus == 2 {
+                            keys[1] = Softkey::enabled('5', "action.toggle");
+                        } else if self.focus == 1 && self.wifi_iface.is_some() {
                             keys[1] = Softkey::enabled('5', "action.select");
                         }
                     }
                     Step::DateTime => {
+                        if self.focus == 0 {
+                            keys[2] = Softkey::enabled('6', "action.edit");
+                        }
                         keys[1] = Softkey::enabled(
                             '5',
                             if self.focus == 0 {
-                                "action.edit"
+                                "action.select"
                             } else {
                                 "action.toggle"
                             },

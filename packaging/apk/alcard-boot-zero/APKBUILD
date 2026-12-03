@@ -2,7 +2,7 @@
 # Alcard Cardputer Zero v5 board DTBO and Raspberry Pi boot profile.
 pkgname=alcard-boot-zero
 pkgver=0.1.0
-pkgrel=8
+pkgrel=9
 pkgdesc="Cardputer Zero v5 Device Tree, first-boot storage growth and diagnostics"
 url="https://github.com/IncubusElster/alcard"
 arch="noarch"
@@ -83,6 +83,7 @@ package() {
     done
     install -m644 "$builddir/packaging/apk/alcard-boot-zero/README.md" \
         "$docs/README.md"
+    install -Dm755 "$builddir/scripts/boot/alcard-ostree-storage" "$pkgdir/usr/libexec/alcard/ostree-storage"
     install -Dm755 "$builddir/scripts/boot/alcard-growroot" \
         "$pkgdir/usr/libexec/alcard/growroot"
     install -Dm755 "$builddir/scripts/boot/alcard-growroot.initd" \

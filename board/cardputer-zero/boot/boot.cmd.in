@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Raspberry Pi firmware already applied the board overlays to this FDT.
+if test "${devtype}" = "mmc" && test "${distro_bootpart}" = "1"; then
+    if fdt addr ${fdt_addr} && fdt get value fwargs /chosen bootargs && test -n "${fwargs}"; then
+        setenv recovery 0
+        setenv atomic 0
+        # libostree writes these six variables into the active boot generation.
+        # Import only these names and keep the firmware's DT and root identity.
+        if test -e mmc ${devnum}:2 /boot/loader/uEnv.txt; then
+            setenv recovery 1
+            if ext4load mmc ${devnum}:2 ${kernel_addr_r} /boot/loader/uEnv.txt && env import -d -t ${kernel_addr_r} ${filesize} kernel_image ramdisk_image bootargs kernel_image2 ramdisk_image2 bootargs2; then
+                if test -n "${kernel_image}" && test -n "${ramdisk_image}" && test -n "${bootargs}"; then
+                    setenv atomic 1
+                    setenv recovery 0
+                    setenv args0 "${bootargs}"
+                    setenv args1
+                    if test -n "${kernel_image2}" && test -n "${ramdisk_image2}" && test -n "${bootargs2}"; then
+                        setenv args1 "${bootargs2}"
+                    fi
+                fi
+            fi
+        fi
+        setenv choice 0
+        if fdt get value board_compat / compatible 0 && test "${board_compat}" = "raspberrypi,0-compute-module" && fdt get value panel /soc/spi@7e204000/display@0 compatible 0 && test "${panel}" = "cardputerzero,st7789v"; then
+            if fatload mmc ${devnum}:1 ${pxefile_addr_r} alcard-menu.img && iminfo ${pxefile_addr_r}; then
+                # mkimage's legacy header is 0x40 bytes. pxefile_addr_r is page aligned.
+                setexpr menu_entry ${pxefile_addr_r} + 40
+                if test "${atomic}" = "1"; then
+                    mw.b ${kernel_addr_r} 0 1
+                    if test -n "${args1}"; then
+                        if go ${menu_entry} ${kernel_addr_r} "${args0}" "${args1}"; then
+                            setexpr.b choice *${kernel_addr_r}
+                        else
+                            setenv recovery 1
+                        fi
+                    else
+                        if go ${menu_entry} ${kernel_addr_r} "${args0}"; then true; else setenv recovery 1; fi
+                    fi
+                else
+                    if test "${recovery}" = "0"; then
+                        if go ${menu_entry}; then true; else setenv recovery 1; fi
+                    fi
+                fi
+            fi
+        fi
+        if test "${recovery}" = "0"; then
+            if test "${atomic}" = "1"; then
+                if test "${choice}" = "1"; then
+                    setenv kernel_image "${kernel_image2}"
+                    setenv ramdisk_image "${ramdisk_image2}"
+                    setenv args0 "${args1}"
+                fi
+                setenv bootargs "${fwargs} ${args0} alcard.boot=ostree"
+            else
+                setenv kernel_image /boot/alcard/@KERNEL_ABI@/vmlinuz-rpi
+                setenv ramdisk_image /boot/alcard/@KERNEL_ABI@/initramfs-rpi
+                setenv bootargs "${fwargs} alcard.boot=ext4"
+            fi
+            if ext4load mmc ${devnum}:2 ${kernel_addr_r} ${kernel_image} && ext4load mmc ${devnum}:2 ${ramdisk_addr_r} ${ramdisk_image}; then
+                booti ${kernel_addr_r} ${ramdisk_addr_r}:${filesize} ${fdt_addr}
+            fi
+        fi
+        echo "Trying recovery kernel and initramfs from FAT"
+        if fatload mmc ${devnum}:1 ${kernel_addr_r} vmlinuz-rpi && fatload mmc ${devnum}:1 ${ramdisk_addr_r} initramfs-rpi; then
+            if test -e mmc ${devnum}:1 /cmdline-recovery.txt; then
+                setenv bootargs "${fwargs} rootflags=rw ostree=/ostree/alcard-factory alcard.boot=fat"
+            else
+                setenv bootargs "${fwargs} alcard.boot=fat"
+            fi
+            booti ${kernel_addr_r} ${ramdisk_addr_r}:${filesize} ${fdt_addr}
+        fi
+    fi
+fi
+echo "Alcard boot failed. Restore config-direct.txt as config.txt on the boot partition."

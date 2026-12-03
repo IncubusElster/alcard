@@ -55,10 +55,15 @@ growroot_device_matches() {
 }
 
 growroot_discover() {
-    [ "$(findmnt -nro FSTYPE --target /)" = ext4 ] || growroot_fail 'Mounted root is not ext4'
-    GR_OPTIONS=$(findmnt -nro OPTIONS --target /) || growroot_fail 'Cannot read root mount options'
+    GR_MOUNT=/
+    if [ -f /run/ostree-booted ]; then
+        /usr/libexec/alcard/ostree-storage || growroot_fail 'Cannot identify shared OSTree storage'
+        GR_MOUNT=/var
+    fi
+    [ "$(findmnt -nro FSTYPE --target "$GR_MOUNT")" = ext4 ] || growroot_fail 'Mounted root is not ext4'
+    GR_OPTIONS=$(findmnt -nro OPTIONS --target "$GR_MOUNT") || growroot_fail 'Cannot read root mount options'
     case ",$GR_OPTIONS," in *,rw,*) ;; *) growroot_fail 'Mounted root is not writable' ;; esac
-    GR_MM=$(findmnt -nro MAJ:MIN --target /) || growroot_fail 'Cannot identify mounted root'
+    GR_MM=$(findmnt -nro MAJ:MIN --target "$GR_MOUNT") || growroot_fail 'Cannot identify mounted root'
     case "$GR_MM" in ''|*[!0-9:]*|:*|*:) growroot_fail 'Invalid root device identity' ;; esac
     GR_SYS_PART=$(readlink -f "/sys/dev/block/$GR_MM") || growroot_fail 'Root has no sysfs device'
     [ -r "$GR_SYS_PART/partition" ] && [ "$(cat "$GR_SYS_PART/partition")" = 2 ] ||

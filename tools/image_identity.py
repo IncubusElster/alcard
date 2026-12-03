@@ -6,6 +6,7 @@ paths are included in the public manifest.
 """
 import argparse
 import base64
+import csv
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -22,6 +23,7 @@ BOOT_FILES = (
     "overlays/alcard-zero-v5.dtbo", "overlays/alcard-bq27220-v5.dtbo",
     "overlays/alcard-bmi270-bmm150.dtbo", "overlays/alcard-bmi270-only.dtbo",
 )
+
 SSH_CONFIG = """# Explicit Alcard developer image; host keys are generated on first boot.
 PermitRootLogin prohibit-password
 PasswordAuthentication no
@@ -35,6 +37,13 @@ X11Forwarding no
 Subsystem sftp internal-sftp
 """
 SHA512_CRYPT = re.compile(r"\$6\$(?:rounds=[0-9]+\$)?[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}")
+
+
+def boot_files(profile):
+    if profile == "v5":
+        return BOOT_FILES + ("boot.scr", "alcard-menu.img", "alcard-uboot.bin",
+                             "config-direct.txt", "tryboot.txt")
+    return BOOT_FILES
 
 
 def root_password(shadow):
@@ -201,8 +210,10 @@ def identity(root, sysroot, boot, repo, profile, variant, dev_ssh):
                       if len(row) >= 2 and row[1] == ":")
         if "P" in fields and "V" in fields:
             packages[fields["P"]] = fields["V"]
-    names = ("alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
+    names = ("alcard-keys", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
              "alcard-bsp-zero", "alcard-board-zero-" + profile, *GROUPS["user"])
+    if "apk-ostree" in packages:
+        names += ("apk-ostree", "apk-ostree-oci")
     local = {}
     for name in names:
         package = catalog[name]
@@ -223,7 +234,7 @@ def identity(root, sysroot, boot, repo, profile, variant, dev_ssh):
         "local_apks": local,
         "patches": {str(path.relative_to(root)): checksum(path)
                     for path in sorted((root / "patches/m5stack").glob("*.patch"))},
-        "boot_sha256": {name: checksum(boot / name) for name in BOOT_FILES},
+        "boot_sha256": {name: checksum(boot / name) for name in boot_files(profile)},
     }
 
 
@@ -241,13 +252,24 @@ def main():
     manifest.add_argument("--profile", choices=("v5", "v5-lite"), required=True)
     manifest.add_argument("--variant", choices=("normal", "developer"), required=True)
     manifest.add_argument("--dev-ssh", action="store_true")
+    manifest.add_argument("--roles", type=Path, help="Atomic deployment inventory from compose")
     args = parser.parse_args()
     if args.command == "credentials":
         provision(args.root, args.variant, args.password_file, args.ssh_key_file)
     else:
         result = identity(args.root, args.sysroot, args.boot, args.repo, args.profile, args.variant, args.dev_ssh)
+        if args.roles:
+            with args.roles.open() as stream:
+                result["deployments"] = list(csv.DictReader(stream, delimiter="\t"))
+            with args.roles.with_name("profiles.tsv").open() as stream:
+                result["profiles"] = {row["profile"]: row["commit"] for row in csv.DictReader(stream, delimiter="\t")}
+            result["factory_key_sha256"] = checksum(args.roles.with_name("factory.pub"))
+            result["edition"] = "atomic"
+            result["boot_sha256"]["cmdline-recovery.txt"] = checksum(args.boot / "cmdline-recovery.txt")
         payload = json.dumps(result, indent=2, sort_keys=True) + "\n"
         args.output.write_text(payload)
+        if args.roles:
+            return
         target = args.sysroot / "etc/alcard/image.json"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(payload)

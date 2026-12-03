@@ -4,8 +4,10 @@
 set -eu
 [ ! -r /etc/profile.d/alcard-locale.sh ] || . /etc/profile.d/alcard-locale.sh
 session=console
-if [ -f /etc/alcard/default-session ]; then
-    IFS= read -r session < /etc/alcard/default-session || :
+session_file=/usr/lib/alcard/default-session
+[ -f "$session_file" ] || session_file=/etc/alcard/default-session
+if [ -f "$session_file" ]; then
+    IFS= read -r session < "$session_file" || :
 fi
 case "$session" in
     alcard-shell)

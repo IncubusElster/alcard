@@ -4,6 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
 RECIPE="$ROOT/packaging/apk/alcard-kmods-rpi/APKBUILD"
 SOURCE_DIR="$LOCAL/sources/m5stack-linux-dtoverlays"
@@ -36,17 +37,13 @@ check_environment() {
   [[ "$(apk --print-arch)" == aarch64 ]] || fail 'Use a persistent aarch64 Alpine Distrobox'
   [[ "$(id -u)" -ne 0 ]] || fail 'Run unprivileged (abuild must not run as root)'
 
-  local cmd pkgver kernrel pkgrel kernel_abi installed m5rev hdr config value
+  local cmd kernel_version kernel_abi installed m5rev hdr config value
   for cmd in git abuild make gcc bash tar gzip sha512sum sed awk modinfo; do require "$cmd"; done
 
-  pkgver="$(get_recipe_field pkgver)"
-  kernrel="$(get_recipe_field _kernrel)"
-  pkgrel="$(get_recipe_field pkgrel)"
+  kernel_version=$(alcard_package kernel-version)
+  kernel_abi=$(alcard_package kernel-abi)
   m5rev="$(get_recipe_field _m5rev)"
-  [[ "$pkgver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Invalid kernel pkgver in APKBUILD'
-  [[ "$kernrel" =~ ^[0-9]+$ && "$pkgrel" =~ ^[0-9]+$ ]] || fail 'Invalid revision in APKBUILD'
   [[ "$m5rev" =~ ^[[:xdigit:]]{40}$ ]] || fail 'Invalid pinned M5Stack SHA in APKBUILD'
-  kernel_abi="${pkgver}-${kernrel}-rpi"
 
   local package_name
   for package_name in alpine-sdk linux-rpi-dev linux-rpi kmod git bash; do
@@ -58,8 +55,8 @@ check_environment() {
   for package_name in linux-rpi linux-rpi-dev; do
     installed="$(apk list --installed --manifest "$package_name" |
       awk -v name="$package_name" '$1 == name { print $2; exit }')"
-    [[ "$installed" == "${pkgver}-r${kernrel}" ]] ||
-      fail "Expected $package_name=${pkgver}-r${kernrel}, got ${installed:-<not found>}"
+    [[ "$installed" == "$kernel_version" ]] ||
+      fail "Expected $package_name=$kernel_version, got ${installed:-<not found>}"
   done
 
   hdr="/usr/src/linux-headers-${kernel_abi}"
@@ -69,7 +66,7 @@ check_environment() {
   [[ "$(cat /usr/share/kernel/rpi/kernel.release 2>/dev/null)" == "$kernel_abi" ]] ||
     fail "Installed kernel release metadata does not match $kernel_abi"
 
-  log "Kernel: linux-rpi ${pkgver}-r${kernrel} (ABI ${kernel_abi})"
+  log "Kernel: linux-rpi $kernel_version (ABI ${kernel_abi})"
   log "M5Stack revision: $m5rev"
   log "Build/cache: ${LOCAL#"$ROOT"/} (ignored by Git)"
   log 'Kernel driver selection (from installed linux-rpi-dev .config):'
@@ -107,14 +104,12 @@ ensure_sources() {
 
 build_package() {
   check_environment
-  local pkgver pkgrel rev prefix archive cached tmp expected
-  pkgver="$(get_recipe_field pkgver)"
-  pkgrel="$(get_recipe_field pkgrel)"
+  local rev prefix archive cached tmp expected
   rev="$(get_recipe_field _m5rev)"
   prefix="m5stack-linux-dtoverlays-${rev}"
   archive="${prefix}.tar.gz"
   cached="$CACHE_DIR/$archive"
-  expected="$OUTPUT_DIR/alcard/aarch64/alcard-kmods-rpi-${pkgver}-r${pkgrel}.apk"
+  expected="$OUTPUT_DIR/alcard/aarch64/$(alcard_package filename alcard-kmods-rpi)"
 
   ensure_sources "$rev"
   if [[ ! -s "$cached" ]]; then
@@ -142,7 +137,7 @@ build_package() {
     /bin/sh -n APKBUILD || fail 'APKBUILD syntax invalid after abuild checksum'
     log 'Building signed ARM64 kernel-module APK (abuild)'
     # All build dependencies are installed in the persistent container.
-    # -d skips dependency installation entirely (sudo/setuid is unavailable).
+    # Use the provisioned toolchain without abuild dependency checks.
     REPODEST="$OUTPUT_DIR" abuild -d
   )
   [[ -s "$expected" ]] || fail "APK missing after abuild: $expected"

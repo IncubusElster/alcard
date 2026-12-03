@@ -40,6 +40,9 @@ pub(crate) struct App {
 impl App {
     fn new_firstboot() -> Self {
         let mut wizard = Wizard::new();
+        if let Some(zones) = alcard_settings_core::settings::installed_timezones(&wizard.timezone) {
+            wizard.set_timezones(zones);
+        }
         wizard.set_session_availability(
             session_runtime::check(Session::Graphics).is_ok(),
             session_runtime::check(Session::GraphicsMinimal).is_ok(),

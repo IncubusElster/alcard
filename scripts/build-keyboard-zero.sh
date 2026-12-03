@@ -3,6 +3,7 @@
 # Host /etc, keyboard, boot and kernel module state are never touched.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
 PKG=alcard-keyboard-zero
 WORK="$LOCAL/work/aports/alcard/$PKG"
@@ -10,9 +11,6 @@ REPO="$LOCAL/packages/alcard/aarch64"
 RECIPE="$ROOT/packaging/apk/$PKG/APKBUILD"
 
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-value() {
-  sed -n "s/^$1=//p" "$RECIPE" | head -1 | tr -d '"'
-}
 check() {
   [[ "$(id -u)" -ne 0 ]] || fail 'Do not run as root'
   [[ "$(apk --print-arch)" == aarch64 ]] || fail 'Requires Alpine aarch64 Distrobox'
@@ -24,8 +22,7 @@ check() {
   for name in abuild apk python3 tar gzip; do
     command -v "$name" >/dev/null || fail "Missing build tool: $name"
   done
-  # Alpine's 'kbd' package provides /usr/bin/loadkeys. abuild -d skips
-  # automatic dependency installation, so it must exist in the Distrobox.
+  # The recipe uses the loadkeys tool from Alpine's kbd package.
   command -v loadkeys >/dev/null ||
     fail "Missing loadkeys from Alpine 'kbd'. Install/reinstall kbd inside alcard-arm64 (host: podman exec --user 0 alcard-arm64 apk add kbd)"
   for name in us ru es de; do
@@ -38,11 +35,9 @@ check() {
 }
 build() {
   check
-  local ver rel
-  ver="$(value pkgver)"
-  rel="$(value pkgrel)"
-  [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ &&
-     "$rel" =~ ^[0-9]+$ ]] || fail 'Invalid APKBUILD version'
+  local ver result
+  ver=$(alcard_package pkgver "$PKG")
+  result="$REPO/$(alcard_package filename "$PKG")"
   rm -rf -- "$WORK"
   mkdir -p -- "$WORK" "$REPO"
   cp -- "$RECIPE" "$WORK/APKBUILD"
@@ -72,8 +67,8 @@ PY
     /bin/sh -n APKBUILD || fail 'Invalid APKBUILD'
     REPODEST="$LOCAL/packages" abuild -d
   )
-  [[ -s "$REPO/$PKG-$ver-r$rel.apk" ]] || fail 'Signed keyboard APK missing'
-  echo "==> Built: $REPO/$PKG-$ver-r$rel.apk"
+  [[ -s "$result" ]] || fail 'Signed keyboard APK missing'
+  echo "==> Built: $result"
 }
 case "${1:-}" in
 check) check ;;

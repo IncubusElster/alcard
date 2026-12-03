@@ -35,6 +35,10 @@ if [ -f "$keyboard_env" ]; then
     . "$keyboard_env"
 fi
 
+export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+if [ -r /etc/profile.d/flatpak.sh ]; then
+    . /etc/profile.d/flatpak.sh
+fi
 export XDG_SESSION_TYPE=wayland
 export XDG_SESSION_DESKTOP=alcard-shell
 export XDG_CURRENT_DESKTOP=Alcard:labwc

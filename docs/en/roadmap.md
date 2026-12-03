@@ -2,13 +2,73 @@
 
 **Language:** English · [Русский](../ru/roadmap.md)
 
-> Scope: current source tree · Updated: 2026-12-01
+> Scope: current source tree · Updated: 2026-12-03
 
 This is the single plan for the current source tree. [Current status](status.md) describes implemented capabilities and readiness boundaries. Opening the source repository as an experimental project and publishing a supported device image are separate milestones.
 
 Package versions come from APKBUILD through the shared metadata reader. The single CI workflow uses one runner with sequential stages; full package, VM and Hello acceptance is an explicit manual mode. Keep those constraints while completing the work below. See [building](building.md), [packaging](packaging.md) and [testing](testing.md).
 
-**Current priority** is a fresh-card installation of the standard v5 image with Hello, desktop, camera, HDMI audio and MeshTerm. Then verify battery and suspend/resume behavior. Single-BOOT updates, recovery and a signed APK channel remain release work.
+**Next on Atomic is fresh-card enrollment in the public channel (stage 3).** Start from the offline factory remote, complete Hello, enroll the public APK and OSTree repositories and stage a signed update. Verify this first in a disposable VM and then on a spare card. [Integration milestones](#next-atomic-and-desktop-integration-milestones)
+
+## apk-ostree and rpm-ostree feature parity
+
+The goal is to cover the full rpm-ostree workflow on Alpine, from composing a release to updating, customizing and recovering a device. The reference is [rpm-ostree v2026.3](https://github.com/coreos/rpm-ostree/tree/v2026.3). Alcard uses APK packages and repositories, OpenRC, mkinitfs and U-Boot. The Rust client and the build recipes implement all five workflows below. The command and API mappings and the acceptance fixture for each stage are listed in the [compatibility reference](apk-ostree.md). The aarch64 QEMU guest installs signed APKs, boots the layered release, upgrades and rolls back. Alpine x86_64 KVM additionally exercises two kernel ABIs, live changes, the system bus, offline sysroots and signed OCI updates over HTTPS. Stage 5 includes a separate builder fixture for package locks, signatures and the resulting images. The device checks below cover selected operations on one standard v5.
+
+On one standard v5, the U-Boot menu, keyboard selection and both the ext4 and FAT boot paths have been verified. The tested Atomic installation boots the selected deployment from ext4. One-shot firmware trials also booted both OSTree deployments. See [boot and recovery](boot-updates.md).
+
+- [x] Compose two versions from signed APKs in the Alpine aarch64 builder. The local OSTree refs designate roles: `0` is active and `1` is reserve. The verified commits differ only in `/usr/lib/os-release` and each contains the APK database and the same kernel and initramfs. See [the compose command](building.md#compose-the-first-two-ostree-releases).
+- [x] In the Alpine initramfs, mount ext4, run `ostree-prepare-root` for the deployment selected by `ostree=`, then switch root and start OpenRC. Populate the U-Boot menu from deployment boot entries and retain FAT recovery.
+- [x] Boot `0 → 1 → 0` with the same kernel in an aarch64 VM. Verify release IDs, commit checksums, OpenRC and a persistent home file. See [the VM test](testing.md#ostree-boot-in-qemu).
+- [x] Verify the installed Graphics Minimal Hello setup and a saved NetworkManager profile across pre-existing deployments in the VM, including a DNS edit made on the reserve.
+- [x] Boot `0 → 1 → 0` on one standard v5 using one-shot `tryboot`, the LCD and keypad, and return to the independent conventional installation. Verify each booted commit and default status.
+- [x] Verify ROOT expansion on an undersized p2 and the same active 4 GiB swap file across `0 → 1 → 0` in QEMU.
+- [x] Ship the signed Rust client and check `apk-ostree status` and `apk-ostree status --json` as the ordinary Hello user on both installed deployments in QEMU. The client reports entry `1` as booted and `0` as default during a reserve boot.
+- [x] **Implement and verify the five apk-ostree workflows against rpm-ostree v2026.3 on Alpine.** Scope includes deployment management and rollback, APK package operations, inspection and automation through the API, boot configuration and live changes, and composing and delivering releases through OSTree and OCI.
+- [x] Build separate classic and Atomic v5 images. Exercise all three signed Atomic profiles on the finished card image in offline aarch64 QEMU, including Hello retry, base → Foot → Shell, rollback to Foot and the pinned factory recovery.
+
+### Implementation order and acceptance
+
+| Verified software stage | Capability | Acceptance scenario |
+| --- | --- | --- |
+| 1. Deployment transactions | Add `upgrade` / `update`, deployment by version or checksum, `rebase`, `rollback`, staged finalization, cancellation and cleanup. Support preview, download-only and cached/offline operation. | Starting from a signed update source, stage a different release while the booted root stays usable. Boot it, roll back and verify the checksums. Exercise interruption, retry, invalid signatures and selection of reserve. Use Alcard release IDs such as `3.24.4-rc2` and `3.24.4-r1` independently of roles `0` and `1`. |
+| 2. Package changes | Implement `apk-ostree install <package>` with dependency resolution in a new deployment, then add uninstall, local APK inputs, inactive requests for packages already in the base, base package overrides (`remove`, `replace`, `reset`) and reset of local changes. Persist the requested changes and resolve them against each new base. | Choose a package absent from the original deployment. Check the APK database and verify that the package is available after booting the new deployment, absent after rollback to the original, and retained on the next base upgrade while explicitly requested. Exercise a package moving into and out of the base, a local replacement, a dependency conflict and an interrupted transaction. |
+| 3. Inspection and automation | Package search, metadata refresh, package lists and diffs between commits, database version, deployment history and available security advisories. Cover machine-readable queries, exit codes, daemon reload, transaction progress and cancellation through a documented API, authorization and automatic update policies under OpenRC. | A script can check for updates, inspect the package diff, stage an update and observe its result. Exercise offline queries, concurrent requests, permission denial and the scheduled update policy. |
+| 4. Boot and live changes | Per-deployment kernel arguments, local initramfs regeneration and selected files from `/etc`, live application and reset of supported changes, and a temporary writable `/usr` overlay. Define how local configuration and new vendor defaults are merged. | Boot two different kernels with their own arguments, modules and initramfs. Verify a live change before reboot, temporary overlay expiry and configuration preservation across upgrade and rollback. |
+| 5. Compose and delivery | Declarative treefiles and client rebuilds, package locks, separate rootfs installation, postprocessing and commit, extensions, signed OSTree publication, native OCI images and chunked OCI builds. Cover image-based customization, deployment and switching update sources. | Compose a release from declared APK inputs, publish it, verify its origin, then deploy, customize, update and roll back through the supported OSTree and OCI paths. |
+
+Track coverage against the pinned [command reference](https://github.com/coreos/rpm-ostree/blob/v2026.3/man/rpm-ostree.xml), [daemon API](https://github.com/coreos/rpm-ostree/blob/v2026.3/src/daemon/org.projectatomic.rpmostree1.xml) and [compose and integration documentation](https://github.com/coreos/rpm-ostree/tree/v2026.3/docs). Before closing a stage, map each upstream command, option, API operation and configuration behavior in that stage to its Alcard equivalent and acceptance test. Include aliases, experimental features and distribution-specific integrations such as CLI wrappers and repository counting. Record differences that need a design decision and keep them open. Recheck the mapping when advancing the upstream reference. Report source checks, installed-package/VM results and physical Cardputer verification separately. See the [versioned compatibility inventory](apk-ostree.md).
+
+### After apk-ostree implementation — fresh installation and updates on Cardputer
+
+- [ ] Install on a fresh card with room beyond the original p2. Verify ROOT expansion on first boot, then boot `0 → 1 → 0` and compare the shared swap file identity.
+- [x] Upgrade an enrolled standard v5 over public HTTPS and boot the new signed base with its requested APK layer. Verify the previous checkout and pinned factory entry in the inventory.
+- [ ] On hardware, boot the rollback target and compare checksums and package sets. Interrupt preparation and retry. Repeat with different kernels and verify the matching initramfs and modules.
+- [ ] On a fresh standard v5 Atomic card, select Console in Hello, switch to Foot and Shell with `apk-ostree rebase`, then verify rollback and the pinned FAT recovery with the built-in screen and keyboard.
+- [x] Include OpenSSH in both images and all current Atomic profiles. Hello offers an unchecked **Enable SSH** checkbox. Graphics includes the Flatpak client and discovers exported application launchers.
+- [ ] On two fresh physical installations verify the SSH checkbox states, distinct generated host keys and SSH persistence across profile changes.
+- [x] Enroll a release key and a signed channel at the installed rc2 base, publish the next RC as its child, then measure the upgrade on the card. Record the starting profile, layered packages, cold/warm cache, elapsed download and staging time, CPU, available RAM, swap and card I/O. Compare the booted and default commit before and after restart and record the labels displayed by U-Boot.
+- [x] Run the aarch64 OpenGalaxy bundle as a user Flatpak on standard v5 Graphics with Freedesktop Platform and GL.default 26.08. The GoF2 engine opened the VC4 render node. The operator confirmed the picture, keyboard input and music on the device.
+- [x] On standard v5, verify the Camera and both OpenGalaxy icons in Applications and launch Galaxy on Fire 2 there after the rc3 → rc4 upgrade. The Flatpak commit and game settings survived the reboot.
+- [ ] Load a saved game after a deployment change.
+
+### Next Atomic and desktop integration milestones
+
+1. **Layered APK updates — verified in KVM.** With a fixed signed base and a newer repository package, check, preview, download, apply offline and roll back, including resolved dependencies. The same-base scenario on a physical card remains open.
+2. **Status and progress — implemented in r11.** Text and JSON distinguish booted, default, reserve and factory deployments, layer requests and signed bases. KVM exercised transfer reporting. Menu roles and the retained layer were checked on standard v5.
+3. **Release channel and Atomic updates in Settings — in progress.**
+   - [x] Preserve the unversioned `alcard-keys` world entry in Classic and all three Atomic profiles. Check the installed verification keys in the image and after Classic Hello Console provisioning.
+   - Enroll a fresh factory installation using packaged keys. Keep offline Hello working. Verify the signed APK index, all three OSTree branches and a second enrollment without duplicate configuration.
+   - Interrupt a public download, retry, boot the update and roll back. Test overlapping keys, a skipped release and pinned factory recovery with disposable signers before rotating production keys.
+   - Connect Settings to the transaction service. Show available version, download size when known, progress, errors and the choice to reboot later. [Acceptance procedure](testing.md#fresh-card-channel-acceptance)
+4. **Flatpak inventory in Settings.** Detect the installed client in Classic and Atomic. List one entry per app ID and show declared and effective permissions, including for OpenGalaxy with its two launchers.
+5. **Graphics portal.** Use Alpine's desktop and document portals with D-Bus session activation and a small Rust Alcard FileChooser. Test open, save, overwrite, cancellation and document access on the 320×170 display. Measure startup time and memory.
+6. **Application access controls.** Manage per-user overrides, remembered portal decisions and per-app document grants independently. Verify revocation and reset. Add an AppChooser and wlroots capture when applications require them.
+7. **Flatpak updates.** Show app and runtime updates, source, missing runtime and download size separately from OS updates. Verify OpenGalaxy data across OS rollback.
+8. **U-Boot and FAT updater.** Identify installed and candidate boot components, trial them with `tryboot` and verify recovery after failure before enabling permanent updates.
+
+The [status page](status.md) records the scope of device and VM checks. The [client reference](apk-ostree.md) documents status fields, layer operations and the transaction API.
+
+**Stage 3 completed so far.** The public server publishes three signed profiles and the APK repository. All three published rc6 profiles explicitly retain the key package in their APK world. A previously enrolled standard v5 upgraded through the public channel. [Channel layout and key management](packaging.md)
 
 ## 1. Finish source-publication preparation
 
@@ -54,7 +114,7 @@ The following are release-image requirements, not claims that the current defaul
 - [x] Distinguish explicit `ALCARD_DEV_ROOT=1` images using `-dev.img`, a manifest mode and the corresponding root-state check.
 - [x] Add guarded automatic expansion of partition 2/ext4, first-boot diagnostics and one-command sequential profile builds. Expansion to card capacity was observed on v5; recovery after interruption remains open.
 - [ ] Ensure complete applicable licence texts/notices accompany distributed source and binary artifacts. Record the source commit, lockfiles, toolchain/container identity, installed package list and output hashes for each distributed build.
-- [ ] Publish and document a signed Alcard APK channel, public-key fingerprint and bootstrap configuration. Current images list only official Alpine repositories.
+- [x] Publish the experimental signed APK repository, matching Atomic branches, public key fingerprints and key package. Fresh-card enrollment and rotation are tracked in stage 3 above.
 - [ ] Define normal application updates and the coordinated kernel/BSP update unit; review exact-version pins in `world` accordingly.
 - [ ] Validate single-BOOT updates and recovery from a separate card.
 - [ ] Complete a clean build/install/image verification for the intended profile and retain source/package/image hashes.
@@ -80,6 +140,6 @@ A v5 software result does not accept an untested v3 board; missing hardware on L
 
 ## Deferred scope decisions
 
-After the settings foundation, agree on the initial base-application set and UX before implementing it. Factory reset and changing an installed system's session/package mode require their own state/recovery design. User-installed applications, possible manufacturer-app ports, home encryption through standard Linux facilities and optional expansion modules remain separate proposals. Implement each only after its scope and acceptance criteria are agreed; none is a dependency of the current desktop.
+After the settings foundation, agree on the initial base-application set and UX before implementing it. Factory reset and changing a classic installation's session/package mode require their own state/recovery design. A graphical application installer, possible manufacturer-app ports, home encryption through standard Linux facilities and optional expansion modules remain separate proposals. Implement each only after its scope and acceptance criteria are agreed; none is a dependency of the current desktop.
 
 Update this roadmap when code or verification changes. Remove completed tasks, update current status and retain the applicable acceptance boundary. Keep one current plan.

@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.alcard.ApkOstree1
+Exec=/usr/bin/apk-ostree daemon
+User=root

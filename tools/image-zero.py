@@ -15,7 +15,7 @@ import subprocess
 import sys
 import uuid
 
-from image_identity import BOOT_FILES, checksum, validate_root
+from image_identity import boot_files, checksum, validate_root
 
 SECTOR = 512
 SPM = 2048
@@ -120,11 +120,18 @@ def pack(args):
     identity = json.loads(Path(args.identity).read_text())
     if identity.get("profile") != args.profile or identity.get("variant") not in ("normal", "developer"):
         raise ValueError("Image identity has the wrong profile or variant")
-    if json.loads((stages[1] / "etc/alcard/image.json").read_text()) != identity:
+    deployed = stages[1]
+    identity_file = deployed / "etc/alcard/image.json"
+    if identity.get("edition") == "atomic":
+        identity_file = deployed / "boot/alcard-image.json"
+        deployed = (deployed / "ostree/alcard-factory").resolve(strict=True)
+        if deployed.parent != stages[1] / "ostree/deploy/alcard/deploy":
+            raise ValueError("Recovery link must select an installed Alcard deployment")
+    if json.loads(identity_file.read_text()) != identity:
         raise ValueError("Rootfs image identity differs from manifest input")
-    validate_root((stages[1] / "etc/shadow").read_text(), identity["variant"])
+    validate_root((deployed / "etc/shadow").read_text(), identity["variant"])
     stage = stages[0]
-    for name in BOOT_FILES:
+    for name in boot_files(args.profile):
         if checksum(stage / name) != identity.get("boot_sha256", {}).get(name):
             raise ValueError(f"Divergent boot payload: {stage.name}/{name}")
 

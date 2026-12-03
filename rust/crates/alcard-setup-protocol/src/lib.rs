@@ -17,6 +17,8 @@ pub struct SetupPlan {
     pub timezone: String,
     #[serde(default)]
     pub ntp_enabled: bool,
+    #[serde(default)]
+    pub ssh_enabled: bool,
 }
 
 fn default_timezone() -> String {

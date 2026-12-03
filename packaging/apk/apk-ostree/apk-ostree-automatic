@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+[ -e /run/ostree-booted ] || exit 0
+/usr/bin/apk-ostree countme
+exec /usr/bin/apk-ostree automatic

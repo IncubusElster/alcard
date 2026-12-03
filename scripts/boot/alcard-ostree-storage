@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# /sysroot may be read-only. The stateroot's /var is a writable bind mount
+# of the same physical ext4 filesystem, independent of the booted deployment.
+set -eu
+[ "$(findmnt -nro FSROOT,FSTYPE -M /sysroot)" = "/ ext4" ]
+[ "$(findmnt -nro FSROOT,FSTYPE -M /var)" = "/ostree/deploy/alcard/var ext4" ]
+disk=$(findmnt -nro MAJ:MIN -M /sysroot)
+[ -n "$disk" ] && [ "$(findmnt -nro MAJ:MIN -M /var)" = "$disk" ] || exit 1
+case ",$(findmnt -nro OPTIONS -M /var)," in *,rw,*) ;; *) exit 1 ;; esac
+case "$(stat -c '%u:%a' /var)" in 0:700|0:750|0:755) ;; *) exit 1 ;; esac

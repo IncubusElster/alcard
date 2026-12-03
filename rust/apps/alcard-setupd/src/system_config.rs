@@ -11,7 +11,8 @@ use std::{
 
 pub(crate) fn check_alpine() -> io::Result<()> {
     let os_release = fs::read_to_string("/etc/os-release")?;
-    if !os_release.lines().any(|line| line.trim() == "ID=alpine") {
+    let has = |field: &str| os_release.lines().any(|line| line.trim() == field);
+    if !(has("ID=alpine") || has("ID=alcard") && has("ID_LIKE=alpine")) {
         return Err(invalid("alpine_guest_required"));
     }
     Ok(())

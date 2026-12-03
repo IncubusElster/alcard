@@ -214,9 +214,9 @@ class HelloMachine(LOGIN.Machine):
             else:
                 raise ValueError('Unsupported fixture character')
 
-    def edit_hello(self, text, *, step, focus, clear=0):
+    def edit_hello(self, text, *, step, focus, clear=0, key="5"):
         self.hello(step=step, pane='main', editing=False, focus=focus)
-        self.key('5')
+        self.key(key)
         self.hello(step=step, pane='main', editing=True, focus=focus)
         for _ in range(clear):
             self.key('backspace')
@@ -260,7 +260,7 @@ class HelloMachine(LOGIN.Machine):
         self.note('Hello accepted matching user credentials with doas and locked-root plan')
         self.key('6')  # Skip here; ordinary Settings later creates the Ethernet profile.
         self.hello(step=4, pane='main', editing=False, focus=0)
-        self.edit_hello('America/Montevideo', step=4, focus=0, clear=len('Etc/UTC'))
+        self.edit_hello('America/Montevideo', step=4, focus=0, clear=len('Etc/UTC'), key='6')
         self.capture('05-hello-time.png')
         self.key('4')
         self.hello(step=5, pane='main', editing=False)

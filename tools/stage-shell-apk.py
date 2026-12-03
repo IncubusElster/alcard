@@ -26,11 +26,11 @@ def native_binary(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=pathlib.Path, required=True)
-    parser.add_argument("--profile", choices=("shell", "camera", "polkit", "lock", "session"), required=True)
+    parser.add_argument("--profile", choices=("apk-ostree", "shell", "camera", "polkit", "lock", "session"), required=True)
     parser.add_argument("--target", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
     args = parser.parse_args()
-    names = {"camera": "alcard-camera", "shell": "alcard-shell", "polkit": "alcard-polkit-agent",
+    names = {"apk-ostree": "apk-ostree", "camera": "alcard-camera", "shell": "alcard-shell", "polkit": "alcard-polkit-agent",
              "lock": "alcard-lock", "session": "alcard-desktop-shell"}
     package = names[args.profile]
     version = Catalog(args.root)[package].pkgver
@@ -44,6 +44,9 @@ def main():
     else:
         binary = args.target / "release" / package
         files[package] = native_binary(binary)
+        if args.profile == "apk-ostree":
+            for name in ("apk-ostree-finalize", "apk-ostreed", "apk-ostree-automatic", "apk-wrapper","org.alcard.ApkOstree1.service", "org.alcard.ApkOstree1.conf"):
+                files[name] = (args.root / "packaging/apk/apk-ostree" / name, 0o644 if name.endswith((".conf",".service")) else 0o755)
         if args.profile == "camera":
             files["alcard-camera.png"] = (args.root / "assets/icons/apps/alcard-camera.png", 0o644)
             for name in ("capture-clock.c", "pipeline", "still.yaml", "video.yaml", "alcard-camera.desktop", "70-alcard-camera.rules"):

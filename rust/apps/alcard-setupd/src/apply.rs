@@ -337,6 +337,26 @@ fn configure_consoles(plan: &SetupPlan) -> io::Result<()> {
     Ok(())
 }
 
+// Preserve a pre-provisioned developer SSH service. Track changes made by
+// Hello so an interrupted apply can be retried with either checkbox state.
+fn configure_ssh(enabled: bool) -> io::Result<()> {
+    let marker = Path::new(STATE_DIR).join("hello.ssh");
+    if enabled {
+        if !Path::new("/etc/runlevels/default/sshd").try_exists()? {
+            atomic_write(&marker, b"enabled\n", 0o600)?;
+            command("/sbin/rc-update", &["add", "sshd", "default"])?;
+        }
+        command("/sbin/rc-service", &["--ifnotstarted", "sshd", "start"])?;
+    } else if marker.try_exists()? {
+        command("/sbin/rc-service", &["--ifstarted", "sshd", "stop"])?;
+        if Path::new("/etc/runlevels/default/sshd").try_exists()? {
+            command("/sbin/rc-update", &["del", "sshd", "default"])?;
+        }
+        fs::remove_file(marker)?;
+    }
+    Ok(())
+}
+
 /// The full image ships both profiles. Only an explicit Console selection
 /// removes optional components. Keep the firstboot marker until apk succeeds,
 /// so an interrupted deletion can be retried without starting a second login.
@@ -364,7 +384,7 @@ fn package_installed(name: &str) -> io::Result<bool> {
     Ok(status.success())
 }
 
-fn prune_console_packages() -> io::Result<()> {
+fn prune_console_packages(atomic: bool) -> io::Result<()> {
     // An interrupted firstboot may already have removed some packages.
     // Restrict removal to names known at compile time.
     let mut targets = Vec::new();
@@ -374,21 +394,20 @@ fn prune_console_packages() -> io::Result<()> {
         }
     }
     if !targets.is_empty() {
-        let status = Command::new("/sbin/apk")
-            .arg("del")
-            .args(&targets)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()?;
-        if !status.success() {
-            return Err(invalid("console_package_cleanup_failed"));
-        }
-    }
-    // Do not mark Console complete if any direct graphical packages remain.
-    for package in CONSOLE_PRUNE {
-        if package_installed(package)? {
-            return Err(invalid("graphical_package_still_installed"));
+        if atomic {
+            let mut args = vec!["override", "remove", "--cache-only"];
+            args.extend_from_slice(&targets);
+            command("/usr/bin/apk-ostree", &args)
+                .map_err(|_| invalid("console_package_cleanup_failed"))?;
+        } else {
+            let mut args = vec!["del"];
+            args.extend_from_slice(&targets);
+            command("/sbin/apk", &args).map_err(|_| invalid("console_package_cleanup_failed"))?;
+            for package in targets {
+                if package_installed(package)? {
+                    return Err(invalid("graphical_package_still_installed"));
+                }
+            }
         }
     }
     // Do not leave dangling OpenRC runlevel symlinks after package removal.
@@ -416,11 +435,38 @@ fn finish_session(plan: &SetupPlan) -> io::Result<()> {
         return Err(invalid("unsafe_session_directory"));
     }
 
+    let atomic = Path::new("/run/ostree-booted").try_exists()?;
+    let vendor_session = Path::new("/usr/lib/alcard/default-session");
+    if atomic && vendor_session.try_exists()? {
+        let profile = match plan.session {
+            Session::Console => "alcard-base",
+            Session::GraphicsMinimal => "alcard-console",
+            Session::Graphics => "alcard-shell",
+        };
+        command("/usr/bin/apk-ostree", &["rebase", profile, "--cache-only"])
+            .map_err(|_| invalid("atomic_profile_switch_failed"))?;
+        let reboot = Path::new("/run/alcard-hello-reboot");
+        if fs::read_to_string(vendor_session)?.trim() != plan.session.installed_name() {
+            atomic_write(reboot, profile.as_bytes(), 0o600)?;
+        } else if reboot.try_exists()? {
+            fs::remove_file(reboot)?;
+        }
+        return Ok(());
+    }
+    // An interrupted apply may already have published the Console deployment.
+    // Keep its requested login mode on retry, including after a power cycle.
+    let console_intent = Path::new(STATE_DIR).join("hello.atomic-console");
+    if atomic && console_intent.try_exists()? && plan.session != Session::Console {
+        return Err(invalid("resume_console_setup"));
+    }
     match plan.session {
         Session::Console => {
             // Remove only unused session packages, not the base, TUI, fonts
             // for VT, account tools, or the firstboot dispatcher.
-            prune_console_packages()?;
+            if atomic {
+                atomic_write(&console_intent, b"console\n", 0o600)?;
+            }
+            prune_console_packages(atomic)?;
             // Do not set console mode until package removal succeeds.
             atomic_write(&session_dir.join("default-session"), b"console\n", 0o644)?;
         }
@@ -476,6 +522,7 @@ fn provision(request: &ApplyRequest) -> io::Result<()> {
         at(Stage::RootLock, ensure_root_password_locked())?;
     }
     at(Stage::Console, configure_consoles(&request.plan))?;
+    at(Stage::Console, configure_ssh(request.plan.ssh_enabled))?;
     at(Stage::Session, finish_session(&request.plan))?;
 
     // Complete only after all operations return successfully. No passwords
@@ -488,6 +535,10 @@ fn provision(request: &ApplyRequest) -> io::Result<()> {
                 format!("{username}\n").as_bytes(),
                 0o600,
             )?;
+            let ssh_marker = Path::new(STATE_DIR).join("hello.ssh");
+            if ssh_marker.try_exists()? {
+                fs::remove_file(ssh_marker)?;
+            }
             fs::remove_file(PENDING)?;
             File::open(STATE_DIR)?.sync_all()
         })(),

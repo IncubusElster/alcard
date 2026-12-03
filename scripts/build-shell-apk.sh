@@ -6,7 +6,7 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
 PROFILE="${2:-all}"
-case "$PROFILE" in shell|camera|polkit|lock|session|all) ;; *) echo 'Expected shell|camera|polkit|lock|session|all' >&2; exit 2 ;; esac
+case "$PROFILE" in apk-ostree|shell|camera|polkit|lock|session|all) ;; *) echo 'Expected apk-ostree|shell|camera|polkit|lock|session|all' >&2; exit 2 ;; esac
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 check() {
@@ -21,7 +21,9 @@ check() {
         command -v "$tool" >/dev/null || fail "Missing $tool"
     done
     apk info -e alpine-sdk >/dev/null || fail 'Install alpine-sdk in the build environment'
-    pkg-config --exists xkbcommon || fail 'Install libxkbcommon-dev'
+    if [[ "$PROFILE" != apk-ostree ]]; then
+        pkg-config --exists xkbcommon || fail 'Install libxkbcommon-dev'
+    fi
     if [[ "$PROFILE" == camera || "$PROFILE" == all ]]; then
         pkg-config --exists gstreamer-base-1.0 || fail 'Install gstreamer-dev for Camera'
     fi
@@ -62,6 +64,7 @@ check() {
 build_one() {
     local profile="$1" package version apk_file work
     case "$profile" in
+        apk-ostree) package=apk-ostree ;;
         shell) package=alcard-shell ;;
         camera) package=alcard-camera ;;
         polkit) package=alcard-polkit-agent ;;
@@ -114,5 +117,5 @@ case "${1:-}" in
             build_one "$PROFILE"
         fi
         ;;
-    *) fail 'Usage: build-shell-apk.sh check|build [shell|camera|polkit|lock|session|all]' ;;
+    *) fail 'Usage: build-shell-apk.sh check|build [apk-ostree|shell|camera|polkit|lock|session|all]' ;;
 esac

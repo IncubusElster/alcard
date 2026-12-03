@@ -2,13 +2,13 @@
 
 **Language:** English · [Русский](../ru/installation.md)
 
-> Scope: current source tree · Updated: 2026-12-01
+> Scope: current source tree · Updated: 2026-12-03
 
-Alcard targets Alpine 3.24 aarch64 on Cardputer Zero. The source implements a full initial image and three installation modes. Physical Cardputer boot, display, keyboard and device acceptance remain open; a successful package or VM check is not a hardware result. Use [Building](building.md) for the complete build sequence and [Boot and updates](boot-updates.md) for the disk layout and recovery limitations.
+Alcard targets Alpine 3.24 aarch64 on Cardputer Zero. Standard v5 supports Classic and Atomic; the v5 Lite builder produces Classic. Boot, the built-in display, keyboard selection and a signed Atomic update have been exercised on standard v5. Fresh installation of the current recipe remains a separate hardware test. See [Building](building.md) and [Boot and updates](boot-updates.md).
 
 ## Write the image to microSD
 
-Keep the original factory card available for comparison and use a separate card for the first Alcard boot. Build and verify the required profile using [Building](building.md); the QEMU image is not a Cardputer image. A standard v5 image is used below. For Lite, substitute `alcard-zero-v5-lite-0.1.0` in both filenames.
+Keep the original factory card available for comparison and use a separate card for the first Alcard boot. Build and verify the required profile using [Building](building.md); the QEMU image is not a Cardputer image. A standard v5 image is used below. For Lite, substitute `alcard-zero-v5-lite-0.1.0` in both filenames. For Alcard Atomic on standard v5, use the matching `alcard-atomic-zero-v5-<Alpine>-<revision>` image and checksum in both steps.
 
 On the Linux host, inspect the card and verify the built image:
 
@@ -37,7 +37,7 @@ The first boot runs the OpenRC service `alcard-growroot` before normal login. It
 
 The service checks the expected Alcard MBR layout and the mounted `ALCARDROOT` filesystem before making changes. An unsupported layout or a resize failure is recorded without preventing boot. It does not reboot the device automatically. If the kernel cannot update the mounted partition's size immediately, a normal reboot allows the next service run to finish growing ext4. An interrupted filesystem resize is retried rather than hidden behind an already-completed marker.
 
-After ROOT expansion, OpenRC enables a 4 GiB swap file at `/alcard.swap` in all three installation modes. Creating it requires 4 GiB plus 256 MiB free on ROOT. On a smaller or full card the system boots without it and tries again on the next boot. Check `cat /proc/swaps` and `df -h /`. Diagnostic details and the supported retry route are in [Boot and updates](boot-updates.md).
+After ROOT expansion, OpenRC enables a 4 GiB swap file at `/alcard.swap` on classic or `/var/alcard.swap` on Atomic in all three installation modes. Creating it requires 4 GiB plus 256 MiB free on ROOT. On a smaller or full card the system boots without it and tries again on the next boot. Check `cat /proc/swaps`. Use `df -h /` on Classic or `df -h /sysroot` on Atomic for the physical ROOT filesystem. Diagnostic details and the supported retry route are in [Boot and updates](boot-updates.md).
 
 ## Initial image and available modes
 
@@ -49,7 +49,7 @@ The initial image contains Hello/Settings, console fonts and keyboard layouts, t
 | Graphics Minimal | `graphics_minimal` | `labwc` | greetd/agreety → PAM/elogind → labwc with fullscreen Foot |
 | Console | `console` | `console` | getty/login → ordinary login shell; optional graphical/login packages removed |
 
-Hello initially selects the first available mode in this order: Graphics, Graphics Minimal, Console. A user's explicit available choice survives a refresh of the checks. Unavailable choices cannot be submitted. The frontend and privileged backend independently check installed packages, executables, ownership, modes and the required PAM components. The backend repeats the check before changing accounts and before saving the selected session.
+Hello initially selects the first available mode in this order: Graphics, Graphics Minimal, Console. A user's explicit available choice survives a refresh of the checks. Unavailable choices cannot be submitted. The frontend and privileged backend independently check installed packages, executables, ownership, modes and the required PAM components. The backend repeats the check before changing accounts and before saving the selected session. When Atomic selects another signed profile, its own session components become available on the next boot. Hello verifies that the transactional client is available before applying that choice.
 
 The older serialized plan value `graphical` still means Graphics Minimal. A saved `labwc` value still launches Foot; an upgrade does not silently reinterpret it as Shell. `start-session` accepts only the three saved values above. A missing selection defaults to Console; an unknown value is rejected.
 
@@ -67,8 +67,8 @@ Hello contains six steps:
 
 1. **Welcome:** system language EN/RU/ES and keyboard selection. Original US is mandatory and first; RU, ES and DE are optional additions.
 2. **Account and security:** username, display name, user password and confirmation, doas choice, optional root password and confirmation. At least one administrative route must remain available.
-3. **Network:** Ethernet state, Wi-Fi discovery and optional connection through NetworkManager. The strongest available signal for each SSID determines its position. The list scrolls with the selection. Selecting a network opens a masked password field. Skipping network setup is supported.
-4. **Date and time:** timezone and optional NTP.
+3. **Network:** Ethernet state, Wi-Fi discovery and optional connection through NetworkManager. The strongest available signal for each SSID determines its position. The list scrolls with the selection. Selecting a network opens a masked password field. In Hello r19, Tab shows or hides the current entry. Each new entry starts masked. Skipping network setup is supported.
+4. **Date and time:** timezone and optional NTP. With the timezone highlighted, press 5 or Space for the installed zone list, F/X to move, Enter to select, and Esc to cancel. Press 6 on the time page for direct entry. Hello r18 on the rc2 card uses 5 for direct entry.
 5. **Session:** one of the three available installation modes.
 6. **Review and finish:** a summary without secrets, followed by a real apply operation.
 
@@ -80,9 +80,21 @@ Automatic arming is restricted to a fresh system without a usable administrator 
 
 ## What Console removes and retains
 
-Before completing Console setup, the backend removes installed members of this fixed list with `apk del`:
+On a fresh Atomic image, Hello runs before the first login. The backend checks `/run/ostree-booted` and the profile file `/usr/lib/alcard/default-session`, then runs `apk-ostree rebase PROFILE --cache-only` against the on-card factory repository. All three choices work offline. If the selected session changes, Hello completes account setup and requests a reboot. Accounts, home files and saved NetworkManager connections survive the switch.
+
+| Hello | Atomic profile | Installed session |
+| --- | --- | --- |
+| Console | `alcard-base` | getty, TUI Settings and networking |
+| Graphics Minimal | `alcard-console` | labwc and Foot |
+| Graphics | `alcard-shell` | Alcard Shell with the graphical agents and the Foot fallback |
+
+To switch later, sign in as the Hello administrator and run `apk-ostree rebase alcard-console`, inspect `apk-ostree status` and reboot. Short names follow the selected profile remote and branch prefix. An explicit `REMOTE:BRANCH` selects another source. Local package requests carry forward. U-Boot entry 0 starts the selected deployment and entry 1 the previous one. After an ordinary upgrade and reboot, these are the two normal deployments. FAT recovery starts the kernel and initramfs from FAT and uses the pinned factory deployment on ext4. Once the factory version leaves the normal pair, it appears as a third deployment marked `[pinned]` in `apk-ostree status`.
+
+Classic Alcard removes the following installed packages with `apk del` when Hello selects Console.
 
 ```text
+alcard-meshterm
+alcard-camera
 alcard-desktop-shell
 alcard-shell
 alcard-polkit-agent
@@ -93,15 +105,38 @@ greetd-agreety
 greetd
 ```
 
-It verifies that all eight direct packages are absent, lets APK resolve unused dependencies, and then saves `console`. It does not manually prune shared libraries or the BSP. An interrupted retry skips packages already removed. Only a known dangling elogind default-runlevel link is removed by this cleanup.
+Classic Hello checks that the listed packages are absent. It lets APK resolve unused dependencies and saves `console`. It does not manually prune shared libraries or the BSP. An interrupted retry skips packages already removed. Only a known dangling elogind default-runlevel link is removed by this cleanup.
 
 Hello/Settings, console fonts, keyboard, account tools, device management, system D-Bus and NetworkManager remain available. BlueZ is also a dependency of the console-capable Hello/Settings package. Removing the graphical stack therefore does not remove normal Settings or networking. The `alcard-hello` package does not depend on greetd, labwc, Foot or Shell.
 
-Both graphical choices retain the full installed package set. Graphics Minimal preserves Shell packages for inspection and repair, although its own profile does not depend on Shell. Choosing the fallback does not perform a reset, and a failed Graphics session does not automatically switch to it.
+On classic Alcard both graphical choices retain the full installed package set. Graphics Minimal preserves Shell packages for inspection and repair, although its own profile does not depend on Shell. Choosing the fallback does not perform a reset, and a failed Graphics session does not automatically switch to it.
+
+## SSH and Flatpak
+
+Both the classic image and each current Atomic profile include OpenSSH. On the Network page of Hello, select **Enable SSH** to start the server and enable it on later boots. The checkbox starts clear on a normal installation. Connect with the account created in Hello. The first start generates the device's host keys. An upgrade preserves the installed system's SSH configuration.
+
+From rc4, each current base profile contains the full Alpine `openssh` package, including the outgoing SSH client and SFTP server. If an older card explicitly requested `openssh`, use `apk-ostree upgrade --uninstall=openssh` when moving to this base to retire that request in the same deployment.
+
+Graphics includes the Alpine Flatpak client. User installations live under the user's home directory. Shell searches both user and system Flatpak desktop exports. Install the aarch64 runtime required by the application's manifest from the chosen Flatpak repository. The image ships without game assets or a preloaded application runtime.
+
+## Enable SSH after Hello
+
+On current Classic and Atomic installations, use the following commands in a local administrator terminal if you left **Enable SSH** clear in Hello:
+
+```sh
+doas rc-update add sshd default
+doas rc-service sshd start
+ip -4 addr show
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+OpenRC generates the host keys at first start. Connect as the ordinary Hello user and check the host fingerprint against the device.
+
+Older factory rc2 images shipped without sshd. On such a card, layer `openssh-server openssh-server-common-openrc` through its privileged apk-ostree client, reboot into the new deployment, then enable the service as above.
 
 ## Who owns login and the session
 
-`tty1-dispatch` is the sole inittab owner of tty1: pending Hello first, then greetd/agreety when installed, otherwise getty. A separate greetd OpenRC service must not compete for the same VT. Agreety runs the fixed `/usr/libexec/alcard/start-session`; arbitrary commands are not read from the saved selection.
+`tty1-dispatch` is the sole inittab owner of tty1: pending Hello first, then getty for Console or greetd/agreety for an installed graphical session. A separate greetd OpenRC service must not compete for the same VT. Agreety runs the fixed `/usr/libexec/alcard/start-session`; arbitrary commands are not read from the saved selection.
 
 Graphical user login uses the `alcard-greetd` PAM service. Distribution auth/account/password checks remain in place; required `pam_elogind.so type=wayland` opens the actual graphical login session before the launcher starts. The greeter uses the distribution `greetd` PAM service. The unprivileged `greeter` account has a locked password, `/sbin/nologin` and no password aging/account expiry.
 
@@ -124,7 +159,7 @@ foot --check-config --config=/etc/alcard/foot.ini
 fc-match 'Alcard Pixel:style=Regular:pixelsize=8'
 ```
 
-For diagnosis in an already configured isolated Alpine guest, root can select the installed fallback:
+On Atomic, use `apk-ostree rebase alcard-console --reboot` to switch to Foot. In a configured classic VM, root can select the installed diagnostic session as follows.
 
 ```sh
 mkdir -p /etc/alcard

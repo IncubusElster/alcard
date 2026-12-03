@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+description="Alcard atomic deployment service"
+depend() {
+    need dbus localmount
+}
+start() {
+    ebegin "Activating apk-ostreed"
+    dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.StartServiceByName string:org.alcard.ApkOstree1 uint32:0 >/dev/null
+    eend $?
+}

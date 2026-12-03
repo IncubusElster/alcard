@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/overview.md)
 
-> Scope: current source tree · Updated: 2026-12-01
+> Scope: current source tree · Updated: 2026-12-03
 
 Alcard is a compact Alpine Linux distribution and desktop environment for the **M5Stack Cardputer Zero**. It combines board integration, signed APK packages, persistent microSD images, first-run setup, a terminal settings application and a keyboard-oriented Wayland shell. The initial target is the aarch64 CM0/RP3A0 platform with 512 MiB RAM and the built-in 320×170 display.
 
@@ -10,28 +10,28 @@ Alcard is a compact Alpine Linux distribution and desktop environment for the **
 
 ## Supported installation modes
 
-Hello offers three modes from the same installation image. The saved session value is an implementation detail with a defined meaning:
+Hello offers three session choices in each edition. The saved value identifies the login session:
 
 | Hello choice | Saved value | Session after setup |
 | --- | --- | --- |
 | Graphics | `alcard-shell` | labwc, Alcard Shell, graphical polkit-agent and the supervised user session |
 | Graphics Minimal | `labwc` | labwc and Foot as the diagnostic graphical session |
-| Console | `console` | Regular TTY login; first-run finalization removes the fixed graphical/login package set |
+| Console | `console` | Regular TTY login with terminal Settings and networking |
 
-Both graphical choices retain the Shell and fallback packages. Console retains terminal settings, networking, keyboard support and the board base. A fallback Foot session remains available as a distinct installed profile; an automatic change from a broken Shell session to Foot is not implemented. See [installation and recovery](installation.md).
+Classic keeps both graphical package sets for either graphical choice and removes them for Console. Atomic selects a signed branch: `alcard-shell` for Graphics, `alcard-console` for Graphics Minimal (Foot) or `alcard-base` for Console. On Atomic you can switch later with `apk-ostree rebase`. See [installation and recovery](installation.md).
 
 ## Current implementation
 
 | Area | Implemented state | Acceptance boundary |
 | --- | --- | --- |
-| Board integration | Pinned Raspberry Pi kernel, vendor modules, display firmware generation and v5/v5-lite profiles | Package/ABI/isolated-install checks are automated; physical board operation is still open |
+| Board integration | Pinned Raspberry Pi kernel, vendor modules, display firmware and v5/v5-lite profiles | Standard v5 boots with the built-in LCD and keyboard. Peripherals and Lite have separate [hardware checks](hardware.md). |
 | Setup | `alcard-settings --hello`, account/admin policy, language, keyboard, time, networking and session selection; root-only `alcard-setupd` | Hello/login/reboot scenarios are included in the manual acceptance path |
-| Everyday settings | Eight Ratatui sections in ordinary `alcard-settings`; one system-language setting; shared settings core | Source checks are automated; focused installed-system acceptance is pending |
-| Networking | NetworkManager owns Wi-Fi, Ethernet and saved profiles in Hello and Settings; Bluetooth management uses BlueZ | Actual adapters, RF operations and persistence on Cardputer need device acceptance |
+| Everyday settings | Eight Ratatui sections, one system language and shared operations | Installed Settings and NetworkManager scenarios passed on the documented VM baseline. [Verification scope](status.md) |
+| Networking | NetworkManager manages Wi-Fi, Ethernet and saved profiles. Bluetooth management uses BlueZ. | Standard v5 has joined Wi-Fi. Fresh-card reconnection and physical Bluetooth pairing remain open. |
 | Desktop | Application menu, Recent/windows, notifications, themes, application search, quick settings and system actions | Native/compositor and installed-package scenarios are included in manual acceptance |
 | Authentication | Separate graphical polkit-agent and PAM-backed native session locker; greetd/PAM/elogind login | Real PAM/polkit/compositor and VM recovery need their corresponding acceptance stages |
 | Display, audio and power | Idle lock/output power, brightness controls, PipeWire/WirePlumber volume/mute, sleep coordination and battery policy | Real isolated audio/compositor tests are distinguished from simulated sysfs/login1 and physical power operations |
-| Images and updates | Persistent ext4 ROOT and one FAT boot partition; signed local APK output | Public Alcard APK channel, automatic BOOT activation/rollback and physical image acceptance are unfinished |
+| Images and updates | Persistent ext4 ROOT and one FAT boot partition; signed local APK output | Experimental APK and Atomic channel available. Fresh-card enrollment, automatic BOOT activation/rollback and physical image acceptance remain open |
 | Handheld applications | Camera and the MeshTerm terminal launcher | Physical v5 camera and LoRa-1262 checks are described in [hardware](hardware.md). |
 | GUI Settings | Planned separate graphical application using the same operations as TUI | Not implemented; Shell quick settings are a different existing interface |
 

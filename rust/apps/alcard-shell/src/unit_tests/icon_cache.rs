@@ -216,7 +216,11 @@ fn paths_files_and_fifo_are_rejected_without_blocking() {
     assert!(read_png(&valid).is_some());
     let linked = temp.0.join("link.png");
     symlink(&valid, &linked).unwrap();
-    assert!(read_png(&linked).is_none());
+    assert!(read_png(&linked).is_some());
+    assert!(read_png(&temp.0.join("missing.png")).is_none());
+    let loop_link = temp.0.join("loop.png");
+    symlink("loop.png", &loop_link).unwrap();
+    assert!(read_png(&loop_link).is_none());
     assert!(read_png(&temp.0).is_none());
     let huge = temp.0.join("huge.png");
     fs::File::create(&huge)
@@ -226,13 +230,15 @@ fn paths_files_and_fifo_are_rejected_without_blocking() {
     assert!(read_png(&huge).is_none());
 
     let fifo = temp.0.join("pipe.png");
+    let fifo_link = temp.0.join("linked-fifo.png");
+    symlink(&fifo, &fifo_link).unwrap();
     let c_path = CString::new(fifo.as_os_str().as_bytes()).unwrap();
     // SAFETY: c_path is a valid, NUL-terminated temporary path; mkfifo
     // creates only this test's FIFO with owner-only permissions.
     assert_eq!(unsafe { nix::libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
     let (send, receive) = mpsc::channel();
     thread::spawn(move || {
-        let _ = send.send(read_png(&fifo).is_none());
+        let _ = send.send(read_png(&fifo).is_none() && read_png(&fifo_link).is_none());
     });
     assert!(receive
         .recv_timeout(Duration::from_secs(2))
@@ -351,4 +357,41 @@ fn artwork_uses_exact_native_dimensions_and_falls_back_per_file() {
         art.get("classic", name.into(), 16, 16).unwrap().pixels()[0].red(),
         42
     );
+}
+
+#[test]
+fn flatpak_export_and_system_camera_survive_the_session_search_order() {
+    let temp = Temp::new();
+    let exports = temp.0.join("flatpak/exports/share");
+    let user = temp.0.join("user");
+    let system = temp.0.join("usr/share");
+    let dirs = std::env::join_paths([
+        exports.clone(),
+        temp.0.join("system-flatpak"),
+        temp.0.join("usr/local/share"),
+        system.clone(),
+    ])
+    .unwrap();
+    let roots = SearchRoots::from_dirs(None, Some(user), &dirs);
+    let camera = temp.write(
+        "usr/share/icons/hicolor/24x24/apps/alcard-camera.png",
+        include_bytes!("../../../../../assets/icons/apps/alcard-camera.png"),
+    );
+    assert!(camera.is_file());
+    temp.write(
+        "flatpak/app/release/icon.png",
+        &rgba(32, 32, [24, 64, 128, 255]),
+    );
+    let export = exports.join("icons/hicolor/32x32/apps");
+    fs::create_dir_all(&export).unwrap();
+    symlink(
+        "../../../../../../app/release/icon.png",
+        export.join("local.opengalaxy.OpenGalaxy.png"),
+    )
+    .unwrap();
+    assert!(roots.load(IconSource::Named("alcard-camera"), 24).is_some());
+    let icon = roots
+        .load(IconSource::Named("local.opengalaxy.OpenGalaxy"), 16)
+        .unwrap();
+    assert_eq!(icon.pixels()[0].blue(), 128);
 }

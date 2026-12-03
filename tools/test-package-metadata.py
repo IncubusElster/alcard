@@ -28,6 +28,17 @@ def main():
         shutil.copytree(ROOT / "packaging/apk", root / "packaging/apk")
         recipes = root / "packaging/apk"
 
+        # The VM must reject a stale APK even if the artifact has the right count.
+        artifacts = root / "artifacts"
+        artifacts.mkdir()
+        for name in GROUPS["user"]:
+            (artifacts / current[name].filename).touch()
+        check = [sys.executable, ROOT / "tools/package_metadata.py", "--root", root,
+                 "check-archives", "user", artifacts]
+        subprocess.run(check, check=True)
+        (artifacts / current["alcard-hello"].filename).rename(artifacts / "alcard-hello-old.apk")
+        assert subprocess.run(check, capture_output=True).returncode != 0
+
         # A valid version bump must change both the chosen filename and the
         # deterministic archive prefix, without a second version declaration.
         recipe = recipes / "alcard-desktop-shell/APKBUILD"

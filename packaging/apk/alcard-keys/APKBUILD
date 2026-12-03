@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=alcard-keys
+pkgver=0.1.0
+pkgrel=0
+pkgdesc="Alcard APK and OSTree release verification keys"
+url="https://github.com/IncubusElster/alcard"
+arch="noarch"
+license="GPL-3.0-or-later"
+depends="alpine-keys"
+options="!check !strip"
+source="elster-6af75a24.rsa.pub alcard-rc.pub"
+
+package() {
+    install -Dm644 "$srcdir/elster-6af75a24.rsa.pub" "$pkgdir/etc/apk/keys/elster-6af75a24.rsa.pub"
+    install -Dm644 "$srcdir/alcard-rc.pub" "$pkgdir/etc/apk-ostree/keys/alcard-rc.keys"
+    ln -s alcard-rc.keys "$pkgdir/etc/apk-ostree/keys/alcard-rc.pub"
+}
+sha512sums="
+b7e1a4a8aadac59af45d6c695e165fb301290f4af17e46bcbb1ebb2e1258a29504b1a36371c1c914002fe126be44d00c84bfdffcf5f6ef75af0fb1c5a8fc2e7d  elster-6af75a24.rsa.pub
+ec21e72e6d37979e930d10260cd6a6d1bafa6750ade274d7828fe02e3bc402026bf91cd7377851a05fe5a0dc0ffc277eb7ee04fef1b1c802a99d864b81f49abb  alcard-rc.pub
+"

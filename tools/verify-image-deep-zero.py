@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deep, read-only Alcard image verification (no loop/mount, no hardware access).
 
-Extracts the fourth MBR partition into a disposable regular file, checks ext4
+Extracts the second MBR partition into a disposable regular file, checks ext4
 with e2fsck, reads files with debugfs, and inspects the FAT initramfs archive.
 Runs on the Alpine ARM64 image-builder container, not on Cardputer hardware.
 """
@@ -19,7 +19,7 @@ import tempfile
 import uuid
 
 from package_metadata import Catalog, GROUPS
-from image_identity import BOOT_FILES, SSH_CONFIG, public_key, validate_root
+from image_identity import boot_files, SSH_CONFIG, public_key, validate_root
 
 SECTOR = 512
 CATALOG = Catalog()
@@ -284,6 +284,26 @@ def profile_valid(text, profile):
                "Lite enables absent IMU/camera")
 
 
+def check_uboot_payload(fs, config, recovery, hashes):
+    direct = ["[all]", "arm_64bit=1", "kernel=vmlinuz-rpi",
+              "initramfs initramfs-rpi followkernel", "include alcard.cfg"]
+    ensure(recovery.splitlines() == direct, "BOOT: invalid direct recovery configuration")
+    ensure(config.splitlines() == [direct[0], direct[1], "kernel=alcard-uboot.bin",
+                                   "auto_initramfs=0", direct[-1]],
+           "BOOT: invalid v5 U-Boot configuration")
+    sources = {
+        "alcard-uboot.bin": "/usr/share/u-boot/rpi_arm64/u-boot.bin",
+        "boot.scr": "/usr/share/alcard/boot/boot.scr",
+        "alcard-menu.img": "/usr/share/alcard/boot/menu.img",
+        "vmlinuz-rpi": f"/boot/alcard/{ABI}/vmlinuz-rpi",
+        "initramfs-rpi": f"/boot/alcard/{ABI}/initramfs-rpi",
+    }
+    for name, path in sources.items():
+        data = fs.cat(path)
+        ensure(data and hashlib.sha256(data).hexdigest() == hashes[name],
+               f"BOOT: ext4 {path} differs from FAT {name}")
+
+
 def check_boot(image, parts, profile, fs, temp, identity, root_uuid):
     start = parts[0][0]
     with image.open("rb") as stream:
@@ -291,7 +311,7 @@ def check_boot(image, parts, profile, fs, temp, identity, root_uuid):
         label = stream.read(11).rstrip(b" ")
     ensure(label == b"ALCARDBOOT",
            "BOOT: wrong Alcard volume label for growroot")
-    for name in BOOT_FILES:
+    for name in boot_files(profile):
         expected = identity.get("boot_sha256", {}).get(name)
         ensure(isinstance(expected, str) and re.fullmatch(r"[a-f0-9]{64}", expected),
                f"Missing boot payload digest: {name}")
@@ -310,6 +330,15 @@ def check_boot(image, parts, profile, fs, temp, identity, root_uuid):
     ensure("rootfstype=ext4" in cmdline and "rootwait" in cmdline,
            "BOOT: incomplete ext4/rootwait options")
     if profile == "v5":
+        check_uboot_payload(fs, config, fat_text(image, start, "/config-direct.txt"),
+                            identity["boot_sha256"])
+        ensure(identity["boot_sha256"]["tryboot.txt"] == identity["boot_sha256"]["config-direct.txt"],
+               "BOOT: one-shot direct configuration differs from recovery copy")
+        for path in ("extlinux/extlinux.conf", "boot/extlinux/extlinux.conf", "boot.scr.uimg",
+                     "boot/boot.scr", "boot/boot.scr.uimg", "autoboot.txt"):
+            ensure(subprocess.run(["mdir", "-i", f"{image}@@{start}", f"::/{path}"],
+                                  capture_output=True).returncode != 0,
+                   f"BOOT: conflicting boot selector {path}")
         ensure("fbcon=map:0" in cmdline.split(), "BOOT: missing v5 panel console mapping")
         ensure("dtoverlay=vc4-kms-v3d,cma-128" in board.splitlines(),
                "BOOT: missing standard v5 VC4 overlay")
@@ -382,8 +411,13 @@ def inspect_root(fs, profile, identity, variant):
                 elif line.startswith("R:") and directory == "usr/bin" and line[2:] in audio_owners:
                     audio_owners[line[2:]].append(fields["P"])
     expected_packages = {"alpine-base": None, "linux-rpi": CATALOG.kernel_version}
+    if profile == "v5":
+        for pin in CATALOG[active].dependencies:
+            if pin.startswith("u-boot-raspberrypi="):
+                name, version = pin.split("=", 1)
+                expected_packages[name] = version
     expected_packages.update(CATALOG.versions((
-        "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
+        "alcard-keys", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
         "alcard-bsp-zero", active, *GROUPS["user"],
     )))
     for package, version in expected_packages.items():
@@ -399,7 +433,7 @@ def inspect_root(fs, profile, identity, variant):
         ensure(package in packages, f"Full image is missing {package}")
     ensure(identity.get("packages") == packages, "Installed APK versions differ from provenance")
     for package, version in CATALOG.versions((
-            "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
+            "alcard-keys", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
             "alcard-bsp-zero", active, *GROUPS["user"],
     )).items():
         entry = identity.get("local_apks", {}).get(package, {})
@@ -469,9 +503,10 @@ def inspect_root(fs, profile, identity, variant):
         ensure(any(fs.stat(folder + command, required=False) is not None
                    for folder in ("/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/")),
                f"Missing storage executable: {command}")
+    verify_release_keys(fs, "/etc")
     expected_world = {CATALOG[name].pin for name in GROUPS["session-roots"]}
     expected_world.update({
-        "greetd", "greetd-agreety",
+        "alcard-keys", "greetd", "greetd-agreety",
         "eudev", "eudev-openrc", "udev-init-scripts-openrc",
     })
     ensure(expected_world <= world,
@@ -572,6 +607,8 @@ def inspect_root(fs, profile, identity, variant):
     ensure(uid_zero == ["root"], "Unexpected UID 0 account in fresh image")
     ssh_enabled = identity.get("developer_ssh")
     ensure(type(ssh_enabled) is bool, "Missing explicit developer SSH policy")
+    ensure({"openssh", "openssh-client-default", "openssh-sftp-server", "openssh-server", "openssh-server-common-openrc", "flatpak"} <= packages.keys(),
+           "Missing SSH server, sshd OpenRC service or Graphics Flatpak support")
     if ssh_enabled:
         ensure(variant == "developer", "SSH is only supported in an explicit developer image")
         ensure("openssh-server" in packages and "openssh-server-common-openrc" in packages,
@@ -585,7 +622,6 @@ def inspect_root(fs, profile, identity, variant):
                and re.search(r"\bMode:\s*0600\b", metadata)
                and re.search(r"\bUser:\s*0\b", metadata), "Unsafe developer authorized_keys")
     else:
-        ensure("openssh-server" not in packages, "Unexpected SSH server in image")
         ensure(fs.stat("/root/.ssh/authorized_keys", required=False) is None,
                "Unexpected preloaded root SSH key")
         for level in ("sysinit", "boot", "default"):
@@ -648,15 +684,121 @@ def inspect_initramfs(file, temp):
     return warnings
 
 
+def verify_release_keys(fs, etc):
+    recipe = CATALOG.root / "packaging/apk/alcard-keys"
+    for rsa_key in recipe.glob("*.rsa.pub"):
+        ensure(fs.cat(f"{etc}/apk/keys/{rsa_key.name}") == rsa_key.read_bytes(),
+               f"Incorrect APK release key: {rsa_key.name}")
+    ostree_key = etc + "/apk-ostree/keys/alcard-rc.pub"
+    ensure(fs._resolve(ostree_key) == etc + "/apk-ostree/keys/alcard-rc.keys",
+           "Incorrect OSTree release key link")
+    ensure(fs.cat(ostree_key) == (recipe / "alcard-rc.pub").read_bytes(),
+           "Incorrect OSTree release key list")
+
+
+def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
+    ensure(identity.get("edition") == "atomic" and identity.get("variant") == "normal",
+           "Expected a normal Atomic image")
+    ensure(json.loads(fs.text("/boot/alcard-image.json")) == identity, "Atomic identity mismatch")
+    rows = identity["deployments"]
+    ensure([r["role"] for r in rows] == ["0", "1"], "Expected default and reserve deployments")
+    menu = dict(line.split("=", 1) for line in fs.text("/boot/loader/uEnv.txt").splitlines())
+    for row, suffix in zip(rows, ("", "2")):
+        ensure(re.fullmatch("[0-9a-f]{64}", row["commit"]), "Invalid deployment checksum")
+        target = "/ostree/deploy/alcard/deploy/" + row["commit"] + ".0"
+        args = menu["bootargs" + suffix].split()
+        link, = [v[7:] for v in args if v.startswith("ostree=")]
+        ensure(fs._resolve(link) == target and "alcard.version=" + row["version"] in args,
+               "Wrong Atomic boot entry")
+        release = fs.text(target + "/usr/lib/os-release").splitlines()
+        ensure("VERSION_ID=" + row["version"] in release and "VARIANT_ID=atomic" in release,
+               "Wrong Atomic edition or version")
+        validate_root(fs.text(target + "/etc/shadow"), "normal")
+        installed = fs.text(target + "/usr/lib/apk/db/installed")
+        for key_type in ("rsa", "ecdsa", "ed25519"):
+            ensure(fs.lstat(f"{target}/etc/ssh/ssh_host_{key_type}_key", required=False) is None,
+                   "Atomic image contains a host private key")
+        ensure(fs.lstat(target + "/etc/runlevels/default/sshd", required=False) is None,
+               "SSH already enabled in factory checkout")
+        if row["role"] == "0":
+            ensure("alcard-keys" in fs.text(target + "/etc/apk/world").splitlines(),
+                   "Missing alcard-keys in active Atomic APK world")
+            verify_release_keys(fs, target + "/etc")
+            ensure(f"P:alcard-keys\nV:{CATALOG['alcard-keys'].version}\n" in installed,
+                   "Wrong installed Atomic key package")
+            for name in ("openssh", "openssh-client-default", "openssh-sftp-server", "openssh-server", "openssh-server-common-openrc", "flatpak"):
+                ensure(f"P:{name}\n" in installed, "Missing Atomic package: " + name)
+        for name in ("apk-ostree", "apk-ostree-oci", "alcard-hello", "alcard-board-zero-v5"):
+            if row["role"] == "1":
+                ensure(f"P:{name}\n" in installed, "Missing recovery package: " + name)
+                continue
+            ensure(f"P:{name}\nV:{CATALOG[name].version}\n" in installed,
+                   "Wrong installed Atomic package: " + name)
+        fs.stat(target + "/usr/bin/apk-ostree")
+        kernel_abi = fs.text(target + "/usr/share/kernel/rpi/kernel.release").strip()
+        ensure(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]*", kernel_abi),
+               "Invalid kernel ABI in deployed tree")
+        if row["role"] == "0":
+            ensure(kernel_abi == ABI, "Active deployment has the wrong kernel ABI")
+        for var, file in (("kernel_image", "vmlinuz"), ("ramdisk_image", "initramfs.img")):
+            data = fs.cat(menu[var + suffix])
+            ensure(data and data == fs.cat(f"{target}/usr/lib/modules/{kernel_abi}/{file}"),
+                   "Atomic boot payload differs from deployment")
+    profiles = identity["profiles"]
+    ensure(set(profiles) == {"alcard-shell", "alcard-console", "alcard-base"} and
+           len(set(profiles.values())) == 3 and profiles["alcard-shell"] == rows[0]["commit"],
+           "Expected three separate offline Atomic profiles")
+    ensure('"/sysroot/ostree/alcard-factory.pub"' in fs.lstat(target + "/usr/etc/apk-ostree/keys/factory.pub"),
+           "Deployment must trust the factory key installed with the card")
+    ensure(hashlib.sha256(fs.cat("/ostree/alcard-factory.pub")).hexdigest()
+           == identity["factory_key_sha256"], "Wrong factory signing key")
+    for profile, commit in profiles.items():
+        branch = "releases/v5/" + profile
+        ensure(fs.text("/ostree/alcard-factory-repo/refs/heads/" + branch).strip() == commit
+               and fs.text("/ostree/repo/refs/remotes/factory/" + branch).strip() == commit,
+               "Offline factory repository or cached profile mismatch")
+    ensure("refspec=factory:releases/v5/alcard-shell" in fs.text(target + ".origin").splitlines(),
+           "Factory recovery has the wrong update origin")
+    ensure(fs._resolve("/ostree/alcard-factory") == target, "Factory recovery checkout mismatch")
+    ensure("pinned=true" in fs.text(target + ".origin").splitlines(), "Factory checkout is unpinned")
+    fat_start = parts[0][0]
+    for name in (*boot_files("v5"), "cmdline-recovery.txt"):
+        file = temp / "payload"
+        fat_copy(img, fat_start, "/" + name, file)
+        ensure(hashlib.sha256(file.read_bytes()).hexdigest() == identity["boot_sha256"][name],
+               "Wrong Atomic FAT payload: " + name)
+        file.unlink()
+    direct = fat_text(img, fat_start, "/config-direct.txt")
+    ensure("cmdline=cmdline-recovery.txt" in direct.splitlines() and
+           direct == fat_text(img, fat_start, "/tryboot.txt"), "Missing direct recovery configuration")
+    ensure("kernel=alcard-uboot.bin" in fat_text(img, fat_start, "/config.txt").splitlines(),
+           "U-Boot is not the default")
+    ordinary = fat_text(img, fat_start, "/cmdline.txt").split()
+    recovery = fat_text(img, fat_start, "/cmdline-recovery.txt").split()
+    ensure(f"root=UUID={root_uuid}" in ordinary and not any(v.startswith("ostree=") for v in ordinary)
+           and recovery == ordinary + ["rootflags=rw", "ostree=/ostree/alcard-factory", "alcard.boot=fat"],
+           "Wrong factory recovery arguments")
+    for fat, tree in (("vmlinuz-rpi", "vmlinuz"), ("initramfs-rpi", "initramfs.img")):
+        ensure(hashlib.sha256(fs.cat(f"{target}/usr/lib/modules/{ABI}/{tree}")).hexdigest()
+               == identity["boot_sha256"][fat], "FAT recovery ABI mismatch")
+    initrd = temp / "factory-initramfs"
+    fat_copy(img, fat_start, "/initramfs-rpi", initrd)
+    warnings = inspect_initramfs(initrd, temp)
+    ensure("ostree-prepare-root" in (temp / "cpio-files.txt").read_text(), "Missing OSTree handoff")
+    print("PASS: Atomic deployments, release IDs, initramfs and pinned FAT recovery")
+    return warnings
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--profile", required=True, choices=("v5", "v5-lite"))
     parser.add_argument("--variant", default="normal", choices=("normal", "developer"))
+    parser.add_argument("--atomic", action="store_true")
     args = parser.parse_args()
     img = args.image.resolve(strict=True)
     ensure(img.is_file() and not args.image.is_symlink(), "Refusing non-regular image")
-    for cmd in ("e2fsck", "debugfs", "mcopy", "mtype", "cpio"):
+    for cmd in ("e2fsck", "debugfs", "mcopy", "mtype", "mdir", "cpio"):
         ensure(shutil.which(cmd), f"Required verifier tool is missing: {cmd}")
     manifest_path = args.image.with_suffix(".json")
     ensure(manifest_path.is_file() and not manifest_path.is_symlink(),
@@ -674,9 +816,12 @@ def main():
         root_metadata(ext4, manifest, disk_id, args.profile, parts)
         fs = Ext4(ext4)
         identity = manifest.get("identity", {})
-        warnings = inspect_root(fs, args.profile, identity, args.variant)
-        initramfs = check_boot(img, parts, args.profile, fs, temporary, identity, manifest["root_uuid"])
-        warnings.extend(inspect_initramfs(initramfs, temporary))
+        if args.atomic:
+            warnings = inspect_atomic(fs, img, parts, identity, manifest["root_uuid"], temporary)
+        else:
+            warnings = inspect_root(fs, args.profile, identity, args.variant)
+            initramfs = check_boot(img, parts, args.profile, fs, temporary, identity, manifest["root_uuid"])
+            warnings.extend(inspect_initramfs(initramfs, temporary))
         for message in warnings:
             print(f"WARN: {message}")
     print(f"PASS: deep offline verification completed for {args.profile}")

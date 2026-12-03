@@ -20,6 +20,10 @@ while /usr/sbin/alcard-setupd --needs-hello; do
     echo 'Firstboot not completed. Retry or power off.' >&2
     sleep 2
 done
+if [ -f /run/alcard-hello-reboot ] && [ -f /var/lib/alcard/hello.complete ]; then
+    sync
+    exec /sbin/reboot
+fi
 # Re-check the completed marker and use the same single-owner login path.
 # tty1 -> greetd/agreety; ttyAMA0 -> getty (QEMU serial).
 exec /usr/libexec/alcard/tty1-dispatch "$tty"

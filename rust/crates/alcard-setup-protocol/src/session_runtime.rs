@@ -177,6 +177,14 @@ fn packages(names: &[&str]) -> io::Result<()> {
 /// No writes, authentication, service start or privilege escalation. This may
 /// be called as an ordinary user; privileged apply must call it again itself.
 pub fn check(session: Session) -> io::Result<()> {
+    let vendor_session = Path::new("/usr/lib/alcard/default-session");
+    if Path::new("/run/ostree-booted").try_exists()?
+        && vendor_session.try_exists()?
+        && fs::read_to_string(vendor_session)?.trim() != session.installed_name()
+    {
+        // Another profile supplies its own session binaries after the rebase.
+        return executable("/usr/bin/apk-ostree");
+    }
     if session == Session::Console {
         first_executable(&["/sbin/getty", "/usr/sbin/getty"])?;
         executable("/usr/libexec/alcard/tty1-dispatch")?;

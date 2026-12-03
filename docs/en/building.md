@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/building.md)
 
-> Scope: current source tree · Updated: 2026-12-01
+> Scope: current source tree · Updated: 2026-12-03
 
 This is the complete path from a checkout to signed packages and an offline Cardputer image. It uses the existing build scripts and a persistent **Alpine 3.24 aarch64** Distrobox. A successful build is not physical Cardputer acceptance; see [testing](testing.md).
 
@@ -65,7 +65,7 @@ Run the following **on the host**. Root is used only inside the existing rootles
 ALCARD_KERNEL_VERSION="$(python3 tools/package_metadata.py kernel-version)"
 podman exec --user 0 alcard-arm64 apk update
 podman exec --user 0 alcard-arm64 apk add \
-  alpine-sdk bash git python3 dtc kmod \
+  alpine-sdk bash git python3 dtc kmod u-boot-tools \
   coreutils findutils grep sed tar gzip mawk \
   bc perl bison flex openssl-dev elfutils-dev \
   "linux-rpi=$ALCARD_KERNEL_VERSION" "linux-rpi-dev=$ALCARD_KERNEL_VERSION" \
@@ -120,6 +120,8 @@ exit
 
 Replace `/actual/build-user/home` before running the command. Keep private `.rsa` keys outside Git and ordinary artifacts. Keys generated for local testing are not automatically the future public release key. Package builders run as the ordinary user; they reject Cargo/abuild execution as root. `abuild -d` expects prepared dependencies rather than installing them during a build.
 
+The image build verifies input APKs with the builder’s trusted keys. The target obtains Alpine and Alcard release trust from `alpine-keys` and `alcard-keys`. To use a personal APK repository on a development card, enroll its public key separately.
+
 ## Run the static preflight
 
 From the repository root on the host:
@@ -141,6 +143,7 @@ bash build.sh firmware-check
 bash build.sh firmware
 bash build.sh boot-check
 bash build.sh boot
+bash build.sh keys
 bash build.sh bsp-check
 bash build.sh bsp
 bash build.sh board-v5-check
@@ -159,6 +162,8 @@ The module builder selects providers from the exact kernel `.config` and `Module
 `verify-bsp*` checks signatures, module ABI, firmware hashes, merged DT and relevant Kconfig. `install-verify*` uses `.alcard-local/verify/install-rootfs/` with `apk --root --usermode --no-scripts`, then checks module indexes. It exercises package resolution without modifying the host's `/boot`; it does not perform full package scripts or create a bootable image.
 
 For a QEMU-only userland exercise, the next section is sufficient; the Cardputer BSP is not the kernel used by the virtual machine.
+
+The standard v5 profile build needs native aarch64 GCC, binutils and `mkimage` from `u-boot-tools`. The signed profile depends on `u-boot-raspberrypi` and supplies the boot script and pre-Linux menu. The image builder stages the primary ext4 and recovery FAT payloads. See [boot and recovery](boot-updates.md).
 
 ## Build all eleven user/session packages
 
@@ -189,9 +194,73 @@ Release builds use committed Cargo locks and `--release --locked`. The productio
 
 Use `bash build.sh camera-apk` to rebuild just the standalone camera package.
 
+## Compose the first two OSTree releases
+
+Use the existing Alpine aarch64 builder and the signed APKs for the standard v5 Graphics profile. After a menu change, rebuild its signed profile APK with `bash build.sh board-v5`. Install the Alpine `ostree` and `patch` packages in the builder and run this command from the host:
+
+```sh
+bash build.sh apk-ostree-oci
+bash build.sh apk-ostree
+bash build.sh ostree-compose-v5
+```
+
+The command prints the directory of the verified result under `.alcard-local/ostree-v5/`. Each run creates a separate local repository (`repo/`), installed package inventory (`packages.txt`) and role-to-commit mapping (`roles.tsv`). Input APK signatures are verified. The two role commits produced by `ostree-compose-v5` are unsigned. The separate `image-atomic-v5` path signs the factory profiles. The compose uses the normal locked-root configuration. It ends before disk-image packing.
+
+Within each repository, `alcard/v5/0` designates the active release and `alcard/v5/1` the reserve. Each release has its own `VERSION_ID` in `/usr/lib/os-release` and an immutable commit checksum. The two prototype commits share the same kernel, initramfs, modules and APK database under `/usr/lib/apk/db`. The builder runs `ostree fsck`, checks the parent relationship and compares files read from both commits with the staging tree. The command also produces a deployed `sysroot/` for offline checks. Its U-Boot backend generates `boot/loader/uEnv.txt` from the same entries as `ostree admin status`. The verifier checks the kernel and initramfs selected for each role against the files in that deployment.
+
+Release IDs use the installed tree's `/etc/alpine-release` and the Alcard revision. With Alpine 3.24.4 the default pair is `3.24.4-rc6` and `3.24.4-rc5`. Set the two revisions explicitly for another pair. For example, to compose the first stable release with the last candidate as reserve:
+
+```sh
+ALCARD_ACTIVE_RELEASE=r1 ALCARD_RESERVE_RELEASE=rc6 bash build.sh ostree-compose-v5
+```
+
+To build a signed update for existing cards, set `ALCARD_PREVIOUS_RELEASE` to the absolute path of their trusted `publish-…` directory and `ALCARD_ATOMIC_SIGNING_KEY` to the private release key before running `bash build.sh image-atomic-v5`. The builder verifies the previous profile heads using that directory's public key, retains the actual Shell reserve and makes each new profile a child of its published predecessor. The archive for the new card can also serve as the update repository. Without the previous archive the builder bootstraps a separate history for a fresh card.
+
+For a small-card update server, generate the transfer delta with the Alpine publisher’s OSTree version. The rc2 client (OSTree 2025.7) reads ordinary deltas and verifies the Ed25519 signatures on commits. In the following commands, `OLD` and `NEW` are the previous and current head checksums of one profile. Repeat for each profile before publishing the summary.
+
+```sh
+ostree --repo="$REPO" static-delta generate --from="$OLD" --to="$NEW" --max-chunk-size=4 --disable-bsdiff
+ostree --repo="$REPO" summary --update
+```
+
+This produces `3.24.4-r1` on that Alpine base. The release ID belongs to the commit even if its menu position changes. APK versions and revisions still come from their APKBUILDs.
+
+In the printed output directory, inspect the release identities with the OSTree CLI:
+
+```sh
+cat roles.tsv
+ostree --repo=repo diff alcard/v5/1 alcard/v5/0
+ostree --repo=repo cat alcard/v5/0 /usr/lib/os-release
+```
+
+### Compose a customized signed release
+
+Inside an isolated Alpine builder, point the treefile at the compose repository and a signed Alpine repositories file. For example, this aarch64 tree layers jq over the active base. The automatic prefix must match the base Alpine version.
+
+```json
+{
+  "base": "alcard/v5/0",
+  "branch": "builds/custom",
+  "automatic-version-prefix": "3.24.4-rc",
+  "arch": "aarch64",
+  "repositories": "/etc/apk/repositories",
+  "packages": ["jq"]
+}
+```
+
+Save this as `release.json`. Choose a new workspace for each compose. The publish command signs the channel binding with the Ed25519 secret key supplied in `$SIGNING_KEY_FILE`. The last line exports the signed commit to a local OCI layout.
+
+```sh
+apk-ostree compose tree release.json "$COMPOSE/repo" "$WORK" --write-lockfile-to packages.lock.json
+apk-ostree compose publish "$COMPOSE/repo" releases/custom builds/custom "$SIGNING_KEY_FILE"
+apk-ostree compose build-chunked-oci "$COMPOSE/repo" releases/custom "oci:$OCI_LAYOUT:release"
+```
+
 ## Build and verify Cardputer images
 
-After both the hardware packages and the eleven user/session packages are available:
+The shared builder retains the world written by APK, including the unversioned `alcard-keys` entry. Only the selected board package is unpinned after installation. Atomic compose verifies the installed key package after pruning each profile and checks the release keys in each signed profile. The deep image verifier checks the keys in Classic and in the active Atomic deployment.
+
+Build the hardware packages, `alcard-keys` and the eleven user/session packages before building the Classic image:
 
 ```sh
 bash build.sh image-check-v5
@@ -209,9 +278,26 @@ The outputs are:
 | Standard v5 | `.alcard-local/images/alcard-zero-v5-0.1.0.img` | Matching `.json` manifest and `.img.sha256` |
 | v5 Lite | `.alcard-local/images/alcard-zero-v5-lite-0.1.0.img` | Matching `.json` manifest and `.img.sha256` |
 
-The worker recreates `.alcard-local/image-stage/`, installs Alpine with package scripts/triggers, runs `mkinitfs`, and builds one FAT partition plus one persistent ext4 ROOT. It uses regular files rather than loop devices or physical disks. A later build of the same profile replaces that profile's output. Default partition sizes and known release limitations are in [boot and updates](boot-updates.md).
+The worker creates a temporary staging directory under `.alcard-local/` for each build, installs Alpine with package scripts/triggers, runs `mkinitfs`, and builds one FAT partition plus one persistent ext4 ROOT. It uses regular files rather than loop devices or physical disks. A later build of the same profile replaces that profile's output. Default partition sizes and known release limitations are in [boot and updates](boot-updates.md).
 
 Offline verification checks SHA-256, MBR/partitions, FAT content, ext4 with `e2fsck -fn`, UUID/PARTUUID, package database/world, profiles, module indexes, firmware, service configuration and gzip/cpio initramfs. It does not prove physical boot, LCD orientation, keyboard input or recovery.
+
+## Alcard Atomic for standard v5
+
+Build the current Hello and board APKs, then the two Atomic packages. With the remaining classic image prerequisites in place, run.
+
+```sh
+bash build.sh keys
+bash build.sh hello
+bash build.sh board-v5
+bash build.sh apk-ostree-oci
+bash build.sh apk-ostree
+bash build.sh image-atomic-v5
+```
+
+The separate Atomic worker writes a normal image named `alcard-atomic-zero-v5-<Alpine>-<revision>.img` under `.alcard-local/images/` with a SHA-256 file and JSON manifest. The manifest records both deployments. The builder checks the finished ext4, U-Boot entries and factory recovery before publishing the file locally. It also prints the matching archive repository under `.alcard-local/ostree-v5/publish-*/repo`. Keep it for release publication. The classic v5 command remains `bash build.sh image-v5`.
+
+The factory repository contains `releases/v5/alcard-base`, `releases/v5/alcard-console` and `releases/v5/alcard-shell`. The builder signs all three and includes the archive, verified public key and cached refs on the card. By default it creates a disposable Ed25519 key for this build. For a release build set `ALCARD_ATOMIC_SIGNING_KEY` to the absolute path of a private OSTree Ed25519 key file accessible inside the builder (base64 of the 32-byte seed followed by its 32-byte public key). The private key stays outside the image and publication directory. For server publication retain a stable signing key across releases. See [package and Atomic hosting](packaging.md).
 
 ## QEMU alternative
 

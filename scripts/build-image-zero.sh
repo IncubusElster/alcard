@@ -4,18 +4,17 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
-WORK="$LOCAL/image-stage"
 DEST="$LOCAL/images"
 REPO="$LOCAL/packages/alcard"
 ABI="$(alcard_package kernel-abi)"
 KERNEL_VERSION="$(alcard_package kernel-version)"
 die() { echo "ERROR: $*" >&2; exit 1; }
-case "$2" in
+case "${2:-}" in
   v5) board=alcard-board-zero-v5 ;;
   v5-lite) board=alcard-board-zero-v5-lite ;;
-  *) die 'Usage: build-image-zero.sh check|build v5|v5-lite' ;;
+  *) die 'Usage: build-image-zero.sh check|build v5|v5-lite, or compose v5' ;;
 esac
-case "$1" in check|build) ;; *) die 'Unknown operation' ;; esac
+case "$1" in check|build|compose|atomic) ;; *) die 'Unknown operation' ;; esac
 case ${ALCARD_DEV_ROOT:-0} in
   0) VARIANT=normal; IMAGE_SUFFIX= ;;
   1) VARIANT=developer; IMAGE_SUFFIX=-dev ;;
@@ -23,6 +22,12 @@ case ${ALCARD_DEV_ROOT:-0} in
 esac
 [[ -z ${ALCARD_DEV_SSH_KEY:-} || "$VARIANT" == developer ]] ||
     die 'ALCARD_DEV_SSH_KEY requires ALCARD_DEV_ROOT=1'
+
+atomic_tree=false
+case "$1" in compose|atomic) atomic_tree=true ;; esac
+if [[ $atomic_tree == true && ("$2" != v5 || "$VARIANT" != normal) ]]; then
+    die 'OSTree composition requires the normal standard v5 profile'
+fi
 
 # Root is confined to the existing rootless Podman container. No host sudo.
 if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
@@ -32,40 +37,71 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
     exec podman exec --user 0 -e ALCARD_IMAGE_CONTAINER_ROOT=1 \
         -e "ALCARD_DEV_ROOT=${ALCARD_DEV_ROOT:-0}" \
         -e "ALCARD_DEV_SSH_KEY=${ALCARD_DEV_SSH_KEY:-}" \
+        -e "ALCARD_PREVIOUS_RELEASE=${ALCARD_PREVIOUS_RELEASE:-}" \
+        -e "ALCARD_ATOMIC_SIGNING_KEY=${ALCARD_ATOMIC_SIGNING_KEY:-}" \
+        -e "ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-rc6}" \
+        -e "ALCARD_RESERVE_RELEASE=${ALCARD_RESERVE_RELEASE:-rc5}" \
         -e "ALCARD_ROOT_MIB=${ALCARD_ROOT_MIB:-2048}" \
         -e "ALCARD_BOOT_MIB=${ALCARD_BOOT_MIB:-128}" \
         "$box" /bin/bash "$ROOT/scripts/build-image-zero.sh" "$1" "$2"
 fi
 [[ "$(id -u)" == 0 && "$(apk --print-arch)" == aarch64 ]] ||
     die 'Requires root within Alpine aarch64 rootless Podman container'
-for cmd in apk mkfs.vfat mkfs.ext4 mcopy mtype python3 sha256sum depmod mkinitfs du awk git; do
+if "$atomic_tree"; then
+    format_tools=(ostree patch)
+    if [[ "$1" == atomic ]]; then
+        format_tools+=(openssl mkfs.vfat mkfs.ext4 mcopy mtype mdir e2fsck debugfs cpio flock)
+    fi
+    for revision in "$ALCARD_ACTIVE_RELEASE" "$ALCARD_RESERVE_RELEASE"; do
+        [[ "$revision" =~ ^(rc|r)[1-9][0-9]*$ ]] || die "Invalid Alcard release revision: $revision"
+    done
+    [[ "$ALCARD_ACTIVE_RELEASE" != "$ALCARD_RESERVE_RELEASE" ]] || die 'Expected distinct releases'
+else
+    format_tools=(mkfs.vfat mkfs.ext4 mcopy mtype flock)
+fi
+for cmd in apk "${format_tools[@]}" python3 sha256sum depmod mkinitfs du awk git; do
     command -v "$cmd" >/dev/null || die "Missing build dependency: $cmd"
 done
 alcard_package_array USER_PACKAGES group user
-alcard_package_array ALL_APKS filename alcard-kmods-rpi alcard-firmware-zero \
+alcard_package_array ALL_APKS filename alcard-keys alcard-kmods-rpi alcard-firmware-zero \
     alcard-boot-zero alcard-bsp-zero "$board" "${USER_PACKAGES[@]}"
 alcard_package_array SESSION_PINS pin --group session-roots
 BOARD_PIN="$(alcard_package pin "$board")"
 IMAGE_VERSION="$(alcard_package pkgver "$board")"
+atomic_pins=()
+if "$atomic_tree"; then
+    alcard_package_array atomic_pins pin apk-ostree apk-ostree-oci
+    for package in apk-ostree apk-ostree-oci; do
+        ALL_APKS+=("$(alcard_package filename "$package")")
+    done
+fi
 for filename in "${ALL_APKS[@]}"; do
     apk verify "$REPO/aarch64/$filename" || die "Missing/invalid signed APK: $filename"
 done
 [[ -s "$REPO/aarch64/APKINDEX.tar.gz" || -s "$REPO/aarch64/Packages.adb" ]] ||
     die 'Missing signed local APK index'
 echo "==> Image prerequisites verified: $2"
-[[ "$1" == build ]] || exit 0
+[[ "$1" != check ]] || exit 0
 
-[[ ! -L "$WORK" && ! -L "$DEST" ]] || die 'Refusing symlinked work/output directories'
-mkdir -p "$DEST"
-rm -rf -- "$WORK"
+if "$atomic_tree"; then
+    DEST="$LOCAL/ostree-v5"
+    [[ ! -L "$DEST" ]] || die 'Refusing symlinked OSTree output directory'
+    mkdir -p "$DEST"
+    WORK=$(mktemp -d "$DEST/.compose.XXXXXXXX")
+else
+    [[ ! -L "$DEST" ]] || die 'Refusing symlinked work/output directories'
+    mkdir -p "$DEST"
+    WORK=$(mktemp -d "$LOCAL/.image-$2.XXXXXXXX")
+fi
+trap 'rm -rf -- "$WORK"' EXIT
 mkdir -p "$WORK"/{rootfs,boot}
 SYSROOT="$WORK/rootfs"
 # Alpine and Alcard APKs use both /lib and /usr/lib for modules and firmware.
 # Establish a single tree before APK extracts either set.
 mkdir -p "$SYSROOT/usr/lib"
 ln -s usr/lib "$SYSROOT/lib"
-mkdir -p "$SYSROOT/etc/apk/keys"
-cp -L /etc/apk/keys/*.pub "$SYSROOT/etc/apk/keys/" || die 'No trusted signing keys'
+# --keys-dir selects builder trust for these transactions. The target receives
+# its own release anchors from alpine-keys and alcard-keys.
 cat > "$WORK/repositories" <<EOF
 https://dl-cdn.alpinelinux.org/alpine/v3.24/main
 https://dl-cdn.alpinelinux.org/alpine/v3.24/community
@@ -81,14 +117,13 @@ apk --root "$SYSROOT" --arch aarch64 \
 apk --root "$SYSROOT" --arch aarch64 \
   --keys-dir /etc/apk/keys --repositories-file "$WORK/repositories" \
   add "linux-rpi=$KERNEL_VERSION" raspberrypi-bootloader \
-  "$BOARD_PIN" "${SESSION_PINS[@]}" \
+  alcard-keys "$BOARD_PIN" "${SESSION_PINS[@]}" \
   e2fsprogs kmod util-linux eudev eudev-openrc udev-init-scripts-openrc \
   greetd greetd-agreety ||
   die 'Real sys-mode apk installation failed'
-if [[ -n ${ALCARD_DEV_SSH_KEY:-} ]]; then
-  apk --root "$SYSROOT" --arch aarch64 \
-    --keys-dir /etc/apk/keys --repositories-file "$WORK/repositories" \
-    add openssh-server openssh-server-common-openrc || die 'Developer SSH APK installation failed'
+if "$atomic_tree"; then
+    apk --root "$SYSROOT" --arch aarch64 --keys-dir /etc/apk/keys \
+        --repositories-file "$WORK/repositories" add "${atomic_pins[@]}"
 fi
 python3 "$ROOT/tools/ensure-greetd-user.py" "$SYSROOT" ||
   die 'Could not provision isolated greetd greeter account'
@@ -110,46 +145,26 @@ for module in m5ioe1 gpio-forwarder tca8418_keypad_m5stack \
               bmi270_core bmi270_i2c bmc150_magn_bmi270 powerfail_suo; do
   [[ -s "$MODDIR/extra/alcard/$module.ko" ]] ||
     die "Target vendor kernel module absent: $module"
-  grep -Eq "(^|/)extra/alcard/$module[.]ko:" "$MODDIR/modules.dep" ||
+  grep -Eq "(^|/)extra/alcard/${module}[.]ko:" "$MODDIR/modules.dep" ||
     die "modules.dep lacks entry for $module"
 done
 echo "==> Verified depmod: 13 vendor modules and dependency indexes at /usr/lib/modules/$ABI"
-# The full image now ships labwc, Foot, greetd, fonts and runtime services.
-# Fail before image packing if the root staging tree exceeds available ext4
-# capacity. The estimate conservatively leaves 25% free for filesystem
-# metadata, logs, firstboot and apk operations.
-ROOT_MIB="$(printenv ALCARD_ROOT_MIB || echo 2048)"
-[[ "$ROOT_MIB" =~ ^[0-9]+$ && "$ROOT_MIB" -ge 1024 ]] ||
-    die "ALCARD_ROOT_MIB must be an integer >=1024 for full images"
-USED_KIB="$(du -sk "$SYSROOT" | awk '{print $1}')"
-CAPACITY_KIB=$(( ROOT_MIB * 1024 * 75 / 100 ))
-[[ "$USED_KIB" -le "$CAPACITY_KIB" ]] ||
-    die "Rootfs too large: $USED_KIB KiB, 75% of root partition is $CAPACITY_KIB KiB; increase ALCARD_ROOT_MIB"
-echo "==> Rootfs staging size $USED_KIB KiB, ext4 target $ROOT_MIB MiB"
-
+if [[ "$1" == build ]]; then
+    ROOT_MIB="${ALCARD_ROOT_MIB:-2048}"
+    [[ "$ROOT_MIB" =~ ^[0-9]+$ && "$ROOT_MIB" -ge 1024 ]] ||
+        die "ALCARD_ROOT_MIB must be an integer >=1024 for full images"
+fi
 cat > "$SYSROOT/etc/apk/repositories" <<'EOF'
 https://dl-cdn.alpinelinux.org/alpine/v3.24/main
 https://dl-cdn.alpinelinux.org/alpine/v3.24/community
-# Alcard public signed repo will be enabled after publication.
+# Enroll the experimental Alcard repository separately.
 EOF
-cat > "$SYSROOT/etc/apk/world" <<EOF
-alpine-base
-linux-rpi=$KERNEL_VERSION
-raspberrypi-bootloader
-$board
-greetd
-greetd-agreety
-e2fsprogs
-kmod
-util-linux
-eudev
-eudev-openrc
-udev-init-scripts-openrc
-EOF
-printf '%s\n' "${SESSION_PINS[@]}" >> "$SYSROOT/etc/apk/world"
-if [[ -n ${ALCARD_DEV_SSH_KEY:-} ]]; then
-  printf '%s\n' openssh-server openssh-server-common-openrc >> "$SYSROOT/etc/apk/world"
-fi
+# Keep all roots recorded by APK, including keys and Atomic packages. Only
+# the board profile is unpinned after installing its verified release revision.
+world="$SYSROOT/etc/apk/world"
+grep -Fxq "$BOARD_PIN" "$world" || die "Missing build-time board pin: $BOARD_PIN"
+sed -i "s/^$board=.*/$board/" "$world"
+grep -Fxq alcard-keys "$world" || die 'Missing alcard-keys in the installed APK world'
 printf 'alcard\n' > "$SYSROOT/etc/hostname"
 cat > "$SYSROOT/etc/fstab" <<'EOF'
 LABEL=ALCARDROOT / ext4 rw,noatime 0 1
@@ -254,12 +269,41 @@ python3 "$ROOT/tools/image_identity.py" credentials "${CREDENTIAL_ARGS[@]}"
 [[ -x "$SYSROOT/sbin/poweroff" ]] || die 'Missing orderly shutdown /sbin/poweroff'
 
 
-mkinitfs -b "$SYSROOT" -o "$SYSROOT/boot/initramfs-rpi" "$ABI" || die 'Initramfs build failed'
+initfs_args=()
+if "$atomic_tree"; then
+    if [[ ! -e "$SYSROOT/etc/runlevels/default/crond" && ! -L "$SYSROOT/etc/runlevels/default/crond" ]]; then
+        ln -s /etc/init.d/crond "$SYSROOT/etc/runlevels/default/crond"
+    fi
+    ln -s /etc/init.d/apk-ostreed "$SYSROOT/etc/runlevels/default/apk-ostreed"
+    ln -s /etc/init.d/apk-ostree-finalize "$SYSROOT/etc/runlevels/boot/apk-ostree-finalize"
+    # The initramfs mounts the physical root and prepare-root supplies the deployment mounts.
+    printf '# OSTree deployment mounts are prepared by the initramfs.\n' > "$SYSROOT/etc/fstab"
+    patch --fuzz=0 -o "$WORK/ostree-init" "$SYSROOT/usr/share/mkinitfs/initramfs-init" \
+        < "$ROOT/board/cardputer-zero/ostree/initramfs-init.patch"
+    features="$SYSROOT/etc/mkinitfs/features.d"
+    [[ -s "$features/ostree.files" ]] || die 'Target lacks the Alpine ostree-mkinitfs feature'
+    cp "$SYSROOT/etc/mkinitfs/mkinitfs.conf" "$WORK/mkinitfs.conf"
+    echo 'features="$features ostree"' >> "$WORK/mkinitfs.conf"
+    initfs_args=(-c "$WORK/mkinitfs.conf" -P "$features" -i "$WORK/ostree-init")
+fi
+mkinitfs "${initfs_args[@]}" -b "$SYSROOT" -o "$SYSROOT/boot/initramfs-rpi" "$ABI" || die 'Initramfs build failed'
 BOOT="$SYSROOT/boot"
 for f in vmlinuz-rpi initramfs-rpi bcm2710-rpi-cm0.dtb \
          bootcode.bin start.elf fixup.dat alcard.cfg overlays/alcard-zero-v5.dtbo; do
     [[ -s "$BOOT/$f" ]] || die "Boot file missing: $f; inspect Alpine package contents"
 done
+
+if "$atomic_tree"; then
+    bash "$ROOT/scripts/compose-ostree-zero.sh" "$SYSROOT" "$WORK/result" "$ABI" "$1"
+    if [[ "$1" == atomic ]]; then
+        bash "$ROOT/scripts/build-image-atomic.sh" assemble "$WORK"
+        exit 0
+    fi
+    result="$DEST/compose-${WORK##*.}"
+    mv -T "$WORK/result" "$result"
+    echo "==> Verified OSTree compose: $result"
+    exit 0
+fi
 
 DISK_ID="$(python3 -c 'import secrets; print("%08x" % (secrets.randbelow(0xfffffffe)+1))')"
 ROOT_UUID="$(python3 -c 'import uuid; print(uuid.uuid4())')"
@@ -271,24 +315,49 @@ kernel=vmlinuz-rpi
 initramfs initramfs-rpi followkernel
 include alcard.cfg
 EOF
+if [[ "$2" == v5 ]]; then
+    cp "$WORK/boot/config.txt" "$WORK/boot/config-direct.txt"
+    cp "$WORK/boot/config-direct.txt" "$WORK/boot/tryboot.txt"
+    sed -i -e 's/^kernel=vmlinuz-rpi$/kernel=alcard-uboot.bin/' \
+        -e 's/^initramfs initramfs-rpi followkernel$/auto_initramfs=0/' "$WORK/boot/config.txt"
+    install -m644 "$SYSROOT/usr/share/u-boot/rpi_arm64/u-boot.bin" "$WORK/boot/alcard-uboot.bin"
+    install -m644 "$SYSROOT/usr/share/alcard/boot/boot.scr" "$WORK/boot/boot.scr"
+    install -m644 "$SYSROOT/usr/share/alcard/boot/menu.img" "$WORK/boot/alcard-menu.img"
+    install -d "$BOOT/alcard/$ABI"
+    install -m644 "$BOOT/vmlinuz-rpi" "$BOOT/initramfs-rpi" "$BOOT/alcard/$ABI/"
+fi
 # With VC4 enabled the integrated SPI panel registers as fb0 on standard v5.
 fbcon_arg=
 if [[ "$2" == v5 ]]; then fbcon_arg=' fbcon=map:0'; fi
 printf 'console=tty1 root=UUID=%s rootfstype=ext4 rootwait rw%s\n' \
         "$ROOT_UUID" "$fbcon_arg" > "$WORK/boot/cmdline.txt"
+USED_KIB="$(du -sk "$SYSROOT" | awk '{print $1}')"
+CAPACITY_KIB=$(( ROOT_MIB * 1024 * 75 / 100 ))
+[[ "$USED_KIB" -le "$CAPACITY_KIB" ]] ||
+    die "Rootfs too large: $USED_KIB KiB, 75% of root partition is $CAPACITY_KIB KiB; increase ALCARD_ROOT_MIB"
+echo "==> Rootfs staging size $USED_KIB KiB, ext4 target $ROOT_MIB MiB"
+
 IDENTITY_ARGS=(--root "$ROOT" --sysroot "$SYSROOT" --boot "$WORK/boot"
                --repo "$REPO/aarch64" --profile "$2" --variant "$VARIANT"
                --output "$WORK/identity.json")
 [[ -z ${ALCARD_DEV_SSH_KEY:-} ]] || IDENTITY_ARGS+=(--dev-ssh)
 python3 "$ROOT/tools/image_identity.py" manifest "${IDENTITY_ARGS[@]}"
-OUTPUT="$DEST/alcard-zero-$2-$IMAGE_VERSION$IMAGE_SUFFIX.img"
-[[ ! -L "$OUTPUT" ]] || die 'Refusing symlinked output'
+name="alcard-zero-$2-$IMAGE_VERSION$IMAGE_SUFFIX"
 python3 "$ROOT/tools/image-zero.py" pack --work "$WORK" \
-  --output "$OUTPUT" --profile "$2" --disk-id "$DISK_ID" \
+  --output "$WORK/$name.img" --profile "$2" --disk-id "$DISK_ID" \
   --root-uuid "$ROOT_UUID" \
   --identity "$WORK/identity.json" \
   --boot-mib "$(printenv ALCARD_BOOT_MIB || echo 128)" \
-  --root-mib "$(printenv ALCARD_ROOT_MIB || echo 2048)"
-(cd "$DEST"; sha256sum "$(basename "$OUTPUT")" > "$(basename "$OUTPUT").sha256")
-echo "==> Image built: $OUTPUT"
-echo '==> CM0 boot remain unverified on hardware'
+  --root-mib "$ROOT_MIB"
+(cd "$WORK"; sha256sum "$name.img" > "$name.img.sha256")
+exec 9>"$DEST/.$name.lock"
+flock -x 9
+for suffix in json img.sha256 img; do
+    target="$DEST/$name.$suffix"
+    [[ ! -L "$target" && ( ! -e "$target" || -f "$target" ) ]] || die "Invalid output: $target"
+done
+for suffix in json img.sha256 img; do
+    mv -T "$WORK/$name.$suffix" "$DEST/$name.$suffix"
+done
+echo "==> Image built: $DEST/$name.img"
+echo '==> Verify this image on a fresh card before release'

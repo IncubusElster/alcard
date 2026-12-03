@@ -2,9 +2,9 @@
 
 **Language:** English · [Русский](../ru/packaging.md)
 
-> Scope: current source tree · Updated: 2026-12-01
+> Scope: current source tree · Updated: 2026-12-03
 
-Alcard uses Alpine APK for both image construction and installed software. The repository contains 17 recipes: six hardware/BSP/profile recipes and eleven user/session recipes. An image selects one of the two board profiles. This count excludes the ordinary Alpine dependencies resolved by APK.
+Alcard uses Alpine APK for image construction and installed software. The 20 recipes comprise six hardware/BSP/board packages, eleven user/session packages, two Atomic deployment packages and the shared `alcard-keys` package. Each image selects one board profile. Alpine supplies additional dependencies.
 
 ## Current source versions
 
@@ -21,6 +21,9 @@ python3 tools/package_metadata.py kernel-abi
 
 | Package | Responsibility |
 | --- | --- |
+| `alcard-keys` | APK and OSTree release verification keys shared by Classic and all three Atomic profiles |
+| `apk-ostree` | Console client for OSTree deployments, included in the standard v5 atomic compose |
+| `apk-ostree-oci` | Pinned OSTree native container transport and skopeo for the standard v5 atomic compose |
 | `alcard-kmods-rpi` | External M5Stack modules for the exact Raspberry Pi kernel ABI |
 | `alcard-firmware-zero` | ST7789 MIPI DBI initialization and BMI270 data firmware |
 | `alcard-boot-zero` | Four shared v5 DTBO files, guarded ROOT expansion and hardware diagnostics |
@@ -39,7 +42,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-meshterm` | MeshCore terminal application for the LoRa Cap |
 | `alcard-desktop-shell` | Main graphical session, supervision and PipeWire integration |
 
-There is no current `alcard-repository`, `alcard-base`, `alcard-board-zero`, v3 profile or separate GUI Settings APK. Those names must not appear as required build inputs. `alcard-settings` is the executable shipped by `alcard-hello`.
+There is no current `alcard-repository`, `alcard-base`, `alcard-board-zero`, v3 profile or separate GUI Settings APK. `alcard-base` names an Atomic branch. `alcard-settings` is the executable shipped by `alcard-hello`.
 
 ## Hardware package boundary
 
@@ -49,11 +52,13 @@ The fixed kernel base is `linux-rpi=6.18.64-r0`, with ABI `6.18.64-0-rpi`. The e
 | --- | --- |
 | Alpine `linux-rpi` | Kernel image and standard kernel modules |
 | Alpine `raspberrypi-bootloader` | Raspberry Pi boot firmware |
+| Alpine `u-boot-raspberrypi=2026.04-r1` (standard v5) | `/usr/share/u-boot/rpi_arm64/u-boot.bin`, staged on FAT as `alcard-uboot.bin` |
 | Alpine firmware packages | Standard firmware, including Broadcom resources required by the selected platform |
 | `alcard-kmods-rpi` | `/usr/lib/modules/<ABI>/extra/alcard/*.ko` and `/usr/share/alcard/kmods-rpi-selection.txt` |
 | `alcard-firmware-zero` | `/usr/lib/firmware/cardputerzero,st7789v.bin`, `/usr/lib/firmware/bmi270-init-data.fw`, source description and Bosch notice |
 | `alcard-boot-zero` | Shared overlays under `/boot/overlays/`, `/usr/libexec/alcard/growroot`, its OpenRC service and `/usr/sbin/alcard-diag`; no active `alcard.cfg` |
 | One board-profile APK | `/boot/alcard.cfg` |
+| `alcard-board-zero-v5` | `/usr/share/alcard/boot/boot.scr` and `menu.img`, copied to FAT as `boot.scr` and `alcard-menu.img` |
 | `alcard-bsp-zero` | Exact dependencies only; no duplicated payload |
 
 Both board profiles depend on the common BSP and conflict with one another. The common BSP does not select a profile. The standard profile enables the BMI270/BMM150 overlay; Lite omits the absent sensors. The standard profile enables the IMX219 with `rotation=0`. See [hardware](hardware.md).
@@ -78,7 +83,7 @@ The boot APK depends on OpenRC and the partition/filesystem tools needed on the 
 | `alcard-meshterm` | `/usr/bin/meshterm`, `/usr/bin/alcard-meshterm`, `meshterm.desktop`, `/usr/lib/alcard/meshterm`, `/usr/share/alcard/meshterm` |
 | `alcard-desktop-shell` | Main Shell session/client, audio supervisor, primary labwc configuration and the corresponding runtime dependency closure |
 
-`alcard-hello` owns NetworkManager/BlueZ integration needed after a Console installation. It does not depend on removable greetd/labwc/Foot packages. Hello removes the defined graphical/login package set only when applying Console; both graphical choices retain Shell and the fallback. See [installation](installation.md) and [security](security.md).
+`alcard-hello` owns the NetworkManager and BlueZ integration retained in Console. Classic Hello removes the graphical and login packages for Console and retains both graphical sets for Graphics and Graphics Minimal. Atomic Hello selects a signed base, Foot or Shell profile. [Installation](installation.md) · [Security](security.md)
 
 The full image installs Camera separately from the Shell session. Camera updates use the `alcard-camera` package. The main session depends on Shell, its polkit agent, the locker and the minimal profile. Its PipeWire/WirePlumber/Pulse/ALSA compatibility stack is session-owned. The minimal profile does not acquire that stack solely for Shell controls. Runtime clients such as `wpctl`, `pw-dump`, `nmcli`, BlueZ and polkit are target dependencies; their presence in a developer's host PATH is not proof of the target dependency closure.
 
@@ -108,11 +113,49 @@ Kernel changes form a coordinated release unit:
 
 An APK dependency pin protects dependency resolution; it does not synchronize FAT or preserve an old kernel's modules across a kernel update. The current image also pins the kernel in `/etc/apk/world`. A future new-kernel release needs an intentional world-pin transition, preserving the old ABI tree while it is needed. Force options and manual package-database changes are not the normal update procedure. See [boot and updates](boot-updates.md).
 
-## Repository publication is still pending
+## Release repositories and enrollment
 
 The current builders use a signed local repository at `.alcard-local/packages/alcard/aarch64/`. The generated image lists Alpine `v3.24/main` and `v3.24/community`; it does not yet configure a public Alcard update channel. Some Alcard user/session versions are pinned in `world`, so their eventual update policy must be defined as well.
 
-A future public channel requires a trusted public key/fingerprint, signed index, versioned architecture/Alpine branch, complete compatible package sets, retention of exact upstream APK inputs and a documented key-rotation procedure. Private signing keys stay outside Git and ordinary release artifacts. Testing and stable promotion must describe the actual acceptance level. There is no implemented unattended BOOT updater.
+A supported release channel requires a trusted public key/fingerprint, signed index, versioned architecture/Alpine branch, complete compatible package sets, retention of exact upstream APK inputs and a documented key-rotation procedure. Private signing keys stay outside Git and ordinary release artifacts. Testing and stable promotion must describe the actual acceptance level. There is no implemented unattended BOOT updater.
+
+### Hosting APK and Atomic releases
+
+The experimental Alcard host is `https://alcard.166-1-227-122.sslip.io`. Use `/ostree/v5/` for the three Atomic branches and `/apk/v3.24/alcard` alongside Alpine main and community for packages. The aarch64 index includes architecture-independent packages. Serve their signed payloads under `noarch/` as well as the aarch64 repository layout.
+
+The SHA-256 fingerprints below cover the exact public key files shipped through the trusted bootstrap path. The server also serves these files under `/keys/`.
+
+```text
+597b7b0f4f7862a4393e54152f2e5b0229d6aff9601f97cf96bcadee109eae28  alcard-rc.pub
+ccebbf45dc380f47723a916a7a27912e32979bea2f9b9352d8944081169c8e71  elster-6af75a24.rsa.pub
+```
+
+Build the signed `noarch` package with `bash build.sh keys`. Each published rc6 Atomic profile lists `alcard-keys` in its APK world, so `apk-ostree upgrade` delivers it with the signed release. Fresh Classic and Atomic images retain the unversioned `alcard-keys` entry in `/etc/apk/world`. APK keeps the package when graphical components are removed and can upgrade its version. The package owns the Alcard APK key in `/etc/apk/keys/` and the OSTree key list in `/etc/apk-ostree/keys/alcard-rc.keys`. The channel reads the relative link `alcard-rc.pub` in that directory. Alpine supplies its own `alpine-keys` package. The pinned factory deployment uses the factory key from its image.
+
+On a card manually enrolled before rc6, boot rc6 and run `doas sh tools/migrate-rc-key.sh` from a copy of the project. The migration checks the original enrollment fingerprint, supplies the same public key in the local configuration of older deployments, and switches the shared enrollment file to the package’s relative link. An installation that retains the packaged link needs no migration.
+
+To rotate keys, first distribute both old and new public keys through a release trusted by the old keys. Use a separate RSA filename for each APK signer and one Ed25519 public key per line in the OSTree key list. Keep the transition release reachable for clients that missed it. Test upgrade, rollback and recovery before retiring an old key; the installed rc6 package contains the original pair.
+
+A static HTTPS host can serve both editions. Choose a DNS name, configure its TLS certificate and give the publishing account write access to a staging directory. The web service only needs read access to the public release tree. Build and sign on the trusted builder. Keep APK signing keys and the OSTree Ed25519 secret key there. Distribute the public keys and verified fingerprints through a trusted bootstrap path.
+
+| Example public path | Files to publish | Client |
+| --- | --- | --- |
+| `/apk/v3.24/alcard/aarch64/` | A coherent set of signed APKs and its signed `APKINDEX.tar.gz` | Add the URL ending in `/apk/v3.24/alcard` to the managed APK repositories. APK adds the architecture itself. |
+| `/ostree/v5/` | The published OSTree archive repository with its objects, refs, signatures, config and summary | Enroll the HTTPS remote with its Ed25519 public key and rebase to the signed channel. |
+| `/images/v5/` | Optional downloadable card images, JSON manifests and checksums | Fresh installation |
+
+The live host uses the existing Caddy HTTPS proxy and a separate file server with a read-only mount. The SSH account `alcard-publish` uploads signed artifacts to `/srv/alcard/incoming` through restricted rsync. For promotion, the operator moves the complete upload into `/srv/alcard/public/releases/`, verifies its file list and checksums against the manifest from the builder, then atomically replaces the relative `/srv/alcard/public/current` symlink. Keep prior generations for rollback and retain objects needed by in-flight downloads in the new generation. The private signing keys stay on the builder.
+
+For the first Atomic release use the archive printed by the Atomic builder. For subsequent releases keep the same publication repository, import the new build with `ostree pull-local` into a candidate ref, then run `apk-ostree compose publish` on the release ref. This keeps channel history for ordinary upgrades. See [channel publication and enrollment](boot-updates.md). Stage complete releases, verify an APK fetch and an OSTree pull with only the published public keys, then switch the served directory atomically. Retain old APKs and OSTree objects for clients already downloading them. Back up the archive, the retained package inputs and the signing keys (separately). Size storage for retained snapshots and optional images. The current images use Alpine mirrors and the signed on-card factory remote until a public Alcard channel is enrolled.
+
+On a fresh standard v5 installation built with `alcard-keys`, the factory remote serves offline Hello and profile selection. To enroll manually, retain Alpine main and community and add `https://alcard.166-1-227-122.sslip.io/apk/v3.24/alcard` once in `/etc/apk/repositories`. For Atomic, the following example enrolls the OSTree remote and selects Graphics; use `alcard-console` for Foot or `alcard-base` for Console. Run the rebase as the Hello administrator and inspect the next boot entry before restarting. End-to-end enrollment from a fresh card is the next acceptance test.
+
+```sh
+RELEASE_REPO=https://alcard.166-1-227-122.sslip.io/ostree/v5/
+doas ostree remote add --no-gpg-verify --sign-verify=ed25519=file:/etc/apk-ostree/keys/alcard-rc.pub alcard-rc "$RELEASE_REPO"
+apk-ostree rebase alcard-rc:releases/v5/alcard-shell
+apk-ostree status
+```
 
 ## Validation boundaries
 

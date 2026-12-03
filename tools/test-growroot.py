@@ -156,6 +156,32 @@ readlink() {{ echo {shlex.quote(str(fake))}; }}
         result = self.shell(f"growroot_device_matches {shlex.quote(str(regular))} 123:4\n")
         self.assertNotEqual(result.returncode, 0)
 
+    def test_ostree_requires_shared_writable_stateroot(self):
+        guard = shlex.quote(str(ROOT / "scripts/boot/alcard-ostree-storage"))
+        for fsroot, device, options, owner, accepted in (
+            ("/ostree/deploy/alcard/var", "179:2", "rw,relatime", "0:755", True),
+            ("/ostree/deploy/other/var", "179:2", "rw", "0:755", False),
+            ("/ostree/deploy/alcard/var", "179:3", "rw", "0:755", False),
+            ("/ostree/deploy/alcard/var", "179:2", "ro", "0:755", False),
+            ("/ostree/deploy/alcard/var", "179:2", "rw", "0:777", False),
+        ):
+            with self.subTest(fsroot=fsroot, device=device, options=options, owner=owner):
+                result = self.shell(f"""
+findmnt() {{
+    case "$2:$4" in
+        FSROOT,FSTYPE:/sysroot) echo '/ ext4' ;;
+        FSROOT,FSTYPE:/var) echo '{fsroot} ext4' ;;
+        MAJ:MIN:/sysroot) echo '179:2' ;;
+        MAJ:MIN:/var) echo '{device}' ;;
+        OPTIONS:/var) echo '{options}' ;;
+        *) return 1 ;;
+    esac
+}}
+stat() {{ echo '{owner}'; }}
+. {guard}
+""")
+                self.assertEqual(result.returncode == 0, accepted, result.stderr)
+
     def test_refuses_arbitrary_device_argument(self):
         result = run("sh", HELPER, "/dev/mmcblk0", check=False)
         self.assertEqual(result.returncode, 2)

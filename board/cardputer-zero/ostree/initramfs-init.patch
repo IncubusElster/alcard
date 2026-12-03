@@ -1,0 +1,38 @@
+--- initramfs-init
++++ initramfs-init
+@@ -859,6 +859,35 @@
+ 
+ 	eend $?
+ 
++	# Alpine has mounted the physical root. OSTree needs its own handoff
++	# here because the generic mount-move loop would move its submounts.
++	case " $(cat /proc/cmdline) " in
++	*" ostree="*)
++		ebegin "Preparing OSTree deployment"
++		if mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run &&
++		   /usr/lib/ostree/ostree-prepare-root "$sysroot"; then
++			# Preserve machine-local edits while using each deployment's
++			# own /etc as the lower layer, including offline provisioning.
++			state="$sysroot/var/lib/alcard-etc"
++			[ -e "$state" ] || mkdir -m 0700 "$state" || exit 1
++			[ ! -L "$state" ] && [ -d "$state" ] &&
++				[ "$(stat -c '%u:%g:%a' "$state")" = 0:0:700 ] || exit 1
++			mkdir -p "$state/upper" "$state/work" || exit 1
++			# The upper root supplies the visible /etc permissions.
++			chmod 0755 "$state/upper" && modprobe overlay || exit 1
++			mount -t overlay -o "lowerdir=$sysroot/etc,upperdir=$state/upper,workdir=$state/work,index=off,metacopy=off,xino=off,redirect_dir=nofollow" \
++				overlay "$sysroot/etc" || { echo "Cannot mount persistent /etc"; exit 1; }
++			for dir in dev sys run proc; do
++				mount -o move "/$dir" "$sysroot/$dir" || exit 1
++			done
++			exec switch_root $switch_root_opts "$sysroot" "$KOPT_init" $KOPT_init_args
++		fi
++		# Never fall through to the physical root after a failed selection.
++		eend 1
++		exit 1
++		;;
++	esac
++
+ 	if [ -r "$sysroot/etc/fstab" ] && [ "$KOPT_usrflags" != "disable" ]; then
+ 		while read -r dev mnt fs mntopts _chk; do
+ 			if [ "$mnt" = "/usr" ]; then

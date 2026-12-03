@@ -13,17 +13,13 @@ REPO="$OUTPUT_DIR/alcard/aarch64"
 log() { printf '==> %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-recipe_value() {
-    sed -n "s/^${1}=//p" "$RECIPE" | head -n 1 | tr -d "'\""
-}
-
 check_environment() {
     [[ -r "$RECIPE" ]] || fail 'Missing alcard-bsp-zero APKBUILD'
     command -v apk >/dev/null || fail 'Missing apk'
     [[ "$(apk --print-arch)" == aarch64 ]] || fail 'Expected Alpine aarch64 Distrobox'
     [[ "$(id -u)" -ne 0 ]] || fail 'Do not run abuild as root'
     local c
-    for c in abuild sed grep python3; do
+    for c in abuild python3; do
         command -v "$c" >/dev/null || fail "Missing $c"
     done
     apk info -e alpine-sdk >/dev/null 2>&1 || fail 'Install alpine-sdk once in Distrobox'
@@ -39,12 +35,8 @@ check_environment() {
 
 build_package() {
     check_environment
-    local ver rel result
-    ver="$(recipe_value pkgver)"
-    rel="$(recipe_value pkgrel)"
-    [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$rel" =~ ^[0-9]+$ ]] ||
-        fail 'Invalid metapackage version'
-    result="$REPO/alcard-bsp-zero-${ver}-r${rel}.apk"
+    local result
+    result="$REPO/$(alcard_package filename alcard-bsp-zero)"
     rm -rf -- "$WORK_DIR"
     mkdir -p -- "$WORK_DIR" "$REPO"
     cp -- "$RECIPE" "$WORK_DIR/APKBUILD"

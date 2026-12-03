@@ -14,6 +14,7 @@ fn sample() -> SetupPlan {
         session: Session::Console,
         timezone: "Etc/UTC".into(),
         ntp_enabled: false,
+        ssh_enabled: false,
     }
 }
 

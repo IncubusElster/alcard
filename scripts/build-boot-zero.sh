@@ -4,6 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
 RECIPE="$ROOT/packaging/apk/alcard-boot-zero/APKBUILD"
 WORK_DIR="$LOCAL/work/aports/alcard/alcard-boot-zero"
@@ -13,11 +14,6 @@ log() { printf '==> %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 require() { command -v "$1" >/dev/null 2>&1 || fail "Missing tool in Alpine ARM64 Distrobox: $1"; }
 
-recipe_value() {
-    local key="$1"
-    sed -n "s/^${key}=//p" "$RECIPE" | head -n 1 | tr -d "'\""
-}
-
 check_environment() {
     [[ -r "$RECIPE" ]] || fail "Missing APKBUILD: $RECIPE"
     require apk
@@ -25,7 +21,7 @@ check_environment() {
     [[ "$(id -u)" -ne 0 ]] || fail "Run as an unprivileged abuild user"
 
     local cmd pkg
-    for cmd in abuild dtc python3 tar gzip sha512sum sed grep; do require "$cmd"; done
+    for cmd in abuild dtc python3 tar gzip sha512sum; do require "$cmd"; done
     for pkg in alpine-sdk dtc python3; do
         apk info -e "$pkg" >/dev/null 2>&1 ||
             fail "Install $pkg once manually inside the alcard-arm64 Distrobox"
@@ -34,7 +30,7 @@ check_environment() {
         fail "Python >=3.11 required"
     [[ -r "$ROOT/board/cardputer-zero/device-tree/alcard-zero-v5.dts" ]] ||
         fail 'Missing Alcard v5 source DTS'
-    log "Boot package $(recipe_value pkgver)-r$(recipe_value pkgrel); work under .alcard-local"
+    log "Boot package $(alcard_package version alcard-boot-zero); work under .alcard-local"
 }
 
 pack_sources() {
@@ -53,6 +49,7 @@ paths = [
     "board/cardputer-zero/device-tree/bmi270-bmm150.dts",
     "board/cardputer-zero/device-tree/bmi270-only.dts",
     "packaging/apk/alcard-boot-zero/README.md",
+    "scripts/boot/alcard-ostree-storage",
     "scripts/boot/alcard-growroot",
     "scripts/boot/alcard-growroot.initd",
     "scripts/boot/alcard-swap.initd",
@@ -76,12 +73,9 @@ PY
 
 build_package() {
     check_environment
-    local version rel expected
-    version="$(recipe_value pkgver)"
-    rel="$(recipe_value pkgrel)"
-    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$rel" =~ ^[0-9]+$ ]] ||
-        fail "Invalid version in APKBUILD"
-    expected="$OUTPUT_DIR/alcard/aarch64/alcard-boot-zero-${version}-r${rel}.apk"
+    local version expected
+    version=$(alcard_package pkgver alcard-boot-zero)
+    expected="$OUTPUT_DIR/alcard/aarch64/$(alcard_package filename alcard-boot-zero)"
 
     rm -rf -- "$WORK_DIR"
     mkdir -p -- "$WORK_DIR" "$(dirname "$expected")"
@@ -91,12 +85,10 @@ build_package() {
     (
         cd "$WORK_DIR"
         abuild checksum
-    # A malformed checksum append must fail before invoking the package builder.
-    /bin/sh -n APKBUILD || fail 'APKBUILD syntax invalid after abuild checksum'
+        /bin/sh -n APKBUILD || fail 'APKBUILD syntax invalid after abuild checksum'
         log 'Building signed boot APK (does not modify host /boot)'
-        # All build dependencies are installed in the persistent container.
-    # -d skips dependency installation entirely (sudo/setuid is unavailable).
-    REPODEST="$OUTPUT_DIR" abuild -d
+        # Dependencies are already present in the Alpine builder.
+        REPODEST="$OUTPUT_DIR" abuild -d
     )
     [[ -s "$expected" ]] || fail "Expected APK missing: $expected"
     log "Built: ${expected#"$ROOT"/}"

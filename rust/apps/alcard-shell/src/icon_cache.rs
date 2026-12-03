@@ -13,7 +13,10 @@ use std::{
     env,
     fs::OpenOptions,
     io::{Cursor, Read},
-    os::unix::{ffi::OsStrExt, fs::OpenOptionsExt},
+    os::{
+        fd::AsRawFd,
+        unix::{ffi::OsStrExt, fs::OpenOptionsExt},
+    },
     path::{Component, Path, PathBuf},
 };
 use tiny_skia::{ColorU8, FilterQuality, Pixmap, PixmapPaint, Transform};
@@ -26,8 +29,8 @@ const DECODER_LIMIT: usize = 1024 * 1024;
 const MAX_CHUNKS: usize = 256;
 const MAX_PATH_BYTES: usize = 1024;
 const MAX_NAME_BYTES: usize = 128;
-const MAX_DATA_ROOTS: usize = 4;
-const MAX_CANDIDATES: usize = 64;
+const MAX_DATA_ROOTS: usize = 5;
+const MAX_CANDIDATES: usize = 96;
 const MAX_ENTRIES: usize = 64;
 const MAX_CACHE_BYTES: usize = 512 * 1024;
 const MAX_DRAW_SIZE: u32 = 64;
@@ -245,7 +248,6 @@ struct SearchRoots {
 }
 impl SearchRoots {
     fn from_environment() -> Self {
-        let mut data = Vec::new();
         let home = env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|path| valid_absolute_path(path));
@@ -253,19 +255,26 @@ impl SearchRoots {
             .map(PathBuf::from)
             .filter(|path| valid_absolute_path(path))
             .or_else(|| home.as_ref().map(|path| path.join(".local/share")));
-        if let Some(path) = user_data {
-            data.push(path);
-        }
         let dirs = env::var_os("XDG_DATA_DIRS")
             .filter(|dirs| !dirs.is_empty() && dirs.as_bytes().len() <= 8192)
             .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-        // Even malformed environment input cannot create unbounded root lists.
-        for path in env::split_paths(&dirs).take(16) {
-            if data.len() == MAX_DATA_ROOTS {
-                break;
-            }
+        Self::from_dirs(home, user_data, &dirs)
+    }
+
+    fn from_dirs(
+        home: Option<PathBuf>,
+        user_data: Option<PathBuf>,
+        dirs: &std::ffi::OsStr,
+    ) -> Self {
+        let mut data: Vec<_> = user_data.into_iter().collect();
+        for path in env::split_paths(dirs).take(16) {
             if valid_absolute_path(&path) && !data.contains(&path) {
-                data.push(path);
+                if data.len() < MAX_DATA_ROOTS {
+                    data.push(path);
+                } else if path == Path::new("/usr/share") {
+                    // Preserve the vendor icon directory in a long session search path.
+                    data[MAX_DATA_ROOTS - 1] = path;
+                }
             }
         }
         let mut icons = Vec::new();
@@ -405,17 +414,18 @@ fn read_png(path: &Path) -> Option<Pixmap> {
     if !valid_absolute_path(path) {
         return None;
     }
-    // Inspect the opened descriptor: no symlink/FIFO/device TOCTOU, and no
-    // blocking FIFO open. A symlink at the final component is a fallback.
-    let file = OpenOptions::new()
+    // O_PATH follows export links and pins the inode without opening a FIFO
+    // or device for I/O. Open only that verified regular file for decoding.
+    let target = OpenOptions::new()
         .read(true)
-        .custom_flags(nix::libc::O_NONBLOCK | nix::libc::O_NOFOLLOW | nix::libc::O_CLOEXEC)
+        .custom_flags(nix::libc::O_PATH | nix::libc::O_CLOEXEC)
         .open(path)
         .ok()?;
-    let metadata = file.metadata().ok()?;
+    let metadata = target.metadata().ok()?;
     if !metadata.is_file() || metadata.len() < 33 || metadata.len() > MAX_FILE_BYTES as u64 {
         return None;
     }
+    let file = std::fs::File::open(format!("/proc/self/fd/{}", target.as_raw_fd())).ok()?;
     let mut data = Vec::with_capacity(metadata.len() as usize);
     file.take(MAX_FILE_BYTES as u64 + 1)
         .read_to_end(&mut data)

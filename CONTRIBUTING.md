@@ -8,7 +8,7 @@ Start with the [overview](docs/en/overview.md), [active roadmap](docs/en/roadmap
 
 | Area | Responsibility |
 | --- | --- |
-| `rust/` workspace | Ratatui Settings/Hello, setup backend and GUI-free shared crates |
+| `rust/` workspace | Ratatui Settings/Hello, setup backend, apk-ostree client and daemon, and GUI-free shared crates |
 | `rust/crates/alcard-ui` | Shared graphical presentation; independent workspace |
 | `rust/apps/alcard-shell` | Keyboard-driven Shell and constrained radio helper; independent workspace |
 | `rust/apps/alcard-polkit-agent` | Graphical polkit authentication; independent workspace |

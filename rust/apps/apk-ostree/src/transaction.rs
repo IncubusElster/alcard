@@ -1,0 +1,721 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::backend::{ostree, repo, Result};
+use crate::deployment::{read_status, Deployment};
+use std::process::Command;
+use std::{
+    fs::{self, File, OpenOptions},
+    io::Write,
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+};
+
+pub const USAGE: &str = "apk-ostree upgrade|update [--preview|--download-only|--cache-only]
+apk-ostree deploy VERSION|CHECKSUM [--preview|--download-only|--cache-only]
+apk-ostree rebase REMOTE:BRANCH|alcard-base|alcard-console|alcard-shell [--preview|--download-only|--cache-only]
+apk-ostree rollback
+apk-ostree cleanup
+apk-ostree upgrade|deploy VERSION|rebase REMOTE:BRANCH --stage|--lock-finalization
+apk-ostree finalize-deployment
+apk-ostree cancel";
+
+pub fn lock() -> Result<File> {
+    // SAFETY: geteuid has no arguments or memory preconditions.
+    if unsafe { libc::geteuid() } != 0 {
+        return Err("administrator privileges required (use doas)".into());
+    }
+    if !crate::offline::worker() && !Path::new("/run/ostree-booted").try_exists()? {
+        return Err("this operation requires a booted OSTree deployment".into());
+    }
+    crate::active::isolate_group()?;
+    let guard = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(crate::active::LOCK)?;
+    guard
+        .try_lock()
+        .map_err(|e| format!("cannot acquire transaction lock: {e}"))?;
+    Ok(guard)
+}
+
+#[derive(Default)]
+struct Mode {
+    preview: bool,
+    download: bool,
+    check: bool,
+    cached: bool,
+    stage: bool,
+    locked: bool,
+    unchanged_exit: bool,
+    reboot: bool,
+    allow_downgrade: bool,
+    forbid_older: bool,
+    detached: bool,
+    cliwrap: Option<bool>,
+    keep_origin: bool,
+    bypass_driver: bool,
+    driver: Option<String>,
+    remote: Option<String>,
+    branch: Option<String>,
+    description: Option<String>,
+    url: Option<String>,
+    install: Vec<String>,
+    uninstall: Vec<String>,
+}
+
+#[derive(Debug)]
+pub struct Unchanged;
+impl std::fmt::Display for Unchanged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("unchanged")
+    }
+}
+impl std::error::Error for Unchanged {}
+
+impl Mode {
+    fn parse(args: &[String]) -> Result<(Vec<&str>, Self)> {
+        let mut operands = Vec::new();
+        let mut m = Self::default();
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                name if matches!(
+                    name.split('=').next().unwrap_or(""),
+                    "--install"
+                        | "--uninstall"
+                        | "--register-driver"
+                        | "--remote"
+                        | "-m"
+                        | "--branch"
+                        | "-b"
+                        | "--custom-origin-url"
+                        | "--custom-origin-description"
+                ) =>
+                {
+                    let (op, value) = match name.split_once('=') {
+                        Some(pair) => pair,
+                        None => (
+                            name,
+                            args.next()
+                                .map(String::as_str)
+                                .ok_or("missing option value")?,
+                        ),
+                    };
+                    if value.is_empty() || value.chars().any(char::is_control) {
+                        return Err("invalid option value".into());
+                    }
+                    match op {
+                        "--install" => m.install.push(value.into()),
+                        "--uninstall" => m.uninstall.push(value.into()),
+                        "--register-driver" if component(value) => m.driver = Some(value.into()),
+                        "--remote" | "-m" => m.remote = Some(value.into()),
+                        "--branch" | "-b" => m.branch = Some(value.into()),
+                        "--custom-origin-url" => m.url = Some(value.into()),
+                        "--custom-origin-description" => m.description = Some(value.into()),
+                        _ => return Err("invalid transaction option".into()),
+                    }
+                }
+                "--disallow-downgrade" => m.forbid_older = true,
+                "--skip-branch-check" => m.detached = true,
+                "--bypass-driver" => m.bypass_driver = true,
+                "--experimental" => (),
+                "--skip-purge" => m.keep_origin = true,
+                v if v.starts_with("--ex-cliwrap=") => m.cliwrap = Some(v[13..].parse()?),
+                "--preview" => m.preview = true,
+                "--check" => {
+                    m.preview = true;
+                    m.check = true;
+                }
+                "--download-only" => m.download = true,
+                "--cache-only" | "-C" => m.cached = true,
+                "--stage" => m.stage = true,
+                "--lock-finalization" => {
+                    m.stage = true;
+                    m.locked = true;
+                }
+                "--unchanged-exit-77" => m.unchanged_exit = true,
+                "--allow-downgrade" => m.allow_downgrade = true,
+                "--reboot" | "-r" => m.reboot = true,
+                other if other.starts_with('-') => return Err(USAGE.into()),
+                operand => operands.push(operand),
+            }
+        }
+        if [m.preview, m.download, m.stage]
+            .into_iter()
+            .filter(|v| *v)
+            .count()
+            > 1
+            || (m.reboot && (m.preview || m.download || m.locked))
+        {
+            return Err("incompatible transaction options".into());
+        }
+        Ok((operands, m))
+    }
+}
+
+pub fn reboot() -> Result<()> {
+    if crate::cli::offline() {
+        return Err("cannot reboot an offline sysroot".into());
+    }
+    if !Command::new("/sbin/reboot").status()?.success() {
+        return Err("OpenRC reboot failed".into());
+    }
+    Ok(())
+}
+
+#[derive(Debug)]
+pub struct Source<'a> {
+    pub remote: &'a str,
+    pub branch: &'a str,
+    pub image: Option<&'a str>,
+}
+
+pub fn component(value: &str) -> bool {
+    value
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphanumeric)
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+impl<'a> Source<'a> {
+    pub fn parse(value: &'a str) -> Result<Self> {
+        let (value, image) = value
+            .split_once('@')
+            .map_or((value, None), |(s, i)| (s, Some(i)));
+        if image.is_some_and(|s| !crate::oci::valid_image(s)) {
+            return Err("invalid OCI image transport".into());
+        }
+        let (remote, branch) = value
+            .split_once(':')
+            .ok_or("expected a signed update source REMOTE:BRANCH (use rebase to select one)")?;
+        if !component(remote) || !branch.split('/').all(component) {
+            return Err("invalid OSTree remote or branch".into());
+        }
+        Ok(Self {
+            remote,
+            branch,
+            image,
+        })
+    }
+
+    fn verify_signature(&self, commit: &str) -> Result<()> {
+        let key = format!("--keys-file=/etc/apk-ostree/keys/{}.pub", self.remote);
+        repo(&["sign", "--verify", "--sign-type=ed25519", &key, commit])?;
+        Ok(())
+    }
+
+    pub fn verify(&self, commit: &str) -> Result<()> {
+        self.verify_at(
+            crate::backend::SYSTEM_REPO,
+            &Path::new("/etc/apk-ostree/keys").join(format!("{}.pub", self.remote)),
+            commit,
+        )
+    }
+
+    pub fn verify_at(&self, repository: &str, key: &Path, commit: &str) -> Result<()> {
+        crate::backend::at(
+            repository,
+            &[
+                "sign",
+                "--verify",
+                "--sign-type=ed25519",
+                &format!("--keys-file={}", key.display()),
+                commit,
+            ],
+        )?;
+        crate::events::emit(
+            "signature",
+            serde_json::json!({"algorithm":"ed25519","commit":commit,"remote":self.remote,"verified":true}),
+        );
+        // Channel membership itself is signed commit metadata.
+        let binding = crate::backend::at(
+            repository,
+            &["show", "--print-metadata-key=ostree.ref-binding", commit],
+        )?;
+        let branches = binding
+            .strip_prefix('[')
+            .and_then(|v| v.strip_suffix(']'))
+            .unwrap_or("");
+        if !branches
+            .split(',')
+            .any(|v| v.trim() == format!("'{}'", self.branch))
+        {
+            return Err(format!("signed commit is not bound to {}", self.branch).into());
+        }
+        Ok(())
+    }
+}
+
+pub fn origin(d: &Deployment) -> Result<String> {
+    let path = format!(
+        "{}/ostree/deploy/{}/deploy/{}.{}.origin",
+        crate::cli::sysroot().display(),
+        d.stateroot,
+        d.checksum,
+        d.serial
+    );
+    let file = fs::read_to_string(path)?;
+    let mut section = "";
+    let mut refspec = None;
+    let mut image = None;
+    for line in file.lines().map(str::trim) {
+        if line.starts_with('[') {
+            section = line;
+        }
+        if section == "[origin]" {
+            if let Some(source) = line.strip_prefix("refspec=") {
+                refspec = Some(source);
+            }
+        } else if section == "[apk-ostree]" {
+            if let Some(value) = line.strip_prefix("image=") {
+                image = Some(value);
+            }
+        }
+    }
+    let source = refspec.ok_or("deployment has no update source")?;
+    Ok(image.map_or_else(|| source.to_owned(), |image| format!("{source}@{image}")))
+}
+
+pub fn origin_label(source: &str) -> Result<Option<(String, String)>> {
+    let path = crate::cli::shared_var().join("lib/apk-ostree/origins.json");
+    match fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice::<
+            std::collections::BTreeMap<String, (String, String)>,
+        >(&bytes)?
+        .remove(source)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn record_label(source: &str, mode: &Mode) -> Result<()> {
+    if mode.url.is_none() && mode.description.is_none() {
+        return Ok(());
+    }
+    let dir = crate::layer::store()?;
+    let file = dir.join("origins.json");
+    let mut origins: std::collections::BTreeMap<String, (String, String)> = match fs::read(&file) {
+        Ok(bytes) => serde_json::from_slice(&bytes)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
+        Err(e) => return Err(e.into()),
+    };
+    let label = origins.entry(source.into()).or_default();
+    if let Some(url) = &mode.url {
+        label.0 = url.clone();
+    }
+    if let Some(text) = &mode.description {
+        label.1 = text.clone();
+    }
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(&mut tmp, &origins)?;
+    use std::os::unix::fs::PermissionsExt;
+    tmp.as_file()
+        .set_permissions(fs::Permissions::from_mode(0o644))?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(file)?;
+    File::open(dir)?.sync_all()?;
+    Ok(())
+}
+
+pub fn checksum(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+pub fn version(commit: &str) -> Result<String> {
+    version_at(crate::backend::SYSTEM_REPO, commit)
+}
+pub fn version_at(repository: &str, commit: &str) -> Result<String> {
+    let value = crate::backend::at(
+        repository,
+        &["show", "--print-metadata-key=version", commit],
+    )?;
+    let value = value
+        .strip_prefix('\'')
+        .and_then(|v| v.strip_suffix('\''))
+        .filter(|v| component(v))
+        .ok_or("commit has invalid release version metadata")?;
+    Ok(value.to_owned())
+}
+
+fn resolve(
+    source: &Source<'_>,
+    refspec: &str,
+    revision: Option<&str>,
+    mode: &Mode,
+) -> Result<String> {
+    if let Some(r) = revision {
+        if !component(r) {
+            return Err("invalid release version or checksum".into());
+        }
+    }
+    if mode.detached {
+        let sha = revision
+            .filter(|s| checksum(s))
+            .ok_or("--skip-branch-check requires an exact commit checksum")?;
+        if source.image.is_some() {
+            return Err("detached deployment requires a native signed remote".into());
+        }
+        if !mode.cached {
+            crate::events::pull(source.remote, sha, "all")?;
+        }
+        source.verify_signature(sha)?;
+        return Ok(sha.into());
+    }
+    if !mode.cached && source.image.is_none() {
+        crate::events::pull(source.remote, source.branch, "metadata")?;
+    }
+    let mut current = if source.image.is_some() {
+        crate::oci::head(source, mode.cached)?
+    } else {
+        repo(&["rev-parse", refspec])?
+    };
+    while checksum(&current) {
+        if revision.is_none()
+            || revision == Some(&current)
+            || revision == Some(version(&current)?.as_str())
+        {
+            source.verify(&current)?;
+            let needs_database = !mode.install.is_empty() || !mode.uninstall.is_empty();
+            if !mode.cached && source.image.is_none() && (!mode.check || needs_database) {
+                crate::events::pull(
+                    source.remote,
+                    &current,
+                    if mode.preview { "database" } else { "all" },
+                )?;
+                source.verify(&current)?;
+            }
+            return Ok(current);
+        }
+        current = repo(&["rev-parse", &format!("{current}^")])
+            .map_err(|_| "revision not found in available channel history")?;
+    }
+    Err("invalid checksum returned by OSTree".into())
+}
+
+pub fn publish(commit: &str, version: &str, refspec: &str) -> Result<()> {
+    publish_with_args(commit, version, refspec, &crate::kargs::entry(0)?)
+}
+
+pub fn publish_with_args(
+    commit: &str,
+    version: &str,
+    refspec: &str,
+    kargs: &[String],
+) -> Result<()> {
+    crate::events::phase("Publishing boot entry");
+    let mut origin_file = tempfile::NamedTempFile::new_in("/run")?;
+    let (source, image) = refspec
+        .split_once('@')
+        .map_or((refspec, None), |(s, i)| (s, Some(i)));
+    writeln!(origin_file, "[origin]\nrefspec={source}")?;
+    if let Some(image) = image {
+        writeln!(origin_file, "[apk-ostree]\nimage={image}")?;
+    }
+    let arg = format!("--origin-file={}", origin_file.path().display());
+    let mut args = vec![
+        "admin".to_owned(),
+        "deploy".into(),
+        "--os=alcard".into(),
+        arg,
+        "--karg-none".into(),
+    ];
+    args.extend(kargs.iter().map(|v| format!("--karg-append={v}")));
+    args.push(format!("--karg=alcard.version={version}"));
+    args.push(commit.to_owned());
+    ostree(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
+    Ok(())
+}
+
+pub fn run(command: &str, args: &[String]) -> Result<()> {
+    let shutdown = command == "finalize-deployment" && args == ["--shutdown"];
+    let (args, mode) = if matches!(
+        command,
+        "cleanup" | "cancel" | "finalize-deployment" | "rollback"
+    ) {
+        (args.iter().map(String::as_str).collect(), Mode::default())
+    } else {
+        Mode::parse(args)?
+    };
+    match (command, args.len()) {
+        ("upgrade" | "update", 0) | ("rebase", 1 | 2) | ("deploy", 1) => (),
+        ("deploy", 0) if mode.driver.is_some() || mode.cliwrap.is_some() => (),
+        ("rebase", 0) if mode.remote.is_some() || mode.branch.is_some() => (),
+        ("finalize-deployment", _)
+            if args.iter().all(|s| {
+                checksum(s)
+                    || matches!(
+                        *s,
+                        "--allow-missing-checksum" | "--allow-unlocked" | "--reboot" | "--shutdown"
+                    )
+            }) => {}
+        ("cancel" | "finalize-deployment", 0) | ("cleanup", _) => (),
+        ("rollback", 0) => (),
+        ("rollback", 1) if matches!(args[0], "--reboot" | "-r") => (),
+        _ => return Err(USAGE.into()),
+    }
+    if command == "cancel" && crate::active::cancel()? {
+        println!("Requested transaction cancellation");
+        return Ok(());
+    }
+    let _lock = lock()?;
+    let status = read_status()?;
+    let default = status
+        .deployments
+        .iter()
+        .find(|d| d.default)
+        .ok_or("missing default")?;
+    let booted = status
+        .deployments
+        .iter()
+        .find(|d| {
+            if crate::cli::offline() {
+                d.default
+            } else {
+                d.booted
+            }
+        })
+        .ok_or("missing deployment")?;
+    if default.stateroot != "alcard" || booted.stateroot != "alcard" {
+        return Err("expected the Alcard stateroot".into());
+    }
+    if command == "cancel" || command == "finalize-deployment" {
+        let expected: Vec<_> = args.iter().copied().filter(|a| checksum(a)).collect();
+        if expected.len() > 1 || (args.contains(&"--shutdown") && !shutdown) {
+            return Err(USAGE.into());
+        }
+        if !shutdown && command == "finalize-deployment" {
+            if !expected.is_empty() && args.contains(&"--allow-missing-checksum") {
+                return Err("choose an expected checksum or --allow-missing-checksum".into());
+            }
+            let pending = crate::prepared::load()?.ok_or("no prepared deployment")?;
+            if expected.first().is_some_and(|sha| pending.commit != **sha) {
+                return Err("prepared deployment checksum mismatch".into());
+            }
+            if !pending.locked && !args.contains(&"--allow-unlocked") {
+                return Err("prepared deployment is unlocked".into());
+            }
+        }
+        crate::prepared::finish(default, command == "cancel", shutdown)?;
+        if args.contains(&"--reboot") {
+            reboot()?;
+        }
+        return Ok(());
+    }
+    if command != "cleanup" && crate::prepared::load()?.is_some() && !mode.preview && !mode.download
+    {
+        return Err("finalize or cancel the prepared deployment first".into());
+    }
+    if command == "cleanup" {
+        return crate::cleanup::run(&args);
+    }
+    if command == "rollback" {
+        let target = if booted.default {
+            status
+                .deployments
+                .iter()
+                .find(|d| d.menu_entry == Some(1))
+                .ok_or("no reserve deployment")?
+        } else {
+            booted
+        };
+        ostree(&["admin", "set-default", &target.index.to_string()])?;
+        println!("Next boot: {}", target.checksum);
+        if !args.is_empty() {
+            reboot()?;
+        }
+        return Ok(());
+    }
+    let requests = crate::layer::Requests::load(default)?;
+    let old_origin = origin(default)?;
+    if matches!(command, "upgrade" | "update") && Source::parse(&old_origin).is_err() {
+        if let Ok(raw) = repo(&[
+            "cat",
+            requests.base(),
+            "/usr/lib/apk-ostree/unconfigured-state.json",
+        ]) {
+            return Err(format!(
+                "{} (configure a signed source using rebase)",
+                serde_json::from_str::<String>(&raw)?
+            )
+            .into());
+        }
+    }
+    let driver_file = Path::new("/run/apk-ostree-update-driver");
+    if let Some(driver) = &mode.driver {
+        if command != "deploy" {
+            return Err("--register-driver requires deploy".into());
+        }
+        let mut temp = tempfile::NamedTempFile::new_in("/run")?;
+        writeln!(temp, "{driver}")?;
+        temp.persist(driver_file)?;
+        if args.is_empty() || args == [""] {
+            return Ok(());
+        }
+    } else if driver_file.try_exists()? && !mode.bypass_driver && !mode.preview {
+        return Err(format!(
+            "updates are managed by {} (use --bypass-driver to override)",
+            fs::read_to_string(driver_file)?.trim()
+        )
+        .into());
+    }
+    let derived;
+    let refspec = if command == "rebase" {
+        if mode.remote.is_some() || mode.branch.is_some() {
+            if !args.is_empty() {
+                return Err("use a refspec or --branch/--remote".into());
+            }
+            let (remote, branch) = old_origin.split_once(':').unwrap_or(("", &old_origin));
+            derived = format!(
+                "{}:{}",
+                mode.remote.as_deref().unwrap_or(remote),
+                mode.branch.as_deref().unwrap_or(branch)
+            );
+            derived.as_str()
+        } else if matches!(args[0], "alcard-base" | "alcard-console" | "alcard-shell") {
+            let source = Source::parse(&old_origin)?;
+            let (prefix, profile) = source
+                .branch
+                .rsplit_once('/')
+                .ok_or("select an Alcard profile channel with an explicit REMOTE:BRANCH first")?;
+            if source.image.is_some()
+                || !matches!(profile, "alcard-base" | "alcard-console" | "alcard-shell")
+            {
+                return Err("select the target profile with an explicit REMOTE:BRANCH".into());
+            }
+            derived = format!("{}:{prefix}/{}", source.remote, args[0]);
+            derived.as_str()
+        } else {
+            args[0]
+        }
+    } else {
+        if mode.branch.is_some() || mode.remote.is_some() {
+            return Err("channel options require rebase".into());
+        }
+        old_origin.as_str()
+    };
+    if mode.cliwrap.is_some() && command != "deploy" {
+        return Err("--ex-cliwrap requires deploy".into());
+    }
+    if mode.keep_origin && command != "rebase" {
+        return Err("--skip-purge requires rebase".into());
+    }
+    let revision = match command {
+        "deploy" => args.first().copied(),
+        "rebase" => args.get(1).copied(),
+        _ => None,
+    };
+    let target = if command == "deploy" && mode.cliwrap.is_some() && revision.is_none() {
+        requests.base().to_owned()
+    } else {
+        resolve(&Source::parse(refspec)?, refspec, revision, &mode)?
+    };
+    if mode.forbid_older {
+        let date = |rev: &str| -> Result<String> {
+            repo(&["show", rev])?
+                .lines()
+                .find_map(|s| s.strip_prefix("Date:"))
+                .map(|s| s.trim().to_owned())
+                .ok_or_else(|| "missing UTC commit timestamp".into())
+        };
+        if date(&target)? < date(requests.base())? {
+            return Err("target commit predates the current base".into());
+        }
+    }
+    if matches!(command, "upgrade" | "update") && target != requests.base() && !mode.allow_downgrade
+    {
+        let mut ancestor = target.clone();
+        while ancestor != requests.base() {
+            ancestor = repo(&["rev-parse", &format!("{ancestor}^")]).map_err(|_| {
+                "channel change is not a fast-forward; select an explicit revision with deploy"
+            })?;
+            if !checksum(&ancestor) {
+                return Err("invalid commit ancestry".into());
+            }
+        }
+    }
+    let release = version(&target)?;
+    let mut updated = requests.with_packages(&target, &mode.install, &mode.uninstall)?;
+    if let Some(enabled) = mode.cliwrap {
+        if crate::automation::config()?.lock_layering {
+            return Err("local changes are disabled".into());
+        }
+        updated.cliwrap = Some(enabled);
+    }
+    let changed = target != requests.base() || refspec != old_origin || updated != requests;
+    let layered = !updated.empty();
+    let inspect = mode.preview
+        || mode.download
+        || (layered && (!changed || matches!(command, "upgrade" | "update")));
+    if inspect && layered && !mode.cached && mode.preview {
+        let source = Source::parse(refspec)?;
+        if source.image.is_none() {
+            // A metadata-only pull may have the commit but neither solver input.
+            repo(&["pull", "--subpath=/usr/etc/apk", source.remote, &target])?;
+            if mode.check {
+                crate::events::pull(source.remote, &target, "database")?;
+            }
+        }
+    }
+    let plan = if inspect && (layered || !mode.check) {
+        updated.plan(&target, &default.checksum, mode.cached, mode.download)?
+    } else {
+        crate::db::Diff::new()
+    };
+    if mode.check {
+        crate::automation::record_update(&crate::automation::Update {
+            previous: default.checksum.clone(),
+            source: refspec.into(),
+            checksum: target.clone(),
+            version: release.clone(),
+            packages: plan.clone(),
+        })?;
+    }
+    if !changed && plan.is_empty() {
+        if !mode.preview && !mode.download {
+            record_label(refspec, &mode)?;
+        }
+        println!("Already default: {release} {target}");
+        if mode.unchanged_exit || (mode.preview && matches!(command, "upgrade" | "update")) {
+            return Err(Unchanged.into());
+        }
+        return Ok(());
+    }
+    if mode.preview {
+        println!("{release} {target}");
+        if !mode.check {
+            crate::db::print_diff(&plan);
+        }
+        return Ok(());
+    }
+    if mode.download {
+        println!("Downloaded {release} {target}");
+        return Ok(());
+    }
+    let commit = updated.resolve_packages(&target, &release, mode.cached)?;
+    if mode.stage {
+        crate::prepared::stage(&commit, &release, refspec, default, mode.locked)?;
+        println!("Prepared {release} {commit}");
+    } else {
+        publish(&commit, &release, refspec)?;
+        println!("Next boot: {release} {commit}");
+    }
+    if command == "rebase" && refspec != old_origin {
+        crate::cleanup::retire_origin(&old_origin, mode.keep_origin)?;
+    }
+    record_label(refspec, &mode)?;
+    if mode.reboot {
+        reboot()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

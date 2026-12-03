@@ -235,13 +235,15 @@ stage 01-native-source-apk-runtime 1800 \
     --mount "type=bind,src=$OUT/power-supply,dst=/sys/class/power_supply,readonly" \
     --mount "type=bind,src=$OUT/backlight,dst=/sys/class/backlight,readonly" \
     alpine:3.24 sh /work/scripts/ci/container.sh run
-stage 02-stage-same-signed-apks 30 python3 - "$PACKAGES" "$INPUT" <<'PY_STAGE'
+stage 02-stage-same-signed-apks 30 python3 - "$ROOT" "$PACKAGES" "$INPUT" <<'PY_STAGE'
 from pathlib import Path
 import shutil
 import sys
-source, target = map(Path, sys.argv[1:])
+import subprocess
+root, source, target = map(Path, sys.argv[1:])
 assert (source / 'status.txt').read_text().strip() == 'exit_status=0'
-assert len(list((source / 'packages/aarch64').glob('*.apk'))) == 11
+subprocess.run([sys.executable, root / "tools/package_metadata.py", "check-archives",
+                "user", source / "packages/aarch64"], check=True)
 target.mkdir()
 shutil.copytree(source / 'packages', target / 'packages')
 for name in ['SHA256SUMS', 'status.txt', *[p.name for p in source.glob('*.rsa.pub')]]:

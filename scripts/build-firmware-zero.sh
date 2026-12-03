@@ -4,6 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
 RECIPE="$ROOT/packaging/apk/alcard-firmware-zero/APKBUILD"
 SOURCE_DIR="$LOCAL/sources/m5stack-linux-dtoverlays"
@@ -26,7 +27,7 @@ check_environment() {
   [[ "$(apk --print-arch)" == aarch64 ]] || fail 'Use an Alpine aarch64 Distrobox'
   [[ "$(id -u)" -ne 0 ]] || fail 'Run as a normal user (abuild does not run as root)'
 
-  local cmd version pyver rev
+  local cmd version rev
   for cmd in git abuild python3 tar gzip sha256sum sha512sum sed; do require "$cmd"; done
   for cmd in alpine-sdk python3; do
     apk info -e "$cmd" >/dev/null 2>&1 || fail "Install $cmd once inside alcard-arm64"
@@ -34,9 +35,8 @@ check_environment() {
   python3 -c 'import sys, tomllib; assert sys.version_info >= (3, 11)' ||
     fail 'Python >= 3.11 with tomllib is required (Alpine 3.24 provides this)'
 
-  version="$(get_recipe_field pkgver)"
+  version="$(alcard_package pkgver alcard-firmware-zero)"
   rev="$(get_recipe_field _m5rev)"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Invalid APK pkgver'
   [[ "$rev" =~ ^[[:xdigit:]]{40}$ ]] || fail 'Invalid pinned M5Stack SHA'
   [[ -r "$ROOT/board/cardputer-zero/firmware/st7789v3.toml" ]] || fail 'Missing ST7789 TOML'
   [[ -r "$ROOT/tools/mipi-dbi-firmware.py" ]] || fail 'Missing MIPI DBI generator'
@@ -62,9 +62,9 @@ ensure_sources() {
     fail "Pinned M5Stack commit missing: $rev"
 }
 
-archive_m5stack() {
+archive_m5stack() (
   local rev="$1" prefix="m5stack-linux-dtoverlays-$1"
-  local archive="$CACHE_DIR/$prefix.tar.gz" tmp
+  local archive="$2" tmp
   if [[ ! -s "$archive" ]]; then
     tmp="$(mktemp "$CACHE_DIR/.m5stack.XXXXXXXX")"
     trap 'rm -f "$tmp"' EXIT
@@ -72,8 +72,7 @@ archive_m5stack() {
     mv -f "$tmp" "$archive"
     trap - EXIT
   fi
-  printf '%s\n' "$archive"
-}
+)
 
 archive_alcard_sources() {
   local version="$1" archive="$2"
@@ -110,15 +109,14 @@ PY
 
 build_package() {
   check_environment
-  local version rel rev vendor_archive local_archive expected
-  version="$(get_recipe_field pkgver)"
-  rel="$(get_recipe_field pkgrel)"
+  local version rev vendor_archive local_archive expected
+  version="$(alcard_package pkgver alcard-firmware-zero)"
   rev="$(get_recipe_field _m5rev)"
-  [[ "$rel" =~ ^[0-9]+$ ]] || fail 'Invalid APK pkgrel'
-  expected="$OUTPUT_DIR/alcard/aarch64/alcard-firmware-zero-${version}-r${rel}.apk"
+  expected="$OUTPUT_DIR/alcard/aarch64/$(alcard_package filename alcard-firmware-zero)"
 
   ensure_sources "$rev"
-  vendor_archive="$(archive_m5stack "$rev")"
+  vendor_archive="$CACHE_DIR/m5stack-linux-dtoverlays-$rev.tar.gz"
+  archive_m5stack "$rev" "$vendor_archive"
   [[ -s "$vendor_archive" ]] || fail 'Missing M5Stack source archive'
   rm -rf -- "$WORK_DIR"
   mkdir -p "$WORK_DIR" "$(dirname "$expected")"
@@ -135,7 +133,7 @@ build_package() {
     /bin/sh -n APKBUILD || fail 'APKBUILD syntax invalid after abuild checksum'
     log 'Building firmware package through abuild'
     # All build dependencies are installed in the persistent container.
-    # -d skips dependency installation entirely (sudo/setuid is unavailable).
+    # Use the provisioned toolchain without abuild dependency checks.
     REPODEST="$OUTPUT_DIR" abuild -d
   )
   [[ -s "$expected" ]] || fail "Firmware APK not found: $expected"

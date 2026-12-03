@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+description="Finalize the prepared Alcard deployment before unmounting the local filesystems"
+
+depend() {
+    need localmount
+}
+
+start() {
+    return 0
+}
+
+stop() {
+    yesno "$RC_GOINGDOWN" || return 0
+    [ -e /var/lib/apk-ostree/prepared.json ] || return 0
+    ebegin "Finalizing the prepared Alcard deployment"
+    /usr/bin/apk-ostree finalize-deployment --shutdown
+    eend $?
+}

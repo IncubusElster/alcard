@@ -3,8 +3,6 @@
 set -eu
 export LC_ALL=C
 umask 077
-file=/alcard.swap
-pending=/.alcard.swap.new
 bytes=4294967296
 label=ALCARDSWAP
 
@@ -14,6 +12,14 @@ private_file() {
     [ ! -L "$1" ] && [ -f "$1" ] && [ "$(stat -c '%u:%a:%h' "$1")" = 0:600:1 ]
 }
 
+mountpoint=/
+if [ -f /run/ostree-booted ]; then
+    /usr/libexec/alcard/ostree-storage || fail 'Cannot identify shared OSTree storage'
+    mountpoint=/var
+fi
+file=${mountpoint%/}/alcard.swap
+pending=${mountpoint%/}/.alcard.swap.new
+
 exec 9>/run/alcard-swap.lock
 flock -x 9
 case ${1:-} in
@@ -21,7 +27,7 @@ case ${1:-} in
     start) ;;
     *) fail 'expected start or stop' ;;
 esac
-[ "$(findmnt -n -o FSTYPE -M /)" = ext4 ] || fail 'ROOT must be ext4'
+[ "$(findmnt -n -o FSTYPE -M "$mountpoint")" = ext4 ] || fail 'ROOT must be ext4'
 if [ -e "$file" ] || [ -L "$file" ]; then
     private_file "$file" && [ "$(stat -c %s "$file")" = "$bytes" ] &&
         [ "$(blkid -p -s TYPE -o value "$file")" = swap ] &&
@@ -34,7 +40,7 @@ else
         rm "$pending"
     fi
     # Leave 256 MiB available for the OS and user files.
-    df -Pk / | awk 'NR == 2 && $4 >= 4456448 { ok=1 } END { exit !ok }' ||
+    df -Pk "$mountpoint" | awk 'NR == 2 && $4 >= 4456448 { ok=1 } END { exit !ok }' ||
         fail 'need 4 GiB plus 256 MiB free on ROOT; retry after freeing space'
     (set -C; : > "$pending") || fail "cannot create $pending"
     trap 'rm -f "$pending"' EXIT

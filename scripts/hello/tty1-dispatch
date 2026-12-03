@@ -38,7 +38,9 @@ if /usr/sbin/alcard-setupd --needs-hello; then
 fi
 # Greetd controls Linux virtual terminals and can launch console or a future
 # Wayland DE. It cannot be assumed to support QEMU's serial ttyAMA0.
-if [ "$tty" = tty1 ] && [ -r /etc/greetd/alcard.toml ]; then
+session_file=/usr/lib/alcard/default-session
+[ -f "$session_file" ] || session_file=/etc/alcard/default-session
+if [ "$tty" = tty1 ] && [ "$(cat "$session_file" 2>/dev/null)" != console ] && [ -r /etc/greetd/alcard.toml ]; then
     for daemon in /usr/sbin/greetd /usr/bin/greetd; do
         if [ -x "$daemon" ]; then
             prepare_greetd_log || {

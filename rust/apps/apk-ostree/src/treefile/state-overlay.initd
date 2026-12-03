@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+description="Mount persistent writable overlays for /opt and /usr/local"
+
+depend() {
+    need localmount
+    before bootmisc
+}
+
+start() {
+    local path name state=/var/lib/alcard-state-overlay
+    [ -e /run/ostree-booted ] || return 0
+    checkpath --directory --mode 0700 --owner root:root "$state" || return 1
+    for path in /usr/lib/opt /usr/local; do
+        mountpoint -q "$path" && continue
+        name=${path##*/}
+        mkdir -p "$state/$name/upper" "$state/$name/work" || return 1
+        mount -t overlay -o "lowerdir=$path,upperdir=$state/$name/upper,workdir=$state/$name/work,index=off" overlay "$path" || return 1
+    done
+}

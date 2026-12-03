@@ -13,7 +13,7 @@ echo "==> Checking POSIX firstboot and Wayland scripts"
 for script in scripts/hello/tty1-dispatch scripts/hello/firstboot-init \
   scripts/hello/start-session scripts/wayland/autostart \
   scripts/wayland/wayland-session scripts/wayland/shell-session \
-  scripts/boot/alcard-growroot scripts/boot/alcard-growroot.initd scripts/boot/alcard-swapfile scripts/boot/alcard-swap.initd scripts/boot/alcard-diag \
+  scripts/boot/alcard-ostree-storage scripts/boot/alcard-growroot scripts/boot/alcard-growroot.initd scripts/boot/alcard-swapfile scripts/boot/alcard-swap.initd scripts/boot/alcard-diag \
   scripts/wayland/session-client scripts/wayland/audio-session scripts/camera/pipeline scripts/test-session-apk-native.sh; do
   sh -n "$script" || fail "POSIX syntax: $script"
 done
@@ -35,7 +35,7 @@ for path in (list(root.glob("tools/**/*.py")) + list(root.glob("scripts/**/*.py"
 main = (root/"build.sh").read_text()
 for name in ("all-v5", "all-v5-lite", "keyboard", "keyboard-check", "hello", "fonts", "fonts-gui", "desktop", "qemu-hello",
              "shell-apk-check", "shell-apks", "shell-install-verify",
-             "image-v5", "image-v5-lite", "image-verify-v5", "image-verify-lite"):
+             "image-v5", "image-atomic-v5", "image-v5-lite", "image-verify-v5", "image-verify-lite"):
     if f"{name})" not in main:
         raise SystemExit(f"Missing build command: {name}")
 required = [
@@ -59,7 +59,7 @@ required = [
     "scripts/build-keyboard-zero.sh", "keyboard-zero/verify-keyboard.py",
     "keyboard-zero/layouts.json", "keyboard-zero/symbols/alcard",
     "scripts/build-hello.sh", "scripts/build-wayland-apk.sh",
-    "scripts/build-fonts-console.sh", "scripts/build-image-zero.sh",
+    "scripts/build-fonts-console.sh", "scripts/build-image-zero.sh", "scripts/build-image-atomic.sh",
     "fonts/alcard-pixel/source/AlcardPixel-Regular.hex",
     "fonts/alcard-pixel/source/AlcardPixel-Bold.hex",
 ]

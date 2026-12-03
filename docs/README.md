@@ -18,6 +18,7 @@ Each topic has the same filename in `en/` and `ru/`, a reciprocal language link 
 | Board variants, pins, display and drivers / Ревизии, GPIO, дисплей и драйверы | [Hardware](en/hardware.md) | [Аппаратная часть](ru/hardware.md) |
 | Boot layout, recovery and update limits / Загрузка, восстановление и ограничения обновлений | [Boot and updates](en/boot-updates.md) | [Загрузка и обновления](ru/boot-updates.md) |
 | APK versions, ownership and dependencies / Версии APK, владение файлами и зависимости | [Packaging](en/packaging.md) | [Упаковка](ru/packaging.md) |
+| Atomic client, package layers and transaction API / Клиент Atomic, слои пакетов и API транзакций | [apk-ostree](en/apk-ostree.md) | [apk-ostree](ru/apk-ostree.md) |
 | Fonts, glyph coverage and input layouts / Шрифты, глифы и раскладки | [Fonts and keyboard](en/fonts-keyboard.md) | [Шрифты и клавиатура](ru/fonts-keyboard.md) |
 | Source, package, VM and hardware checks / Проверки исходников, APK, VM и устройства | [Testing](en/testing.md) | [Проверки](ru/testing.md) |
 | Active work and completion criteria / Активные задачи и критерии завершения | [Roadmap](en/roadmap.md) | [План](ru/roadmap.md) |

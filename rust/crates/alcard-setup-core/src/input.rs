@@ -17,7 +17,7 @@ impl Wizard {
             Step::Welcome => 2,
             Step::Session => Session::ALL.len(),
             Step::Account => 9,
-            Step::Network => 2,
+            Step::Network => 3,
             Step::DateTime => 2,
             Step::Finish => 0,
         }
@@ -46,6 +46,9 @@ impl Wizard {
             return;
         };
         match intent {
+            Intent::FocusNext if edit.field == EditField::WifiPassword => {
+                self.show_wifi_password = !self.show_wifi_password;
+            }
             Intent::Insert(input) => {
                 if edit.field == EditField::Username {
                     let c = input.to_ascii_lowercase();
@@ -135,6 +138,7 @@ impl Wizard {
     fn move_focus(&mut self, forward: bool) {
         let (focus, count) = match &mut self.pane {
             Pane::Main => (&mut self.focus, Self::main_fields(self.step)),
+            Pane::Timezones { focus } => (focus, self.timezones.len()),
             Pane::Languages { focus } => (focus, Locale::ALL.len()),
             Pane::Keyboards { focus, .. } => (focus, KeyboardLayout::ALL.len()),
             Pane::WifiNetworks { focus } => (focus, self.wifi_networks.len().max(1)),
@@ -149,8 +153,17 @@ impl Wizard {
     }
     fn activate(&mut self, index: usize) {
         match self.pane.clone() {
+            Pane::Timezones { focus } => match index {
+                0 | 1 => {
+                    self.timezone.clone_from(&self.timezones[focus]);
+                    self.pane = Pane::Main;
+                }
+                4 => self.pane = Pane::Main,
+                _ => {}
+            },
             Pane::WifiNetworks { focus } => match index {
                 0 | 1 if !self.wifi_networks.is_empty() => {
+                    self.show_wifi_password = false;
                     self.wifi_selected = self.wifi_networks.get(focus).cloned();
                     self.editing = Some(EditBuffer {
                         field: EditField::WifiPassword,
@@ -212,6 +225,13 @@ impl Wizard {
         match index {
             0 => self.advance(),
             1 => self.context_action(),
+            2 if self.step == Step::DateTime && self.focus == 0 => {
+                self.editing = Some(EditBuffer {
+                    field: EditField::Timezone,
+                    text: Zeroizing::new(self.timezone.clone()),
+                });
+                self.edit_warning_key = None;
+            }
             2 if self.step == Step::Network => {
                 self.network_skipped = true;
                 self.status_key = "status.skipped";
@@ -274,6 +294,9 @@ impl Wizard {
                 self.edit_warning_key = None;
                 self.status_key = "status.edit";
             }
+            Step::Network if self.focus == 2 => {
+                self.ssh_enabled = !self.ssh_enabled;
+            }
             Step::Network if self.focus == 1 => {
                 if self.wifi_iface.is_some() {
                     self.pane = Pane::WifiNetworks { focus: 0 };
@@ -285,12 +308,12 @@ impl Wizard {
                 self.status_key = "status.demo";
             }
             Step::DateTime => {
-                self.editing = Some(EditBuffer {
-                    field: EditField::Timezone,
-                    text: Zeroizing::new(self.timezone.clone()),
-                });
-                self.edit_warning_key = None;
-                self.status_key = "status.edit";
+                let focus = self
+                    .timezones
+                    .iter()
+                    .position(|zone| zone == &self.timezone)
+                    .unwrap_or(0);
+                self.pane = Pane::Timezones { focus };
             }
             Step::Session => {
                 let selected = Session::ALL

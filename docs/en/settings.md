@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/settings.md)
 
-> Scope: current source tree · Updated: 2026-11-22
+> Scope: current source tree · Updated: 2026-12-03
 
 `alcard-settings` is the working Ratatui settings application. It is retained in Graphics, Graphics Minimal and Console. In the graphical application menu, **Settings** launches this same TUI through a `Terminal=true` desktop entry and Foot. A separate graphical Settings frontend is planned; the existing polkit window is an authentication agent, not that application.
 
@@ -12,6 +12,8 @@ alcard-settings --help
 ```
 
 `alcard-settings --hello` is the guarded first-boot wizard, described in [Installation](installation.md). It is not a way to reset or reconfigure an already completed installation. The TUI needs an interactive input and output terminal; 40×21 is the compact target.
+
+For Atomic system updates, the Hello administrator currently uses `apk-ostree upgrade --check`, `apk-ostree upgrade` and `apk-ostree status` in a terminal. The Settings update screen and per-user Flatpak access controls are planned. [Integration order](roadmap.md)
 
 ## Navigation
 

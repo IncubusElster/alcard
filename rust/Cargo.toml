@@ -9,6 +9,7 @@ members = [
     "crates/alcard-setup-protocol",
     "apps/alcard-setupd",
     "apps/alcard-settings",
+    "apps/apk-ostree",
 ]
 
 [workspace.package]

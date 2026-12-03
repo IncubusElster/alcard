@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/boot-updates.md)
 
-> Scope: current source tree · Updated: 2026-12-01
+> Scope: current source tree · Updated: 2026-12-03
 
 The MBR contains two partitions. BOOT (p1, FAT32, label `ALCARDBOOT`) holds the firmware, kernel, device tree and initramfs. ROOT (p2, ext4, label `ALCARDROOT`) holds the Alpine installation and user data. The defaults are 128 MiB and 2048 MiB, set by `ALCARD_BOOT_MIB` and `ALCARD_ROOT_MIB`. The builder reserves 25% of the initial ROOT capacity. To move from a four-partition image, back up the card and flash the new disk image. There is no in-place layout conversion.
 
@@ -48,7 +48,31 @@ The image uses the Alpine kernel and Raspberry Pi boot firmware. Alcard supplies
 
 Before copying the payload, the builder requires nonempty `vmlinuz-rpi`, `initramfs-rpi`, `bcm2710-rpi-cm0.dtb`, `bootcode.bin`, `start.elf`, `fixup.dat`, `alcard.cfg`, and `overlays/alcard-zero-v5.dtbo`. This is a file contract, not proof that the particular CM0 firmware path accepts every file and configuration.
 
-The generated `config.txt` on BOOT contains:
+On standard v5 the firmware applies the board overlays and starts the Alpine `rpi_arm64` U-Boot binary. The generated FAT `config.txt` contains
+
+```ini
+[all]
+arm_64bit=1
+kernel=alcard-uboot.bin
+auto_initramfs=0
+include alcard.cfg
+```
+
+U-Boot runs the profile's `boot.scr`. On a conventional installation the built-in LCD lists **Alcard Linux** and **FAT recovery** before Linux starts. **F** moves the highlight up, **X** moves it down and **Enter** starts the highlighted entry. The default is Alcard Linux. Its five-second countdown updates every second. Moving the highlight pauses automatic boot until Enter. The panel then shows `Starting Alcard Linux...` or `Starting FAT recovery...` during handoff.
+
+The standalone U-Boot application (`alcard-menu.img`) drives the ST7789v3 panel and TCA8418 keypad on CM0. When ROOT contains the composed OSTree sysroot, the script imports the kernel, initramfs and options for each deployment from `/boot/loader/uEnv.txt` on ext4. The LCD menu lists `0 Alcard <version>` (default), `1 Alcard <version>` when a reserve exists, and **FAT recovery**. The U-Boot backend uses an empty suffix for entry 0 and suffix `2` for entry 1. F/X, Enter and the countdown keep their usual behavior. Selecting the reserve applies to this boot.
+
+The script passes the firmware DT and boot arguments, followed by the selected entry's `rootflags=rw`, release ID, `ostree=` path and the `alcard.boot=ostree` marker. The Alpine initramfs mounts ext4, runs `ostree-prepare-root`, preserves its mounts and hands control to BusyBox init and OpenRC. The deployment exposes read-only `/usr` and shared `/var` and `/home`.
+
+On an atomic installation, run `apk-ostree status` to see which release is running and which will boot by default. The number is the U-Boot menu entry. After selecting the reserve once, entry `1` shows `[booted]` and entry `0` shows `[default]`. The `pending` and `rollback` flags come from OSTree. When the reserve is running, OSTree can mark the existing default as pending even without a newly downloaded release. The client reads the OSTree inventory and matches each menu entry to its checkout by stateroot, commit and serial. For scripts, `apk-ostree status --json` returns schema version 1 with the boot mode and deployments. Each deployment reports its version, checksum, serial, menu entry (null when absent), and separate booted, default, pending, rollback and staged flags. On a conventional boot the client reports `conventional` and an empty list. For the signed base, deployment digest, per-deployment `LayeredPackages`, factory marker and transaction progress, see the [client reference](apk-ostree.md).
+
+Before OpenRC starts, the initramfs mounts OverlayFS on `/etc`. Each deployment supplies its own lower directory. Local edits and deletions live under a root-private `/var/lib/alcard-etc` shared by the two deployments. This keeps the Hello account, authentication policy and NetworkManager keyfiles together when switching versions. Local replacements continue to mask new defaults for the same path. Updates introducing changed package accounts or configuration schemas need a migration test. The mount disables index, metacopy, xino and redirect following so that successive boots can use different lower directories. See [the kernel's OverlayFS documentation](https://docs.kernel.org/filesystems/overlayfs.html#sharing-and-copying-layers).
+
+D-Bus generates the machine ID on first boot under `/var/lib/dbus` so the deployments share one identity. Both deployments enable the storage services in the OpenRC boot runlevel. They verify that the writable stateroot mount at `/var` belongs to the ext4 device mounted at `/sysroot`. Growroot checks the standard Alcard MBR layout before extending p2 and its filesystem. Swap uses one 4 GiB file at `/var/alcard.swap` across upgrades and rollbacks. Its initial allocation requires 4 GiB plus 256 MiB free. Check active swap with `cat /proc/swaps` and growth with `/usr/libexec/alcard/growroot --status`. On a classic card FAT recovery boots the conventional root. The Atomic card boots its pinned factory deployment through the stable link `/ostree/alcard-factory`, using the matching kernel and initramfs from FAT. Firmware direct boot uses `cmdline-recovery.txt`. Factory recovery shares the installed accounts and data and still requires a readable ext4 partition.
+
+On a conventional installation the primary entry loads `/boot/alcard/<ABI>/vmlinuz-rpi` and `initramfs-rpi` on ext4 p2. If loading fails or `booti` returns, the script loads both files from FAT p1. Both paths pass the firmware device tree and its complete `/chosen/bootargs` to Linux, appending `alcard.boot=ext4` or `alcard.boot=fat`. A Linux hang after handoff requires independent recovery. Keep the matching modules in ROOT when changing kernels.
+
+If U-Boot itself cannot start, power off, open the first FAT partition in a card reader, copy `config-direct.txt` over `config.txt`, safely eject and power on. A fresh standard image also allows a one-shot direct boot through `tryboot.txt`. Direct recovery and the ordinary **v5 Lite** configuration both use
 
 ```ini
 [all]
@@ -64,15 +88,45 @@ include alcard.cfg
 console=tty1 root=UUID=EXT4_UUID rootfstype=ext4 rootwait rw
 ```
 
+Standard v5 also sets `fbcon=map:0`.
+
 The root filesystem's `/etc/fstab` contains:
 
 ```fstab
 LABEL=ALCARDROOT / ext4 rw,noatime 0 1
 ```
 
-No FAT mount is configured by this fstab. `/boot` in ROOT is currently a package staging directory; it is not automatically the active FAT partition. A later `apk` transaction that writes to that directory does not by itself update the files read by the firmware. Conversely, mounting an active FAT there would allow package writes to modify the working boot path directly. The future updater must resolve this ownership and mount contract explicitly.
+FAT is unmounted during ordinary operation. APK stages kernel files in `/boot` on ROOT. The image builder copies a matched pair into the ABI directory and into FAT. An APK upgrade alone does not refresh either boot copy. U-Boot updates require a separately verified candidate, a one-shot boot and explicit promotion. Automatic activation, deployment rollback and power-loss recovery during updates remain open.
+
+To test a replacement U-Boot binary, keep the active FAT files and the direct recovery copy. Stage the candidate under a new filename, verify its hash, and set that filename as `kernel=` in a temporary copy of the active configuration named `tryboot.txt`. After syncing and unmounting FAT, use `vcmailbox` from Alpine’s `raspberrypi-utils-vcmailbox` as administrator. Run `vcmailbox 0x00038064 4 0 1`, then `vcmailbox 0x00030064 4 0 0`. Check that the response value is `0x00000001` before a clean reboot. After login, check the U-Boot version, selected payload and ROOT with the commands below. Promote the tested filename in `config.txt` only after a successful trial, then restore the direct configuration in `tryboot.txt`. A failed trial can be left by cycling power.
+
+```sh
+tr -d '\000' </proc/device-tree/chosen/u-boot,version; echo
+od -An -tx1 /proc/device-tree/chosen/bootloader/tryboot
+cat /proc/cmdline
+findmnt -no SOURCE,FSTYPE /
+```
 
 The common boot APK does not edit the user's `config.txt`, insert a root identifier, or activate A/B. The image builder owns the single `include alcard.cfg`. Keep the profile mutually exclusive, preserve the exact root identifier, and avoid importing `/boot/firmware` conventions from a different distribution. Board pin conflicts, LCD startup dependencies, and standard/Lite differences are documented in [hardware](hardware.md).
+
+## Signed release transactions
+
+A fresh Atomic image uses the signed factory remote for offline selection. To receive public updates, enroll the appropriate profile with the packaged release key. [Public channel enrollment](packaging.md)
+
+On an enrolled card, the Hello administrator can inspect the update, prepare the next boot and check the resulting entry:
+
+```sh
+apk-ostree upgrade --check
+apk-ostree upgrade --preview
+apk-ostree upgrade
+apk-ostree status
+```
+
+The client checks the commit signature and signed branch binding. Preview obtains metadata. Download-only also obtains the content. Applying the transaction publishes a default boot entry. The running root stays usable until reboot. After enrollment use `upgrade`, `deploy VERSION` for an explicit release in channel history, or `rollback` to make the reserve the default. An ordinary upgrade follows commit ancestry.
+
+With `--stage`, the OpenRC boot service finalizes the prepared deployment as it stops, while local filesystems are still mounted. With `--lock-finalization`, an administrator must run `apk-ostree finalize-deployment`. Before finalization, `apk-ostree cancel` discards the prepared result. Inspect the optional `prepared` object in `status --json` separately from the boot menu. Package requests use `install`, `uninstall`, `override remove|replace|reset` and `reset`. The client resolves them in a private checkout and stores them in the derived deployment for the next base upgrade. Inspect the package sets with `db list 0`, `db diff 0 1 --json` and `db version`.
+
+An enrolled standard v5 upgraded from rc5 to rc6 over the public channel and booted the new layered deployment. The reserve and pinned factory entries were verified in the inventory. Cached deployment and rollback were also exercised in aarch64 QEMU. Fresh-card enrollment, interrupted public downloads and recovery boots during key rotation remain on the [roadmap](roadmap.md). For the live channel, use the packaged keys and profile names in the [enrollment instructions](packaging.md).
 
 ## Image creation, identity, and verification
 
@@ -111,7 +165,7 @@ ALCARD_DEV_ROOT=1 ALCARD_DEV_SSH_KEY="$PWD/.alcard-local/dev-root.pub" bash buil
 ALCARD_DEV_ROOT=1 bash build.sh image-verify-v5
 ```
 
-Only this developer/key combination installs `openssh-server` and `openssh-server-common-openrc`, enables `sshd`, and permits root public-key authentication. SSH password and keyboard-interactive authentication are disabled. Normal images and developer images without the key do not enable SSH. A reachable network must still be configured; a public key alone does not provide network access.
+OpenSSH is installed in both editions. Normal images start with sshd disabled; the Hello network checkbox enables it for ordinary logins. On an explicit developer image, supplying `ALCARD_DEV_SSH_KEY` enables sshd at build time and restricts remote login to root with the supplied public key. Password and keyboard-interactive SSH authentication are disabled in that developer configuration. Configure the network before connecting.
 
 ## Recovery and a blank display
 
@@ -122,3 +176,26 @@ To isolate root discovery on an existing four-partition card, run `lsblk -o NAME
 1. On a diagnostic card, add `uart_2ndstage=1` under `[all]` in BOOT/config.txt. Keep the existing one-line BOOT/cmdline.txt and append `console=serial0,115200 loglevel=8 debug_init`. Capture from power-on with a 3.3 V USB–TTL receiver on the confirmed board UART TX and common ground, 115200 8N1. Leave the adapter power lead disconnected. See [Raspberry Pi firmware options](https://github.com/raspberrypi/documentation/blob/master/documentation/asciidoc/computers/config_txt/boot.adoc).
 2. Firmware output alone narrows the search to SD reads, kernel/DTB loading or the UART handoff. At “Mounting root”, compare the command-line UUID with the UUID reported by `blkid` for p2. Inside this initramfs BusyBox resolves filesystem UUIDs for mount.
 3. After a clean shutdown, mount p2 read-only and inspect `/var/log/alcard-growroot.log`. A fresh log shows that Linux mounted ROOT and reached OpenRC. With a shell, inspect `cat /proc/fb`, `ls /sys/class/drm`, `dmesg | grep -Ei 'spi|panel|drm|firmware|fbcon'` and `ps` for tty1-dispatch or Hello. The internal panel driver loads as a module; backlight alone does not establish that a framebuffer registered.
+
+## Local APK changes and automation
+
+Each package transaction starts from the pristine base and resolves the requested set with Alpine APK. A signed local APK is retained by SHA-256 for later upgrades. Package changes become the next default deployment. Use `--dry-run` to review the resolved changes, `--download-only` to cache them and `--cache-only` for an offline transaction. Inactive requests retain a package if a future base drops it. Example commands below are independent. Replace the example APK with a signed package for the target architecture.
+
+```sh
+apk-ostree status --booted --verbose --json
+doas apk-ostree install jq
+apk-ostree db diff booted default --json
+doas apk-ostree install --allow-inactive busybox
+doas apk-ostree uninstall jq
+doas apk-ostree override replace ./example.apk
+doas apk-ostree override reset --all
+doas apk-ostree reset --overlays
+```
+
+The OpenRC service `apk-ostreed` records each boot and exposes the system bus name and interface `org.alcard.ApkOstree1` at `/org/alcard/ApkOstree1`. `Status() → s` and `Query(as) → s` supply read-only results. Pass CLI arguments as individual strings, including `--json` for machine-readable queries. Root can call `Start(as) → s` for a transaction UUID and `Cancel(s)` for that UUID. Poll `Progress() → s` for a JSON object with the ID, command, bounded output and exit status. A null exit means the worker is running. A concurrent start is rejected.
+
+The daily OpenRC cron job reads `/etc/apk-ostree/automatic.json`. The `policy` values are `none` (default), `check`, `stage` and `apply`. The last policy requests an orderly reboot after preparing an update. Set `lock_layering` to true to disable local package and initramfs changes. The service reads new configuration at operation time. Use `apk-ostree reload` to validate it. Previous boot records are available with `apk-ostree history --json`.
+
+To change another installation, point the client at the mounted physical OSTree root. For example, use `apk-ostree --sysroot=/mnt/card status --json` and `doas apk-ostree --sysroot=/mnt/card install jq`. The target supplies the APK database, keys, repositories and persistent state. Inspect `db diff` before booting the card. During a reserve boot, `booted` identifies the running checkout and `0` identifies the next default.
+
+For a live trial of an additive package change, use `apply-live` and `apply-live --reset`. Kernel and initramfs changes take effect on reboot. The normal writable /usr overlay expires on reboot. A `usroverlay --hotfix` persists on that deployment and keeps a recovery deployment. Optional state-overlay mounts under /usr require a reboot for operations that would cover those mounts.

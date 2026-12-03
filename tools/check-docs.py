@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOPICS = {
     "overview", "building", "installation", "settings", "desktop", "security",
     "power-audio", "hardware", "boot-updates", "packaging", "fonts-keyboard",
-    "testing", "roadmap", "status", "licensing",
+    "testing", "roadmap", "status", "licensing", "apk-ostree",
 }
 EXCLUDED = {".git", ".alcard-local", "target", "__pycache__", "node_modules",
             ".venv", "upstream", "build", "dist"}

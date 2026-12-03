@@ -55,6 +55,7 @@ impl Wizard {
             session: self.session,
             timezone: self.timezone.clone(),
             ntp_enabled: self.ntp_enabled,
+            ssh_enabled: self.ssh_enabled,
         };
         #[derive(Serialize)]
         struct Credentials<'a> {

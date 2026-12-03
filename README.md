@@ -4,7 +4,9 @@
 
 Alcard is a compact **Alpine Linux distribution for M5Stack Cardputer Zero**, built around OpenRC, APK, a keyboard-operated interface and a Wayland desktop with VC4 acceleration on standard v5.
 
-**Development status: experimental, hardware bring-up.** The historical software baseline on commit `164878f` passed full Alpine aarch64 acceptance of source, signed APKs, installed services, login modes, Hello and Settings ([CI evidence](https://github.com/IncubusElster/alcard/actions/runs/45096681285)). On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Full peripheral acceptance and a fresh-card test of each new image remain open. This repository does not yet provide a supported public image or an operational Alcard APK update channel.
+**Development status: experimental, hardware bring-up.** The historical software baseline on commit `164878f` passed full Alpine aarch64 acceptance of source, signed APKs, installed services, login modes, Hello and Settings ([CI evidence](https://github.com/IncubusElster/alcard/actions/runs/45096681285)). On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Full peripheral acceptance and a fresh-card test of each new image remain open. Experimental signed APK and Atomic updates are available for standard v5. [Release channels](docs/en/packaging.md#hosting-apk-and-atomic-releases)
+
+Standard v5 has two card editions. Build classic Alcard with `bash build.sh image-v5` and Alcard Atomic with `bash build.sh image-atomic-v5`. Atomic ships three signed profiles for offline selection and later switching. [Image build guide](docs/en/building.md)
 
 ## What is implemented
 
@@ -22,11 +24,11 @@ The user interface currently supports English, Russian and Spanish. MeshTerm 1.0
 
 ## Installation modes
 
-| Hello choice | Session | Package policy |
-| --- | --- | --- |
-| Graphics | labwc with Alcard Shell and its supervised agents | Keeps Shell and the Foot fallback profile |
-| Graphics Minimal | labwc with Foot | Keeps both graphical package sets; runs the minimal profile |
-| Console | Normal console login | Removes the defined graphical/login packages; retains TUI settings, networking and the hardware base |
+| Hello choice | Session | Classic Alcard | Alcard Atomic branch |
+| --- | --- | --- | --- |
+| Graphics | labwc with Alcard Shell and its agents | Keeps Shell and Foot | `alcard-shell` |
+| Graphics Minimal | labwc with Foot | Keeps both graphical package sets | `alcard-console` |
+| Console | Console login, TUI Settings and networking | Removes the graphical package set | `alcard-base` |
 
 Details: [installation and first boot](docs/en/installation.md), [desktop controls](docs/en/desktop.md), [settings](docs/en/settings.md), [authentication and recovery](docs/en/security.md).
 
@@ -37,6 +39,7 @@ Details: [installation and first boot](docs/en/installation.md), [desktop contro
 | Understand the design and current boundaries | [Overview](docs/en/overview.md) |
 | Prepare a clean build environment and build packages/images | [Building Alcard](docs/en/building.md) |
 | Use Hello and ordinary system settings | [Installation](docs/en/installation.md) and [Settings](docs/en/settings.md) |
+| Check or stage an Atomic update, inspect package layers and rollback | [apk-ostree](docs/en/apk-ostree.md) and [release channels](docs/en/packaging.md#hosting-apk-and-atomic-releases) |
 | Work on the Cardputer Zero BSP | [Hardware](docs/en/hardware.md) and [boot/update design](docs/en/boot-updates.md) |
 | Change code or documentation | [Contributing](CONTRIBUTING.md) and [testing](docs/en/testing.md) |
 | Find unfinished work | [Roadmap](docs/en/roadmap.md) |

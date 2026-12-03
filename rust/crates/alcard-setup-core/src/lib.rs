@@ -91,6 +91,9 @@ enum Pane {
         focus: usize,
         draft: Vec<KeyboardLayout>,
     },
+    Timezones {
+        focus: usize,
+    },
     WifiNetworks {
         focus: usize,
     },
@@ -125,19 +128,21 @@ struct EditBuffer {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SecretField {
+    WifiPassword,
     UserPassword,
     UserConfirm,
     RootPassword,
     RootConfirm,
 }
 impl SecretField {
-    fn slot(self) -> Slot {
-        match self {
+    fn slot(self) -> Option<Slot> {
+        Some(match self {
+            Self::WifiPassword => return None,
             Self::UserPassword => Slot::UserPassword,
             Self::UserConfirm => Slot::UserConfirm,
             Self::RootPassword => Slot::RootPassword,
             Self::RootConfirm => Slot::RootConfirm,
-        }
+        })
     }
 }
 
@@ -199,7 +204,10 @@ pub struct Wizard {
     pub display_name: String,
     pub doas_for_user: bool,
     pub timezone: String,
+    timezones: Vec<String>,
+    show_wifi_password: bool,
     pub ntp_enabled: bool,
+    pub ssh_enabled: bool,
     pub network_skipped: bool,
     pub wired_link: Option<(String, bool)>,
     pub wifi_iface: Option<String>,
@@ -237,7 +245,10 @@ impl Wizard {
             display_name: String::new(),
             doas_for_user: true,
             timezone: "Etc/UTC".into(),
+            timezones: vec!["Etc/UTC".into()],
+            show_wifi_password: false,
             ntp_enabled: false,
+            ssh_enabled: false,
             network_skipped: false,
             wired_link: None,
             wifi_iface: None,
@@ -257,6 +268,11 @@ impl Wizard {
             minimal_available: false,
             session_selected: false,
             firstboot: false,
+        }
+    }
+    pub fn set_timezones(&mut self, zones: Vec<String>) {
+        if !zones.is_empty() {
+            self.timezones = zones;
         }
     }
     pub fn is_editing(&self) -> bool {

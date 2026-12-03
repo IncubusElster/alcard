@@ -5,6 +5,7 @@ The optional integration runs only on temporary regular files. --require-tools
 turns unavailable filesystem tools into a failure instead of an explicit skip.
 """
 import base64
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -16,7 +17,7 @@ import tempfile
 import unittest
 import uuid
 
-from image_identity import BOOT_FILES, checksum, identity, provision, public_key, source_identity, validate_root
+from image_identity import BOOT_FILES, boot_files, checksum, identity, provision, public_key, source_identity, validate_root
 from package_metadata import Catalog, GROUPS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -109,7 +110,7 @@ class Credentials(unittest.TestCase):
             (sysroot / "etc").mkdir()
             (sysroot / "etc/alpine-release").write_text("3.24.4\n")
             repo.mkdir()
-            names = ("alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
+            names = ("alcard-keys", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
                      "alcard-bsp-zero", "alcard-board-zero-v5", *GROUPS["user"])
             installed = catalog.versions(names)
             installed["linux-rpi"] = catalog.kernel_version
@@ -117,7 +118,7 @@ class Credentials(unittest.TestCase):
                 f"P:{name}\nV:{version}" for name, version in installed.items()))
             for name in names:
                 (repo / catalog[name].filename).write_bytes(b"signed-apk-fixture")
-            for name in BOOT_FILES:
+            for name in boot_files("v5"):
                 target = boot / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(b"boot-file-fixture")
@@ -153,6 +154,31 @@ class Credentials(unittest.TestCase):
             self.assertNotEqual(changed["tree_sha256"], before["tree_sha256"])
             (root / "new-build-input").write_text("new\n")
             self.assertNotEqual(source_identity(root)["tree_sha256"], changed["tree_sha256"])
+
+
+class UBootPayload(unittest.TestCase):
+    def test_ext4_pair_and_packaged_loader_match_fat(self):
+        direct = "[all]\narm_64bit=1\nkernel=vmlinuz-rpi\ninitramfs initramfs-rpi followkernel\ninclude alcard.cfg\n"
+        config = direct.replace("vmlinuz-rpi", "alcard-uboot.bin").replace(
+            "initramfs initramfs-rpi followkernel", "auto_initramfs=0")
+        files = {
+            "/usr/share/u-boot/rpi_arm64/u-boot.bin": b"u-boot",
+            "/usr/share/alcard/boot/boot.scr": b"script",
+            "/usr/share/alcard/boot/menu.img": b"menu",
+            f"/boot/alcard/{DEEP.ABI}/vmlinuz-rpi": b"kernel",
+            f"/boot/alcard/{DEEP.ABI}/initramfs-rpi": b"initramfs",
+        }
+        class Root:
+            def cat(self, path):
+                return files[path]
+        hashes = {name: hashlib.sha256(data).hexdigest() for name, data in zip(
+            ("alcard-uboot.bin", "boot.scr", "alcard-menu.img", "vmlinuz-rpi", "initramfs-rpi"),
+            files.values(), strict=True)}
+        DEEP.check_uboot_payload(Root(), config, direct, hashes)
+        files[f"/boot/alcard/{DEEP.ABI}/initramfs-rpi"] = b"stale initramfs"
+        with self.assertRaisesRegex(DEEP.VerificationError, "differs from FAT"):
+            DEEP.check_uboot_payload(Root(), config, direct, hashes)
+        self.assertNotIn("boot.scr", boot_files("v5-lite"))
 
 
 @unittest.skipIf(bool(MISSING), "Real image integration unavailable: " + ", ".join(MISSING))

@@ -306,15 +306,15 @@ def validate_packages(root, expected_manifest):
     for location in ("ci/static/package-recipes.json", "ci/acceptance/native/package-recipes.json"):
         require(read_json(root / location) == expected_manifest, "Package recipe manifest mismatch")
     names = expected_manifest["groups"]["user"]
-    require(len(names) == len(set(names)) == 11, "Expected exactly eleven user package recipes")
+    require(names and len(names) == len(set(names)), "Expected unique user package recipes")
     filenames = {expected_manifest["packages"][name]["filename"] for name in names}
-    require(len(filenames) == 11 and all(re.fullmatch(r"[A-Za-z0-9+_.~-]+\.apk", name)
-                                      for name in filenames), "Invalid APK filenames")
+    require(len(filenames) == len(names) and
+            all(re.fullmatch(r"[A-Za-z0-9+_.~-]+\.apk", name) for name in filenames), "Invalid APK filenames")
     packages = root / "ci-packages"
     require((packages / "status.txt").read_text().strip() == "exit_status=0", "APK gate did not pass")
     archive_dir = packages / "packages/aarch64"
     require({item.name for item in archive_dir.iterdir()} == filenames | {"APKINDEX.tar.gz"},
-            "APK directory does not contain exactly the same eleven packages and index")
+            "APK directory does not contain exactly the expected packages and index")
     hashes = {}
     for line in (packages / "SHA256SUMS").read_text().splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  (packages/aarch64/[A-Za-z0-9+_.~-]+\.apk)", line)

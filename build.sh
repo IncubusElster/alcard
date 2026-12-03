@@ -36,13 +36,14 @@ Commands:
   polkit-check      Test graphical polkit agent in the existing ARM64 Distrobox
   lock-check        Test session locker and PAM client in the existing ARM64 Distrobox
   shell-apk-check   Check native Shell, agent, locker and session APK prerequisites
-  meshterm-apk       Build the Cardputer Zero MeshTerm APK
+  meshterm-apk      Build the Cardputer Zero MeshTerm APK
   camera-apk        Build the standalone camera APK
   shell-apks        Build signed Shell, camera, agent, locker and desktop-shell APKs
   shell-install-verify Install signed session APKs in a disposable Alpine rootfs
   desktop-check     Check optional labwc / foot profile dependencies
   desktop           Build signed alcard-desktop-minimal Wayland package
   bsp-check         Check dependency-only BSP metapackage build prerequisites
+  keys              Build signed alcard-keys APK
   bsp               Build alcard-bsp-zero signed meta APK
   verify-bsp        Verify standard v5 profile, DT and kernel DRM config
   verify-bsp-lite   Verify v5 Lite profile, DT and kernel DRM config
@@ -51,9 +52,13 @@ Commands:
   install-verify    Install/verify packages into disposable Alpine aarch64 rootfs
   qemu-hello-check  Check Alpine aarch64 QEMU Hello image prerequisites
   qemu-hello        Build Alpine aarch64 QEMU Hello image
+  apk-ostree-oci    Build the signed OSTree native container transport APK
+  apk-ostree        Build the signed apk-ostree client APK
+  ostree-compose-v5 Compose and verify active (0) and reserve (1) v5 trees
   image-check-v5    Check full v5 image prerequisites
   image-check-lite  Check v5 Lite image prerequisites
-  image-v5          Build complete v5 raw microSD image
+  image-atomic-v5   Build and verify the Alcard Atomic v5 raw microSD image
+  image-v5          Build the classic Alcard v5 raw microSD image
   image-v5-lite     Build complete v5 Lite raw microSD image
   image-verify-v5   Verify full v5 image offline
   image-verify-lite Verify v5 Lite image offline
@@ -67,6 +72,7 @@ HELP
 }
 
 [[ $# -eq 1 ]] || { usage >&2; exit 2; }
+profile=
 case "$1" in
   help|-h|--help) usage; exit 0 ;;
   audit)          exec bash "$PROJECT_ROOT/scripts/audit-build.sh" ;;
@@ -102,6 +108,7 @@ case "$1" in
   desktop)         worker='build-wayland-apk.sh'; stage='build'; profile='desktop' ;;
   qemu-hello-check) worker='build-qemu-hello-aarch64.sh'; stage='check' ;;
   qemu-hello)       worker='build-qemu-hello-aarch64.sh'; stage='build' ;;
+  keys)           worker='build-keys.sh'; stage='build' ;;
   bsp-check)      worker='build-bsp-zero.sh'; stage='check' ;;
   bsp)            worker='build-bsp-zero.sh'; stage='build' ;;
   verify-bsp)     worker='verify-bsp-zero.sh'; stage='all'; profile='v5' ;;
@@ -109,8 +116,12 @@ case "$1" in
   install-check)  worker='verify-install-zero.sh'; stage='check' ;;
   install-verify) worker='verify-install-zero.sh'; stage='install'; profile='v5' ;;
   install-verify-lite) worker='verify-install-zero.sh'; stage='install'; profile='v5-lite' ;;
+  apk-ostree-oci) worker='build-ostree-oci.sh'; stage='build' ;;
+  apk-ostree) worker='build-shell-apk.sh'; stage='build'; profile='apk-ostree' ;;
+  ostree-compose-v5) worker='build-image-zero.sh'; stage='compose'; profile='v5' ;;
   image-check-v5) worker='build-image-zero.sh'; stage='check'; profile='v5' ;;
   image-check-lite) worker='build-image-zero.sh'; stage='check'; profile='v5-lite' ;;
+  image-atomic-v5) worker='build-image-atomic.sh'; stage='build' ;;
   image-v5) worker='build-image-zero.sh'; stage='build'; profile='v5' ;;
   image-v5-lite) worker='build-image-zero.sh'; stage='build'; profile='v5-lite' ;;
   image-verify-v5) worker='verify-image-zero.sh'; stage='v5' ;;
@@ -118,13 +129,17 @@ case "$1" in
   *) usage >&2; exit 2 ;;
 esac
 
+args=("$stage")
+if [[ -n $profile ]]; then
+  args+=("$profile")
+fi
+case "$worker" in
+  build-image-atomic.sh|build-image-zero.sh|verify-image-zero.sh|build-qemu-hello-aarch64.sh|verify-session-install.sh)
+    exec bash "$PROJECT_ROOT/scripts/$worker" "${args[@]}" ;;
+esac
 command -v distrobox >/dev/null 2>&1 || {
   echo 'Missing distrobox on the host' >&2
   exit 1
 }
-
-if [[ "$worker" == build-image-zero.sh || "$worker" == verify-image-zero.sh || "$worker" == build-qemu-hello-aarch64.sh || "$worker" == verify-session-install.sh ]]; then
-  exec bash "$PROJECT_ROOT/scripts/$worker" "$stage" "${profile:-}"
-fi
 exec distrobox enter --no-tty --name "$BOX_NAME" -- \
-  bash "$PROJECT_ROOT/scripts/$worker" "$stage" "${profile:-}"
+  bash "$PROJECT_ROOT/scripts/$worker" "${args[@]}"
