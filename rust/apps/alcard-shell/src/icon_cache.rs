@@ -418,14 +418,20 @@ fn read_png(path: &Path) -> Option<Pixmap> {
     // or device for I/O. Open only that verified regular file for decoding.
     let target = OpenOptions::new()
         .read(true)
-        .custom_flags(nix::libc::O_PATH | nix::libc::O_CLOEXEC)
+        .custom_flags(nix::libc::O_PATH | nix::libc::O_CLOEXEC | nix::libc::O_NONBLOCK)
         .open(path)
         .ok()?;
-    let metadata = target.metadata().ok()?;
+    // Stat the pinned inode by path before opening it for I/O.
+    let pinned = format!("/proc/self/fd/{}", target.as_raw_fd());
+    let metadata = std::fs::metadata(&pinned).ok()?;
     if !metadata.is_file() || metadata.len() < 33 || metadata.len() > MAX_FILE_BYTES as u64 {
         return None;
     }
-    let file = std::fs::File::open(format!("/proc/self/fd/{}", target.as_raw_fd())).ok()?;
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(nix::libc::O_NONBLOCK | nix::libc::O_NOCTTY)
+        .open(pinned)
+        .ok()?;
     let mut data = Vec::with_capacity(metadata.len() as usize);
     file.take(MAX_FILE_BYTES as u64 + 1)
         .read_to_end(&mut data)
