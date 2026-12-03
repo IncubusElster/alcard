@@ -68,7 +68,13 @@ Use a disposable factory build with the packaged keys and a Shell commit differe
 python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_WORK" --enroll-rc
 ```
 
-Use a test repository and disposable keys for failure and rotation cases. Interrupt a transfer before activation and check that the original default still boots and the download can resume or retry. Exercise a client that skips the transition release, a cold pull with signed history, a reserve boot and FAT recovery. Record which keys each deployment trusts and whether it can fetch an update. The post-update inventory of the enrolled rc6 device is evidence for the retained entries; these boot and rotation scenarios need separate runs.
+To test an interrupted ordinary upgrade, start with a disposable standard v5 Atomic Graphics image. Choose an older signed Shell version still reachable from the public head, with uncached content in the newer release. The probe uses the public verification key from the checkout for a separate VM remote, boots the older public release, and disconnects QEMU USB Ethernet after the client reports a positive system-content transfer. It checks the boot configuration and deployments, reboots offline, retries the same upgrade, boots the new default offline and rolls back through the installed client. It checks the original checksum, the retained newer reserve, the factory pin and the user’s home file across boots. Allow room for the writable 16 GiB sparse SD and the extracted ROOT partition.
+
+```sh
+python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_WORK" --interrupt-upgrade-from 3.24.4-rc5
+```
+
+For rotation tests, use a separate repository and disposable signers. Exercise overlapping keys, a client that skips the transition release, a cold pull of signed history, a reserve boot and FAT recovery. Record which keys each deployment trusts and whether it can fetch an update.
 
 ## ROOT expansion, image identity and keyboard regressions
 

@@ -5,6 +5,7 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import time
@@ -22,13 +23,19 @@ def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
 
-def test(image, work, session, enroll_rc=False):
+def release_version(value):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-(rc|r)[1-9][0-9]*", value):
+        raise argparse.ArgumentTypeError("expected an Alcard version such as 3.24.4-rc5")
+    return value
+
+
+def test(image, work, session, enroll_rc=False, interrupt_from=None):
     deep = load_deep()
     _, parts = deep.get_partitions(image)
     identity = json.loads(image.with_suffix(".json").read_text())["identity"]
     atomic = identity.get("edition") == "atomic"
-    if enroll_rc and not atomic:
-        raise ValueError("Release-channel enrollment requires an Atomic image")
+    if (enroll_rc or interrupt_from) and not atomic:
+        raise ValueError("Release-channel probes require an Atomic image")
     ext4 = work / "root.ext4"
     deep.extract_partition(image, *parts[1], ext4)
     fs = deep.Ext4(ext4)
@@ -41,11 +48,17 @@ def test(image, work, session, enroll_rc=False):
         dest = "/ostree/deploy/alcard/var/lib/alcard-etc/upper"
     inittab = work / "inittab"
     expect_keys = int("alcard-keys" in identity["packages"])
-    probe_args = str(int(time.time())) if enroll_rc else f"{session} {expect_keys}"
+    probe_args = f"{session} {expect_keys}"
+    if enroll_rc or interrupt_from:
+        probe_args = str(int(time.time()))
+        if interrupt_from:
+            probe_args += f" {interrupt_from}"
     inittab.write_text(fs.text(deployment + "/etc/inittab") +
                        f"\n::wait:/bin/sh /etc/alcard-image-probe {probe_args}\n")
     tools = Path(__file__).resolve().parent
     fixture = tools / "fixtures" / ("image-rc-channel.sh" if enroll_rc else "image-hello-console.sh")
+    if interrupt_from:
+        fixture = tools / "fixtures/image-upgrade-retry.sh"
     ops = []
     if atomic:
         upper_parent = dest.rsplit("/", 1)[0]
@@ -55,6 +68,9 @@ def test(image, work, session, enroll_rc=False):
     ops.extend([f'write "{inittab}" {dest}/inittab', f'write "{fixture}" {dest}/alcard-image-probe'])
     if enroll_rc:
         ops.append(f'write "{tools.parent / "packaging/apk/apk-ostree/alcard-enroll-rc"}" {dest}/alcard-enroll-rc')
+    if interrupt_from:
+        ops.append(f'write "{tools / "fixtures/image-upgrade-retry.py"}" {dest}/alcard-upgrade-check.py')
+        ops.append(f'write "{tools.parent / "packaging/apk/alcard-keys/alcard-rc.pub"}" {dest}/alcard-probe-rc.pub')
     run("debugfs", "-w", "-f", "-", ext4, input="\n".join(ops) + "\n", text=True)
     if fs.cat(dest + "/alcard-image-probe") != fixture.read_bytes():
         raise RuntimeError("Could not inject disposable Hello probe")
@@ -78,9 +94,11 @@ def test(image, work, session, enroll_rc=False):
         steps = ["initial"]
     if enroll_rc:
         steps = ["offline-hello", "enrollment", "public-release"]
+    if interrupt_from:
+        steps = ["seed-release", "interrupt-upgrade", "surviving-default", "retry-upgrade", "updated-rollback", "rolled-back"]
     for step in steps:
         boot_step(deep, work, step, atomic)
-        scenario = "RC channel" if enroll_rc else session
+        scenario = "RC channel" if enroll_rc or interrupt_from else session
         print(f"PASS {image.name}: {scenario} / {step}", flush=True)
     # Retain the serial logs. Keep large working media only for failed runs.
     disk.unlink()
@@ -110,7 +128,7 @@ def boot_step(deep, work, step, atomic):
     cmdline += " console=ttyAMA0,115200 earlycon=pl011,mmio32,0x3f201000 panic=1"
     log = work / (step + ".log")
     network = ["-nic", "none"]
-    if step == "enrollment":
+    if step in ("enrollment", "seed-release", "interrupt-upgrade", "retry-upgrade"):
         network = ["-netdev", "user,id=channel", "-device", "usb-net,netdev=channel"]
     with log.open("w") as stream:
         run("qemu-system-aarch64", "-M", "raspi3b", "-nographic", "-no-reboot",
@@ -120,6 +138,8 @@ def boot_step(deep, work, step, atomic):
     lines = log.read_text(errors="replace").splitlines()
     if "ALCARD_PROBE_EXIT 0" not in lines or ((step == "base" or not atomic) and "ALCARD_PRUNED" not in lines):
         raise RuntimeError(f"Hello {step} failed: {log}")
+    if step == "rolled-back" and "ALCARD_UPGRADE_RETRY_OK" not in lines:
+        raise RuntimeError(f"Missing rollback acceptance result: {log}")
     if step == "public-release" and not any(line.startswith("ALCARD_RC_ENROLL_OK ") for line in lines):
         raise RuntimeError(f"Missing channel acceptance result: {log}")
 
@@ -131,6 +151,8 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--hello-session", choices=("console", "graphics_minimal", "graphics"), default="console")
     mode.add_argument("--enroll-rc", action="store_true", help="Provision offline, enroll over HTTPS and boot the public release")
+    mode.add_argument("--interrupt-upgrade-from", metavar="VERSION", type=release_version,
+                      help="Start on an older signed Shell release, disconnect during upgrade, retry and roll back")
     options = parser.parse_args()
     options.work.mkdir(mode=0o700)
-    test(options.image.resolve(strict=True), options.work.resolve(), options.hello_session, options.enroll_rc)
+    test(options.image.resolve(strict=True), options.work.resolve(), options.hello_session, options.enroll_rc, options.interrupt_upgrade_from)
