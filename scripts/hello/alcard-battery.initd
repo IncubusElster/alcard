@@ -1,0 +1,9 @@
+#!/sbin/openrc-run
+# SPDX-License-Identifier: GPL-3.0-or-later
+description="Monitor the system battery and shut down on critical discharge"
+supervisor=supervise-daemon
+command=/usr/libexec/alcard/battery-guard
+command_args=--run
+depend() { need localmount; }
+start_pre() { checkpath --directory --owner root:root --mode 0755 /run/alcard-battery; }
+stop_post() { rm -f /run/alcard-battery/notice; }

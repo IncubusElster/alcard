@@ -21,6 +21,7 @@ PACKAGES = {"camera": "alcard-camera", "hello": "alcard-hello", "shell": "alcard
 ASSETS = {
     "hello": {"etc/alcard/bluetooth.conf", "etc/dbus-1/system-services/org.bluez.service",
               "usr/share/applications/alcard-settings.desktop", "usr/libexec/alcard/tty1-dispatch", "usr/libexec/alcard/firstboot-init",
+              "usr/libexec/alcard/battery-guard", "etc/init.d/alcard-battery", "etc/runlevels/default/alcard-battery",
               "usr/libexec/alcard/start-session", "etc/profile.d/alcard-user-dirs.sh", "etc/greetd/alcard.toml", "etc/pam.d/alcard-greetd"},
     "camera": {"usr/share/icons/hicolor/24x24/apps/alcard-camera.png", "usr/lib/gstreamer-1.0/libgstalcardcamera.so", "usr/share/applications/alcard-camera.desktop", "usr/libexec/alcard/camera-pipeline",
               "usr/share/alcard/camera/still.yaml", "usr/share/alcard/camera/video.yaml", "usr/lib/udev/rules.d/70-alcard-camera.rules"},

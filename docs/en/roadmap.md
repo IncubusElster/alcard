@@ -131,7 +131,7 @@ Follow the [hardware matrix](hardware.md), recording the actual SKU/revision. Th
 - automatic ROOT expansion on a larger card, retry after interrupted expansion, persistent data and unchanged BOOT partition;
 - first-run setup and all selected login/session behavior;
 - LCD orientation/offset, reset, backlight and reliable input/soft keys;
-- real battery readings, low/critical policy, safe power-off and power-fail behavior;
+- physical 5% battery warning, visible 5→1 countdown at 3%, charger cancellation, orderly shutdown and power-fail behavior;
 - Wi-Fi, Bluetooth, Ethernet USB identity/mode and USB host/gadget constraints;
 - audio codec/routes, RTC, sensors/camera/IR where present and expansion port safe states;
 - actual elogind brightness/suspend operations, kernel/firmware sleep-wake and recovery of screen/input/audio;

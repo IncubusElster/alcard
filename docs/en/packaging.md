@@ -121,6 +121,8 @@ A supported release channel requires a trusted public key/fingerprint, signed in
 
 ### Hosting APK and Atomic releases
 
+For an incremental release, preserve the previous APK world requests and refresh the exact Alcard pins against the newly installed inventory with `python3 tools/check-release-world.py --refresh-project-pins "$root"` while the tree still has `etc/apk/world`. Run it again without the refresh flag before signing each profile. Test the next release from an older deployment with a real layered package such as fastfetch. A pristine upgrade skips APK resolution and cannot detect stale pins.
+
 The experimental Alcard host is `https://alcard.166-1-227-122.sslip.io`. Use `/ostree/v5/` for the three Atomic branches and `/apk/v3.24/alcard` alongside Alpine main and community for packages. The aarch64 index includes architecture-independent packages. Serve their signed payloads under `noarch/` as well as the aarch64 repository layout.
 
 The SHA-256 fingerprints below cover the exact public key files shipped through the trusted bootstrap path. The server also serves these files under `/keys/`.

@@ -1,0 +1,52 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# This unprivileged session consumer can display notices only.
+state=/run/alcard-battery/notice
+text=/usr/libexec/alcard/battery-guard
+read_notice() { current=idle; if [ -r "$state" ]; then IFS= read -r current < "$state" || current=idle; fi; }
+if [ "${1:-}" = --terminal ]; then
+    previous=
+    # A standalone Foot window in Graphics Minimal, also used if the Shell bus is unavailable.
+    while :; do
+        read_notice
+        case "$current" in
+            low|cancel) printf '\033[H\033[2J%s\n' "$("$text" --text "$current")"
+                previous=$current
+                for tick in 1 2 3 4 5 6; do sleep 1; read_notice; [ "$current" = "$previous" ] || break; done
+                [ "$current" != "$previous" ] || exit 0 ;;
+            [1-5]|off) if [ "$current" != "$previous" ]; then printf '\033[H\033[2J%s\n' "$("$text" --text "$current")"; fi
+                previous=$current; sleep 0.2 ;;
+            *) exit 0 ;;
+        esac
+    done
+fi
+
+case "${LABWC_PID:-}" in ''|*[!0-9]*) exit 0 ;; esac
+# labwc starts autostart once per compositor. Stop when that login ends.
+previous= id=0 terminal=
+notify() {
+    method=$1; shift
+    gdbus call --session --timeout 1 --dest org.freedesktop.Notifications \
+        --object-path /org/freedesktop/Notifications --method "org.freedesktop.Notifications.$method" "$@"
+}
+while kill -0 "$LABWC_PID" 2>/dev/null; do
+    read_notice
+    if [ "$current" != "$previous" ]; then
+        case "$current" in
+            low|cancel|[1-5]|off)
+                result=
+                case "${XDG_CURRENT_DESKTOP:-}" in
+                    Alcard:*) result=$(notify Notify Alcard "$id" '' "$("$text" --text "$current")" '' '[]' "{'urgency': <byte 2>}" 6000 2>/dev/null) || result= ;;
+                esac
+                case "$result" in
+                    '(uint32 '*',)') id=${result#* }; id=${id%,)} ;;
+                    *) if [ -z "$terminal" ] || ! kill -0 "$terminal" 2>/dev/null; then
+                           foot --config=/etc/alcard/foot.ini --title=Alcard "$0" --terminal & terminal=$!
+                       fi ;;
+                esac ;;
+            idle) if [ "$id" != 0 ]; then notify CloseNotification "$id" >/dev/null 2>&1; id=0; fi ;;
+        esac
+        previous=$current
+    fi
+    case "$current" in [1-5]|cancel) sleep 0.2 ;; *) sleep 1 ;; esac
+done

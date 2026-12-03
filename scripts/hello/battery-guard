@@ -1,0 +1,108 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Only this OpenRC process decides whether to power off. The desktop reads its notice.
+battery_sample() {
+    battery=
+    level=
+    for supply in "$1"/*; do
+        [ -r "$supply/uevent" ] || return 1
+        kind= scope= status= capacity= online= present=1
+        while IFS='=' read -r key value; do
+            case "$key" in
+                POWER_SUPPLY_TYPE) kind=$value ;;
+                POWER_SUPPLY_SCOPE) scope=$value ;;
+                POWER_SUPPLY_STATUS) status=$value ;;
+                POWER_SUPPLY_CAPACITY) capacity=$value ;;
+                POWER_SUPPLY_ONLINE) online=$value ;;
+                POWER_SUPPLY_PRESENT) present=$value ;;
+            esac
+        done < "$supply/uevent" || return 1
+        case "$scope" in Device) continue ;; ''|System) ;; *) return 1 ;; esac
+        if [ "$kind" != Battery ]; then
+            [ -n "$kind" ] && [ "$online" = 0 ] || return 1
+            continue
+        fi
+        [ "$present" != 0 ] || continue
+        [ "$present" = 1 ] && [ -z "$battery" ] && [ "$status" = Discharging ] || return 1
+        case "$capacity" in [0-9]|[1-9][0-9]|100) ;; *) return 1 ;; esac
+        battery=$(readlink -f "$supply") || return 1
+        level=$capacity
+    done
+    [ -n "$level" ]
+}
+
+battery_text() {
+    case "$1:$2" in
+        ru*:low) echo 'Критический заряд (≤5%). Подключите питание.' ;;
+        es*:low) echo 'Batería crítica (≤5 %). Conecte la alimentación.' ;;
+        *:low) echo 'Battery critical (≤5%). Connect power.' ;;
+        ru*:cancel) echo 'Выключение отменено.' ;;
+        es*:cancel) echo 'Apagado cancelado.' ;;
+        *:cancel) echo 'Shutdown cancelled.' ;;
+        ru*:off) echo 'Выключение…' ;;
+        es*:off) echo 'Apagando…' ;;
+        *:off) echo 'Powering off…' ;;
+        ru*:[1-5]) echo "Выключение через $2 с" ;;
+        es*:[1-5]) echo "Apagado en $2 s" ;;
+        *:[1-5]) echo "Power off in $2 s" ;;
+        *) return 1 ;;
+    esac
+}
+
+publish() {
+    [ "$1" != "$notice" ] || return 0
+    notice=$1
+    printf '%s\n' "$notice" > "$dir/new" && mv -f "$dir/new" "$dir/notice" || return 1
+    [ "$notice" != idle ] || return 0
+    lang=$(sed -n "s/^export LANG='\([^']*\)'$/\1/p" /etc/profile.d/alcard-locale.sh 2>/dev/null)
+    message=$(battery_text "$lang" "$notice") || return 1
+    if [ -c /dev/tty0 ]; then printf '\n%s\n' "$message" > /dev/tty0 || :; fi
+}
+
+# Sample again before every tick, including the final action. A changed battery
+# or a long gap (e.g. across suspend) starts a fresh five-second interval.
+step() {
+    if [ -z "$level" ] || [ "$level" -gt 3 ]; then
+        if [ -n "$remaining" ]; then publish cancel
+        elif [ -n "$level" ] && [ "$level" -le 5 ]; then publish low
+        else publish idle; fi
+        remaining= source=
+        return
+    fi
+    # poweroff returns after requesting an orderly shutdown. Never issue a second
+    # request while the same battery remains in this discharge episode.
+    if [ "$remaining" = 0 ] && [ "$notice" = off ] && [ "$source" = "$battery" ]; then return 0; fi
+    if [ "$source" != "$battery" ] || [ -z "$remaining" ] || [ "$now" -gt "$((last + 2))" ]; then
+        remaining=5
+        source=$battery
+    elif [ "$remaining" -gt 0 ]; then
+        remaining=$((remaining - 1))
+    fi
+    if [ "$remaining" -gt 0 ]; then
+        publish "$remaining"
+    elif [ "$notice" != off ]; then
+        publish off
+        if ! orderly_shutdown; then
+            remaining=
+            logger -t alcard-battery 'Orderly poweroff failed, restarting countdown'
+        fi
+    fi
+    last=$now
+}
+
+orderly_shutdown() { /sbin/poweroff; }
+
+case "${1:-}" in
+    --text) battery_text "${LANG:-en}" "$2" ;;
+    --run)
+        dir=/run/alcard-battery
+        remaining= source= notice= last=0
+        publish idle || exit 1
+        while :; do
+            if ! battery_sample /sys/class/power_supply; then level=; fi
+            read -r uptime _ < /proc/uptime || exit 1
+            now=${uptime%.*}
+            step || exit 1
+            case "$notice" in [1-5]|cancel) sleep 1 ;; *) sleep 2 ;; esac
+        done ;;
+esac

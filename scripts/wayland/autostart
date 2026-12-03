@@ -1,4 +1,4 @@
 #!/bin/sh
-# The selected --session client owns the login/logout lifecycle.
-# Main Shell uses session-client; Graphics Minimal uses Foot. No detached jobs.
-exit 0
+# labwc starts this read-only battery display inside the compositor's own login.
+# Foot or session-client still determines when the graphical session ends.
+exec /usr/libexec/alcard/battery-notice

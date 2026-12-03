@@ -42,7 +42,7 @@ check() {
         fail "Build alcard-keyboard-zero first: ./build.sh keyboard"
     [[ -s "$ROOT/packaging/apk/$PKG/APKBUILD" ]] ||
         fail "Missing APKBUILD"
-    for name in tty1-dispatch firstboot-init start-session alcard-greetd.toml alcard-settings.desktop; do
+    for name in battery-guard alcard-battery.initd tty1-dispatch firstboot-init start-session alcard-greetd.toml alcard-settings.desktop; do
         [[ -s "$ROOT/scripts/hello/$name" ]] || fail "Missing Hello asset: $name"
     done
     [[ -s "$ROOT/scripts/pam/alcard-greetd.alpine" ]] || fail 'Missing Alcard login PAM profile'
@@ -87,6 +87,8 @@ files = {
     "bluetooth.conf": root / "scripts/radios/bluetooth.conf",
     "alcard-settings.desktop": root / "scripts/hello/alcard-settings.desktop",
     "tty1-dispatch": root / "scripts/hello/tty1-dispatch",
+    "battery-guard": root / "scripts/hello/battery-guard",
+    "alcard-battery.initd": root / "scripts/hello/alcard-battery.initd",
     "firstboot-init": root / "scripts/hello/firstboot-init",
     "99-alcard-cap.rules": root / "scripts/hello/99-alcard-cap.rules",
     "alcard-cap.conf": root / "scripts/hello/alcard-cap.conf",

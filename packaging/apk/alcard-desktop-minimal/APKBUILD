@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-desktop-minimal
 pkgver=0.1.0
-pkgrel=6
+pkgrel=7
 pkgdesc="Optional GTK-free Alcard Wayland labwc and Foot session with VC4 and Pixman support"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
@@ -19,6 +19,7 @@ check() {
     test -s "$builddir/environment" || return 1
 }
 package() {
+    install -Dm755 "$builddir/battery-notice" "$pkgdir/usr/libexec/alcard/battery-notice"
     install -Dm755 "$builddir/wayland-session" "$pkgdir/usr/libexec/alcard/wayland-session"
     install -Dm755 "$builddir/autostart" "$pkgdir/etc/xdg/labwc/autostart"
     install -Dm644 "$builddir/environment" "$pkgdir/etc/xdg/labwc/environment"

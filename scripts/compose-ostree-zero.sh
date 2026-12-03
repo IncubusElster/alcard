@@ -47,6 +47,7 @@ ln -s sysroot/ostree "$tree/ostree"
 mkdir -p "$tree/var/home"
 rmdir "$tree/home"
 ln -s var/home "$tree/home"
+python3 "$ROOT/tools/check-release-world.py" "$tree"
 mv -T "$tree/etc" "$tree/usr/etc"
 modules="$tree/usr/lib/modules/$abi"
 [[ "$(readlink "$modules/vmlinuz")" == /boot/vmlinuz-rpi ]]
@@ -160,6 +161,7 @@ if "$profiles"; then
         else
             rm -f "$reduced/etc/runlevels/default/elogind"
         fi
+        python3 "$ROOT/tools/check-release-world.py" "$reduced"
         grep -Fxq alcard-keys "$reduced/etc/apk/world"
         apk --root "$reduced" info --exists "$(alcard_package pin alcard-keys)" openssh openssh-client-default openssh-sftp-server openssh-server openssh-server-common-openrc
         ! apk --root "$reduced" info --exists flatpak >/dev/null || exit 1

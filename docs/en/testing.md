@@ -84,6 +84,10 @@ python3 tools/test-key-rotation.py "$ATOMIC_IMAGE" "$IMAGE_OSTREE_REPO" "$NEW_WO
 
 The probe builds three versions of the key package and checks signed APK indexes and payloads. It boots the old, overlap and new defaults, then the overlap reserve using the second U-Boot entry and the pinned factory deployment using the FAT kernel and initramfs. Each boot checks the installed trust and the available update path. Each cold pull verifies signed metadata through the parent chain and fetches the key list from the selected commit. QEMU reads the generated U-Boot entries directly. The physical menu and the keys on an existing factory card require a device check. Serial logs remain in the work directory.
 
+## Low-battery shutdown
+
+The battery fixture runs with `sh tools/test-battery-guard.sh`. It uses synthetic power-supply events and a mock poweroff to check charging, ambiguous or absent telemetry, 0%, cancellation, all five ticks and a single shutdown request. Check the visible warning, charger cancellation and actual poweroff on a supervised Cardputer.
+
 ## Camera framing and shutter
 
 Run `cargo test --locked --manifest-path rust/apps/alcard-shell/Cargo.toml --bin alcard-camera` in the graphical build environment. The synthetic frame has four distinct corner values. The test checks both the 192×144 preview and the retained full-resolution source.
