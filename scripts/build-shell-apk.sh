@@ -24,6 +24,9 @@ check() {
     if [[ "$PROFILE" != apk-ostree ]]; then
         pkg-config --exists xkbcommon || fail 'Install libxkbcommon-dev'
     fi
+    if [[ "$PROFILE" == shell || "$PROFILE" == camera || "$PROFILE" == all ]]; then
+        pkg-config --exists gstreamer-app-1.0 gstreamer-video-1.0 || fail 'Install gst-plugins-base-dev for the graphical workspace'
+    fi
     if [[ "$PROFILE" == camera || "$PROFILE" == all ]]; then
         pkg-config --exists gstreamer-base-1.0 || fail 'Install gstreamer-dev for Camera'
     fi

@@ -83,9 +83,9 @@ impl Camera {
         self.dirty = true;
     }
     fn start(&mut self, task: Task<'_>) {
-        self.media.take();
         self.frame = None;
         self.displayed = None;
+        self.media.take();
         self.dirty = true;
         let capture = matches!(task, Task::Record(_));
         match Media::start(task) {
@@ -126,8 +126,9 @@ impl Camera {
         self.save.is_some() || self.media.as_ref().is_some_and(Media::stopping)
     }
     fn load_gallery(&mut self) {
-        self.media.take();
         self.frame = None;
+        self.displayed = None;
+        self.media.take();
         self.screen = Screen::Gallery;
         self.choice = 0;
         self.top_row = 0;
@@ -231,9 +232,9 @@ impl Camera {
             (Screen::Live, 4) => self.close(),
             (Screen::Live, _) if self.recording() => (),
             (Screen::Live, 1) => {
-                self.media.take();
                 self.frame = None;
                 self.displayed = None;
+                self.media.take();
                 self.notice = None;
                 self.screen = Screen::Settings {
                     hd: self.hd,

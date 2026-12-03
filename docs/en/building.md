@@ -70,7 +70,7 @@ podman exec --user 0 alcard-arm64 apk add \
   bc perl bison flex openssl-dev elfutils-dev \
   "linux-rpi=$ALCARD_KERNEL_VERSION" "linux-rpi-dev=$ALCARD_KERNEL_VERSION" \
   cargo rust rustfmt rust-clippy pkgconf \
-  libxkbcommon-dev gstreamer-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
+  libxkbcommon-dev gst-plugins-base-dev gstreamer-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
   python3-dev py3-setuptools py3-fonttools py3-pillow kbd \
   dosfstools e2fsprogs e2fsprogs-extra mtools mkinitfs cpio
 ```

@@ -1,4 +1,5 @@
 //! Handheld camera. Media frames and user input meet only on the UI thread.
+mod isp;
 mod media;
 mod still;
 mod thumbnails;
@@ -59,6 +60,14 @@ struct Runtime {
     camera: Camera,
 }
 fn main() -> Result<(), Box<dyn Error>> {
+    // libcamera reads the VC4 buffer policy when opening the camera. Set it
+    // before Wayland or GStreamer can start any threads.
+    if std::env::var_os("LIBCAMERA_RPI_CONFIG_FILE").is_none() {
+        std::env::set_var(
+            "LIBCAMERA_RPI_CONFIG_FILE",
+            "/usr/share/alcard/camera/still.yaml",
+        );
+    }
     let conn = Connection::connect_to_env()?;
     let (globals, queue) = registry_queue_init::<Runtime>(&conn)?;
     let qh = queue.handle();

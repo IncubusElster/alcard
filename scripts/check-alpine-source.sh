@@ -88,9 +88,9 @@ if not re.search(r"^host: " + re.escape(arch) + r"-(unknown|alpine)-linux-musl$"
                  rust.get("stdout", ""), re.M):
     blockers.append("Rust host must match apk architecture and use musl.")
 libraries = capture(["pkg-config", "--modversion", "xkbcommon", "wayland-client",
-                     "glib-2.0", "gobject-2.0", "gio-2.0", "polkit-gobject-1", "polkit-agent-1"])
+                     "gstreamer-app-1.0", "gstreamer-video-1.0", "glib-2.0", "gobject-2.0", "gio-2.0", "polkit-gobject-1", "polkit-agent-1"])
 if libraries["exit_code"] != 0:
-    blockers.append("Native xkbcommon/Wayland/GLib/GIO/polkit development metadata is required.")
+    blockers.append("Native xkbcommon/Wayland/GStreamer/GLib/GIO/polkit development metadata is required.")
 pam = capture(["apk", "info", "-e", "linux-pam-dev"])
 if pam["exit_code"] != 0:
     blockers.append("Native linux-pam-dev is required for the locker build.")

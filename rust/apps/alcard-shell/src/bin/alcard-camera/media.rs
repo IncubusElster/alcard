@@ -163,8 +163,16 @@ pub fn save_photo(photo: Arc<Photo>) -> io::Result<()> {
     capture.publish()
 }
 
+enum Producer {
+    Pipeline(Child),
+    Hardware {
+        settings: Settings,
+        worker: super::isp::Worker,
+    },
+}
+
 pub struct Media {
-    child: Child,
+    producer: Producer,
     reader: Option<thread::JoinHandle<()>>,
     frame: Arc<Mutex<Option<Frame>>>,
     capture: Option<Capture>,
@@ -176,6 +184,22 @@ pub struct Media {
 }
 impl Media {
     pub fn start(task: Task<'_>) -> io::Result<Self> {
+        if let Task::PhotoPreview(settings) = task {
+            if settings.full {
+                let frame = Arc::new(Mutex::new(None));
+                let worker = super::isp::Worker::start(settings, Arc::clone(&frame));
+                return Ok(Self::new(
+                    Producer::Hardware { settings, worker },
+                    frame,
+                    None,
+                    None,
+                ));
+            }
+        }
+        Self::pipeline(task)
+    }
+
+    fn pipeline(task: Task<'_>) -> io::Result<Self> {
         let mut cmd = Command::new("/bin/setpriv");
         cmd.args(["--pdeathsig", "TERM", PIPELINE]);
         let recording = matches!(task, Task::Record(_));
@@ -237,8 +261,17 @@ impl Media {
                 }
             })
         });
-        Ok(Self {
-            child,
+        Ok(Self::new(Producer::Pipeline(child), frame, reader, capture))
+    }
+    fn new(
+        producer: Producer,
+        frame: Arc<Mutex<Option<Frame>>>,
+        reader: Option<thread::JoinHandle<()>>,
+        capture: Option<Capture>,
+    ) -> Self {
+        let recording = capture.is_some();
+        Self {
+            producer,
             reader,
             frame,
             capture,
@@ -247,7 +280,7 @@ impl Media {
             last_space_check: None,
             started: Instant::now(),
             stop_at: None,
-        })
+        }
     }
     pub fn frame(&self) -> Option<Frame> {
         self.frame.lock().unwrap().take()
@@ -257,7 +290,12 @@ impl Media {
     }
     pub fn stop(&mut self) {
         if self.stop_at.is_none() {
-            let _ = kill(Pid::from_raw(self.child.id() as i32), Signal::SIGINT);
+            match &self.producer {
+                Producer::Hardware { worker, .. } => worker.stop(),
+                Producer::Pipeline(child) => {
+                    let _ = kill(Pid::from_raw(child.id() as i32), Signal::SIGINT);
+                }
+            }
             self.stop_at = Some(Instant::now());
         }
     }
@@ -276,7 +314,22 @@ impl Media {
                 self.stop();
             }
         }
-        if let Some(status) = self.child.try_wait()? {
+        let child = match &mut self.producer {
+            Producer::Hardware { worker, settings } => {
+                if !worker.finished() {
+                    return Ok(false);
+                }
+                if let Err(error) = worker.join() {
+                    eprintln!("Camera: {error}, switching to single-stream photo preview");
+                    let settings = *settings;
+                    *self = Self::pipeline(Task::PhotoPreview(settings))?;
+                    return Ok(false);
+                }
+                return Ok(true);
+            }
+            Producer::Pipeline(child) => child,
+        };
+        if let Some(status) = child.try_wait()? {
             if let Some(reader) = self.reader.take() {
                 reader
                     .join()
@@ -309,7 +362,11 @@ impl Media {
 }
 impl Drop for Media {
     fn drop(&mut self) {
-        if self.child.try_wait().ok().flatten().is_some() {
+        let Producer::Pipeline(child) = &mut self.producer else {
+            self.frame.lock().unwrap().take();
+            return;
+        };
+        if child.try_wait().ok().flatten().is_some() {
             return;
         }
         // Let libcamera stream off and release its contiguous buffers before
@@ -324,7 +381,9 @@ impl Drop for Media {
                 Ok(false) => thread::sleep(Duration::from_millis(20)),
             }
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Producer::Pipeline(child) = &mut self.producer {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }

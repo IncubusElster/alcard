@@ -41,9 +41,14 @@ impl Settings {
     }
 }
 
+enum Pixels {
+    Packed(Vec<u8>),
+    Isp(super::isp::Sample),
+}
+
 pub struct Photo {
     settings: Settings,
-    raw: Vec<u8>,
+    pixels: Pixels,
 }
 
 impl Photo {
@@ -53,10 +58,18 @@ impl Photo {
     }
 
     pub fn write_i420(&self, mut out: impl Write) -> io::Result<()> {
-        if !self.settings.wide {
-            return out.write_all(&self.raw);
-        }
         let (width, height) = self.settings.source();
+        let packed;
+        let raw = match &self.pixels {
+            Pixels::Packed(raw) => raw,
+            Pixels::Isp(sample) => {
+                packed = sample.copy_i420(width, height)?;
+                &packed
+            }
+        };
+        if !self.settings.wide {
+            return out.write_all(raw);
+        }
         let crop = self.settings.crop();
         let size = width * height;
         for (start, divisor) in [(0, 1), (size, 2), (size + size / 4, 2)] {
@@ -64,7 +77,7 @@ impl Photo {
             let offset = start + (crop.y / divisor) * stride + crop.x / divisor;
             for y in 0..crop.height / divisor {
                 let row = offset + y * stride;
-                out.write_all(&self.raw[row..row + crop.width / divisor])?;
+                out.write_all(&raw[row..row + crop.width / divisor])?;
             }
         }
         Ok(())
@@ -110,10 +123,35 @@ pub fn read(input: &mut impl BufRead, settings: Settings) -> io::Result<Frame> {
         ));
     }
     let (width, height) = settings.source();
-    let crop = settings.crop();
     let size = width * height;
     let mut raw = vec![0; size + size / 2];
     input.read_exact(&mut raw)?;
+    Ok(Frame {
+        preview: preview(&raw, settings, 1),
+        still: Some(Arc::new(Photo {
+            pixels: Pixels::Packed(raw),
+            settings,
+        })),
+    })
+}
+
+pub(super) fn isp_frame(settings: Settings, photo: super::isp::Sample, small: &[u8]) -> Frame {
+    Frame {
+        preview: preview(small, settings, 8),
+        still: Some(Arc::new(Photo {
+            pixels: Pixels::Isp(photo),
+            settings,
+        })),
+    }
+}
+
+// Both ISP outputs cover the same sensor rectangle. Sample the same normalized
+// coordinates, including the wide crop, on either the full or reduced plane.
+fn preview(raw: &[u8], settings: Settings, divisor: usize) -> Pixmap {
+    let (sw, sh) = settings.source();
+    let (width, height) = (sw / divisor, sh / divisor);
+    let size = width * height;
+    let crop = settings.crop();
     let pw: usize = if settings.wide { 256 } else { 192 };
     let mut preview = Pixmap::new(pw as u32, 144).unwrap();
     for (index, pixel) in preview
@@ -125,6 +163,7 @@ pub fn read(input: &mut impl BufRead, settings: Settings) -> io::Result<Frame> {
     {
         let x = crop.x + (index % pw * (crop.width - 1) + (pw - 1) / 2) / (pw - 1);
         let y = crop.y + (index / pw * (crop.height - 1) + 71) / 143;
+        let (x, y) = (x / divisor, y / divisor);
         let chroma = y / 2 * (width / 2) + x / 2;
         let luma = 298 * (i32::from(raw[y * width + x]) - 16);
         let u = i32::from(raw[size + chroma]) - 128;
@@ -137,10 +176,7 @@ pub fn read(input: &mut impl BufRead, settings: Settings) -> io::Result<Frame> {
             255,
         ]);
     }
-    Ok(Frame {
-        preview,
-        still: Some(Arc::new(Photo { raw, settings })),
-    })
+    preview
 }
 
 #[cfg(test)]

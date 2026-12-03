@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/hardware.md)
 
-> Scope: current source tree · Updated: 2026-12-02
+> Scope: current source tree · Updated: 2026-12-03
 
 The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Module 0 / RP3A0 (BCM2837)**. The selected software base is Alpine `v3.24`, `linux-rpi=6.18.64-r0`, ABI `6.18.64-0-rpi`. Driver provenance and package/DT contracts are described below. Physical device acceptance remains open.
 
@@ -32,6 +32,8 @@ The source pin is supplemented by explicit local patches. The keyboard and power
 | [Power-switch PR 20](https://github.com/m5stack/m5stack-linux-dtoverlays/pull/20), `3b6d2738d8606581cddf3f34e213e7682ad9d23d` | [Patch 0003](../../patches/m5stack/0003-powerfail-orderly-shutdown.patch) requests orderly `/sbin/poweroff` through BusyBox/OpenRC and configures a 20-second M5IOE1 hold. The fallback syncs/remounts read-only four seconds before power cut; final shutdown reduces the hold to 200 ms. Local cleanup stops IRQ/delayed work before I²C teardown. | Slider debounce, actual expander timing, service shutdown and filesystem integrity |
 | Microphone routing | [Patch 0004](../../patches/m5stack/0004-audio-microphone-route.patch) selects the ES8389 input after codec registration. The v5 overlay requests 42 dB analog gain for the internal MEMS mic and 24 dB for a plugged headset. | Standard v5 boot readback confirmed the internal route and both gains. Headset transitions and Lite still need device checks. |
 | Wi-Fi country mapping | The integrated `wifi@1` DT node enables `brcm,ccode-map-trivial`; no country is hardcoded into the image. | Inspect `iw reg get` and verify connectivity with the actual operating country configured |
+
+On Cardputer Zero the low-battery timer requests an orderly Linux shutdown through `/sbin/poweroff`. Once shutdown finishes, move the slider left to **OFF** to disconnect power. The M5IOE1 hold timer starts when the slider moves to OFF. USB-C2 can charge the device in either switch position. [M5Stack power and charging guide](https://docs.m5stack.com/en/CardputerZero#power-and-charging)
 
 The power-switch node does not use the optional LCD-reset GPIO as a power latch. The LCD remains on the upstream DRM driver and the existing verified initialization bytes. Battery profile changes are described with the module policy below.
 

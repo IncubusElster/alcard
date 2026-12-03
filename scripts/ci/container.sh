@@ -23,7 +23,7 @@ case "${1:-run}" in
     source-only)
         [ "$(id -u)" = 0 ] && [ "$ALCARD_CI_SCOPE" = source ] || exit 1
         apk add --no-cache cargo rust rustfmt rust-clippy build-base pkgconf \
-            libxkbcommon-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
+            libxkbcommon-dev gst-plugins-base-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
             python3 bash util-linux coreutils flock runuser
         adduser -D -s /bin/sh alcard-build
         mkdir -p "$SOURCE"

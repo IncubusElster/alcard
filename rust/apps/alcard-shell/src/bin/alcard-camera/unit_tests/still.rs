@@ -65,3 +65,23 @@ fn rejects_unexpected_dimensions_and_incomplete_frame() {
     assert!(header(&mut &b"YUV4MPEG2 W3280 H2464 C420\n"[..], settings).is_err());
     assert!(read(&mut &b"FRAME\nshort"[..], settings).is_err());
 }
+
+#[test]
+fn reduced_isp_preview_samples_the_same_sensor_bounds_in_both_formats() {
+    for (wide, x0, y0, x1, y1, pw) in [(false, 0, 0, 409, 307, 192), (true, 1, 39, 408, 268, 256)] {
+        let mut small = vec![128; 410 * 308 * 3 / 2];
+        for ((x, y), level) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
+            .into_iter()
+            .zip([16, 81, 145, 235])
+        {
+            small[y * 410 + x] = level;
+        }
+        let pixmap = preview(&small, Settings { full: true, wide }, 8);
+        for (i, expected) in [0, pw - 1, pw * 143, pw * 144 - 1]
+            .into_iter()
+            .zip([0, 76, 150, 255])
+        {
+            assert_eq!(pixmap.data()[i * 4], expected);
+        }
+    }
+}

@@ -92,6 +92,8 @@ The battery fixture runs with `sh tools/test-battery-guard.sh`. It uses syntheti
 
 Run `cargo test --locked --manifest-path rust/apps/alcard-shell/Cargo.toml --bin alcard-camera` in the graphical build environment. For both sensor sizes and aspect ratios the synthetic test checks the four corners of the 192×144 or 256×144 preview, the packed luma/chroma crop passed to the JPEG encoder and the handling of short frames.
 
+The ISP tests use synthetic GStreamer video sources. They check that different timestamps cannot be paired and that the shutter can still read the selected frame after a contrasting frame and stream shutdown. On a camera-equipped v5 with Camera closed, run the same test binary with `--ignored --exact isp::tests::measure_cardputer_isp_preview --nocapture` and `LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/still.yaml`. This measures preparation in both aspect ratios using the actual ISP pipeline, discarding frames without saving photos. Measure displayed cadence separately.
+
 On a standard v5, check Z/C on the first settings row in each mode, apply with Enter and verify that 8 cancels an edit. For each photo resolution and aspect ratio, put visible markers near all four edges and move an object while pressing the photo key. Compare the last viewfinder image with the JPEG in the gallery. Check the first shot, several successive shots and switching back from video. Measure preview cadence and time to the saved-file indication on the device.
 
 ## ROOT expansion, image identity and keyboard regressions
