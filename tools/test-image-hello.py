@@ -82,11 +82,7 @@ def test(image, work, session, enroll_rc=False, interrupt_from=None):
         target.truncate(16 * 1024**3)
     dtb = work / "raspi3b.dtb"
     dtb.write_bytes(fs.cat(deployment + "/boot/bcm2710-rpi-3-b.dtb"))
-    uart = "/soc/serial@7e201000"
-    for node, key, value in ((uart + "/bluetooth", "status", "disabled"),
-                             ("/aliases", "serial0", uart), ("/aliases", "serial1", "/soc/serial@7e215040"),
-                             ("/chosen", "stdout-path", "serial0:115200n8")):
-        run("fdtput", "-t", "s", dtb, node, key, value)
+    configure_uart(dtb)
     steps = ["initial", "base", "foot", "shell", "rollback-foot", "factory"] if atomic else ["initial"]
     if session == "graphics_minimal":
         steps = ["initial", "foot"]
@@ -105,7 +101,15 @@ def test(image, work, session, enroll_rc=False, interrupt_from=None):
     ext4.unlink()
 
 
-def boot_step(deep, work, step, atomic):
+def configure_uart(dtb):
+    uart = "/soc/serial@7e201000"
+    for node, key, value in ((uart + "/bluetooth", "status", "disabled"),
+                             ("/aliases", "serial0", uart), ("/aliases", "serial1", "/soc/serial@7e215040"),
+                             ("/chosen", "stdout-path", "serial0:115200n8")):
+        run("fdtput", "-t", "s", dtb, node, key, value)
+
+
+def boot_step(deep, work, step, atomic, reserve=False):
     # A deployment can publish a new boot checksum or kernel ABI between boots.
     disk = work / "sd.img"
     _, parts = deep.get_partitions(disk)
@@ -118,9 +122,10 @@ def boot_step(deep, work, step, atomic):
     if atomic and step != "factory":
         fs = deep.Ext4(f"{disk}?offset={parts[1][0]}")
         menu = dict(line.split("=", 1) for line in fs.text("/boot/loader/uEnv.txt").splitlines())
-        kernel.write_bytes(fs.cat(menu["kernel_image"]))
-        initrd.write_bytes(fs.cat(menu["ramdisk_image"]))
-        cmdline = args + " " + menu["bootargs"] + " alcard.boot=ostree"
+        suffix = "2" if reserve else ""
+        kernel.write_bytes(fs.cat(menu["kernel_image" + suffix]))
+        initrd.write_bytes(fs.cat(menu["ramdisk_image" + suffix]))
+        cmdline = args + " " + menu["bootargs" + suffix] + " alcard.boot=ostree"
     else:
         kernel.write_bytes(fat("vmlinuz-rpi"))
         initrd.write_bytes(fat("initramfs-rpi"))

@@ -74,7 +74,13 @@ To test an interrupted ordinary upgrade, start with a disposable standard v5 Ato
 python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_WORK" --interrupt-upgrade-from 3.24.4-rc5
 ```
 
-For rotation tests, use a separate repository and disposable signers. Exercise overlapping keys, a client that skips the transition release, a cold pull of signed history, a reserve boot and FAT recovery. Record which keys each deployment trusts and whether it can fetch an update.
+Use a disposable Alpine 3.24 builder with root inside the container, the checkout and source artifacts mounted read-only, and a writable scratch directory. The rotation probe requires abuild, fakeroot, openssl, ostree, Python 3, Bash, e2fsprogs-extra, mtools, dtc and qemu-system-aarch64. Supply a standard v5 Atomic Graphics image, its adjacent manifest and the matching archive repository. Allow 8 GiB of free scratch space for the package builds, deployments and sparse SD. The test creates disposable RSA and Ed25519 signers. The guest accesses only its loopback HTTP server.
+
+```sh
+python3 tools/test-key-rotation.py "$ATOMIC_IMAGE" "$IMAGE_OSTREE_REPO" "$NEW_WORK"
+```
+
+The probe builds three versions of the key package and checks signed APK indexes and payloads. It boots the old, overlap and new defaults, then the overlap reserve using the second U-Boot entry and the pinned factory deployment using the FAT kernel and initramfs. Each boot checks the installed trust and the available update path. Each cold pull verifies signed metadata through the parent chain and fetches the key list from the selected commit. QEMU reads the generated U-Boot entries directly. The physical menu and the keys on an existing factory card require a device check. Serial logs remain in the work directory.
 
 ## ROOT expansion, image identity and keyboard regressions
 

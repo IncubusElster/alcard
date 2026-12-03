@@ -8,7 +8,7 @@ This is the single plan for the current source tree. [Current status](status.md)
 
 Package versions come from APKBUILD through the shared metadata reader. The single CI workflow uses one runner with sequential stages; full package, VM and Hello acceptance is an explicit manual mode. Keep those constraints while completing the work below. See [building](building.md), [packaging](packaging.md) and [testing](testing.md).
 
-**Next on Atomic is key rotation on a disposable test channel (stage 3).** Check overlapping keys, a skipped transition release and access to updates after booting the reserve and factory recovery. Use a spare card for physical enrollment and rollback checks. [Integration milestones](#next-atomic-and-desktop-integration-milestones)
+**Next on Atomic is OS updates in Settings (stage 3).** Connect the frontend to the transaction service for version checks, download size when available, progress, errors and deferred reboot. Use a spare card for physical enrollment and rollback checks. [Integration milestones](#next-atomic-and-desktop-integration-milestones)
 
 ## apk-ostree and rpm-ostree feature parity
 
@@ -60,7 +60,7 @@ Track coverage against the pinned [command reference](https://github.com/coreos/
    - [x] In aarch64 QEMU, complete Hello Graphics offline, enroll twice with the packaged keys, verify the APK index and all three signed OSTree heads, rebase to public Shell and boot it offline.
    - Repeat fresh enrollment on a spare physical card and inspect the U-Boot menu.
    - [x] In aarch64 QEMU interrupt a public content transfer, boot the original rc5 offline, retry the upgrade to rc6 and boot rc5 after rollback. Check the commits, reserve, factory pin and home file.
-   - Test overlapping keys, a skipped transition release, reserve boot and pinned factory recovery with disposable signers before rotating production keys.
+   - [x] On a disposable Shell channel in aarch64 QEMU, use the installed client to reach the new release via a retained transition ref. Verify old, overlapping and new APK/OSTree trust, cold signed history, the reserve entry and the pinned FAT recovery path.
    - Connect Settings to the transaction service. Show available version, download size when known, progress, errors and the choice to reboot later. [Acceptance procedure](testing.md#fresh-card-channel-acceptance)
 4. **Flatpak inventory in Settings.** Detect the installed client in Classic and Atomic. List one entry per app ID and show declared and effective permissions, including for OpenGalaxy with its two launchers.
 5. **Graphics portal.** Use Alpine's desktop and document portals with D-Bus session activation and a small Rust Alcard FileChooser. Test open, save, overwrite, cancellation and document access on the 320×170 display. Measure startup time and memory.

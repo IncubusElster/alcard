@@ -11,7 +11,12 @@ options="!check !strip"
 source="elster-6af75a24.rsa.pub alcard-rc.pub"
 
 package() {
-    install -Dm644 "$srcdir/elster-6af75a24.rsa.pub" "$pkgdir/etc/apk/keys/elster-6af75a24.rsa.pub"
+    local key
+    for key in $source; do
+        case "$key" in
+            *.rsa.pub) install -Dm644 "$srcdir/$key" "$pkgdir/etc/apk/keys/$key" ;;
+        esac
+    done
     install -Dm644 "$srcdir/alcard-rc.pub" "$pkgdir/etc/apk-ostree/keys/alcard-rc.keys"
     ln -s alcard-rc.keys "$pkgdir/etc/apk-ostree/keys/alcard-rc.pub"
 }
