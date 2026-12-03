@@ -150,6 +150,8 @@ Open Camera (the standalone `alcard-camera` APK) from Applications in Graphics o
 | 7 | Switch between photo and video |
 | 8 | Exit. During recording, confirm to finish and save the MP4 |
 
+In photo mode Camera requests a continuous 3280×2464 still stream at 5 fps. The 192×144 viewfinder samples the entire frame. Pressing the shutter keeps the full-resolution source of the last preview submitted to Wayland and encodes it as a JPEG in the background. Actual preview cadence and shutter response on v5 require a hardware check.
+
 Video uses hardware H.264 and the session's default microphone through PipeWire, with mono AAC audio at 48 kHz. The viewfinder shows the elapsed time during recording. Camera saves into the `Camera` subdirectory of the user's XDG Pictures or Videos directory. The gallery shows twelve previews in a four-column, three-row grid, newest first. A play marker identifies videos. Use the arrow keys or F/Z/X/C to move up, left, down or right. The grid scrolls by row and shows a scrollbar when more captures are available.
 
 Camera applies a 70 Hz high-pass filter, 22 dB of gain and a soft limiter when recording from the built-in microphone with the headset jack unplugged. The input is selected at the start of each recording.

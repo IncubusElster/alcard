@@ -62,6 +62,8 @@ The KVM guest verifies the initramfs and kernel selected for each boot, includin
 
 First verify `alcard-keys` is installed and listed in the APK world of every fresh profile after package reduction. Then start with a disposable standard v5 Atomic image on its factory remote. Complete Hello offline, enroll the public channel with the packaged keys and repeat enrollment. Verify one APK repository entry, one OSTree remote, the signed index and all three signed profile heads. Stage an update and compare `apk-ostree status --json` before and after reboot. Check the default, booted and reserve checksums, the requested package list and the pinned factory target. Repeat on a spare physical card.
 
+On an enrolled Atomic system, open **System → OS updates** as the administrator created by Hello. Check once against the running version, then publish a signed successor on the test channel and check again. Confirm the available version, choose **Install, reboot later**, and compare the running and next-boot versions with `apk-ostree status --json`. Reboot and check that the installed release is current. On a disposable card, also disconnect the network during a check to inspect the error, and exercise the separate reboot confirmation.
+
 Use a disposable factory build with the packaged keys and a Shell commit different from the public head. The following QEMU probe provisions Graphics with the virtual network disconnected, attaches USB Ethernet for enrollment and boots the selected public deployment offline. It requires outbound HTTPS during the middle boot. A probe on a pre-r12 image supplies the enrollment script from this checkout.
 
 ```sh
@@ -81,6 +83,12 @@ python3 tools/test-key-rotation.py "$ATOMIC_IMAGE" "$IMAGE_OSTREE_REPO" "$NEW_WO
 ```
 
 The probe builds three versions of the key package and checks signed APK indexes and payloads. It boots the old, overlap and new defaults, then the overlap reserve using the second U-Boot entry and the pinned factory deployment using the FAT kernel and initramfs. Each boot checks the installed trust and the available update path. Each cold pull verifies signed metadata through the parent chain and fetches the key list from the selected commit. QEMU reads the generated U-Boot entries directly. The physical menu and the keys on an existing factory card require a device check. Serial logs remain in the work directory.
+
+## Camera framing and shutter
+
+Run `cargo test --locked --manifest-path rust/apps/alcard-shell/Cargo.toml --bin alcard-camera` in the graphical build environment. The synthetic frame has four distinct corner values. The test checks both the 192×144 preview and the retained full-resolution source.
+
+On a standard v5, put visible markers near all four edges and move an object while pressing the photo key. Compare the last viewfinder image with the JPEG in the gallery. Check the first shot, several successive shots and switching back from video. Measure preview cadence and time to the saved-file indication on the device.
 
 ## ROOT expansion, image identity and keyboard regressions
 

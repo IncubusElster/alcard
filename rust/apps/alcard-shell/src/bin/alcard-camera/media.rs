@@ -7,7 +7,7 @@ use nix::{
 };
 use std::{
     fs,
-    io::{self, Read},
+    io::{self, BufReader, Read, Write},
     os::unix::{ffi::OsStrExt, fs::DirBuilderExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -117,12 +117,7 @@ impl Capture {
     }
     fn publish(&self) -> io::Result<()> {
         let file = if self.photo {
-            fs::read_dir(&self.dir)?
-                .filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|e| e == "jpg"))
-                .max()
-                .ok_or_else(|| io::Error::other("No photo received"))?
+            self.dir.join("photo.jpg")
         } else {
             self.dir.join("record.mp4")
         };
@@ -140,14 +135,34 @@ impl Drop for Capture {
 
 pub enum Task<'a> {
     Preview(bool),
-    Photo,
     Record(bool),
     Show(&'a Path),
 }
+pub struct Frame {
+    pub preview: Pixmap,
+    pub still: Option<Arc<Vec<u8>>>,
+}
+
+pub fn save_photo(raw: Arc<Vec<u8>>) -> io::Result<()> {
+    let capture = Capture::new(true)?;
+    let mut encoder = Command::new("/bin/setpriv")
+        .args(["--pdeathsig", "TERM", PIPELINE, "photo"])
+        .current_dir(&capture.dir)
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let written = encoder.stdin.take().unwrap().write_all(&raw);
+    let result = encoder.wait()?;
+    written?;
+    if !result.success() {
+        return Err(io::Error::other(format!("JPEG encoder: {result}")));
+    }
+    capture.publish()
+}
+
 pub struct Media {
     child: Child,
     reader: Option<thread::JoinHandle<()>>,
-    frame: Arc<Mutex<Option<Pixmap>>>,
+    frame: Arc<Mutex<Option<Frame>>>,
     capture: Option<Capture>,
     pub started: Instant,
     stop_at: Option<Instant>,
@@ -160,10 +175,9 @@ impl Media {
         let mut cmd = Command::new("/bin/setpriv");
         cmd.args(["--pdeathsig", "TERM", PIPELINE]);
         let recording = matches!(task, Task::Record(_));
-        let photo = matches!(task, Task::Photo);
-        let mut width = 256;
-        let capture = if recording || photo {
-            Some(Capture::new(photo)?)
+        let still = matches!(task, Task::Preview(true));
+        let capture = if recording {
+            Some(Capture::new(false)?)
         } else {
             None
         };
@@ -172,14 +186,10 @@ impl Media {
         }
         match task {
             Task::Preview(true) => {
-                width = 192;
                 cmd.arg("view-photo");
             }
             Task::Preview(false) => {
                 cmd.arg("view-video");
-            }
-            Task::Photo => {
-                cmd.arg("photo");
             }
             Task::Record(hd) => {
                 cmd.arg(if hd { "1080p" } else { "720p" });
@@ -189,20 +199,34 @@ impl Media {
                 cmd.args(["show", &uri]);
             }
         }
-        let mut child = cmd
-            .stdin(Stdio::null())
-            .stdout(if photo { Stdio::null() } else { Stdio::piped() })
-            .spawn()?;
+        let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?;
         let frame = Arc::new(Mutex::new(None));
         let latest = Arc::clone(&frame);
         let reader = child.stdout.take().map(|mut pipe| {
-            thread::spawn(move || loop {
-                let mut bytes = vec![0; width * 144 * 4];
-                if pipe.read_exact(&mut bytes).is_err() {
-                    break;
+            thread::spawn(move || {
+                if still {
+                    let mut input = BufReader::new(pipe);
+                    if let Err(error) = super::still::header(&mut input) {
+                        eprintln!("Camera preview: {error}");
+                        return;
+                    }
+                    while let Ok(frame) = super::still::read(&mut input) {
+                        *latest.lock().unwrap() = Some(frame);
+                    }
+                } else {
+                    loop {
+                        let mut bytes = vec![0; 256 * 144 * 4];
+                        if pipe.read_exact(&mut bytes).is_err() {
+                            break;
+                        }
+                        let preview =
+                            Pixmap::from_vec(bytes, IntSize::from_wh(256, 144).unwrap()).unwrap();
+                        *latest.lock().unwrap() = Some(Frame {
+                            preview,
+                            still: None,
+                        });
+                    }
                 }
-                *latest.lock().unwrap() =
-                    Pixmap::from_vec(bytes, IntSize::from_wh(width as u32, 144).unwrap());
             })
         });
         Ok(Self {
@@ -217,7 +241,7 @@ impl Media {
             stop_at: None,
         })
     }
-    pub fn frame(&self) -> Option<Pixmap> {
+    pub fn frame(&self) -> Option<Frame> {
         self.frame.lock().unwrap().take()
     }
     pub fn stopping(&self) -> bool {

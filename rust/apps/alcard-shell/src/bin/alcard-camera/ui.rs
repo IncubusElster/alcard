@@ -1,4 +1,4 @@
-use super::media::{gallery, Media, Space, Task};
+use super::media::{gallery, save_photo, Frame, Media, Space, Task};
 use super::thumbnails::{Thumbnails, COLUMNS, ROWS, VISIBLE};
 use alcard_l10n::Locale;
 use alcard_shell::icon_cache::status_mask;
@@ -34,10 +34,9 @@ pub struct Camera {
     choice: usize,
     entries: Vec<PathBuf>,
     media: Option<Media>,
-    frame: Option<Pixmap>,
-    shooting: bool,
-    photo_retry: Option<Instant>,
-    may_retry_photo: bool,
+    frame: Option<Frame>,
+    displayed: Option<std::sync::Arc<Vec<u8>>>,
+    save: Option<std::thread::JoinHandle<std::io::Result<()>>>,
     quit_after: bool,
     pub exit: bool,
     pub dirty: bool,
@@ -60,9 +59,8 @@ impl Camera {
             entries: vec![],
             media: None,
             frame: None,
-            shooting: false,
-            photo_retry: None,
-            may_retry_photo: false,
+            displayed: None,
+            save: None,
             quit_after: false,
             exit: false,
             dirty: true,
@@ -85,16 +83,14 @@ impl Camera {
     }
     fn start(&mut self, task: Task<'_>) {
         self.media.take();
-        if !matches!(task, Task::Photo) {
-            self.frame = None;
-        }
+        self.frame = None;
+        self.displayed = None;
         self.dirty = true;
-        let capture = matches!(task, Task::Photo | Task::Record(_));
+        let capture = matches!(task, Task::Record(_));
         match Media::start(task) {
             Ok(m) => self.media = Some(m),
             Err(e) => {
                 eprintln!("Camera: {e}");
-                self.shooting = false;
                 if capture {
                     self.live();
                 }
@@ -111,6 +107,9 @@ impl Camera {
             }
         }
     }
+    pub fn presented(&mut self) {
+        self.displayed = self.frame.as_ref().and_then(|f| f.still.clone());
+    }
     fn live(&mut self) {
         self.screen = Screen::Live;
         self.start(Task::Preview(!self.video));
@@ -119,7 +118,7 @@ impl Camera {
         self.media.as_ref().is_some_and(|m| m.recording)
     }
     fn busy(&self) -> bool {
-        self.shooting || self.media.as_ref().is_some_and(Media::stopping)
+        self.save.is_some() || self.media.as_ref().is_some_and(Media::stopping)
     }
     fn load_gallery(&mut self) {
         self.media.take();
@@ -167,7 +166,7 @@ impl Camera {
         if self.recording() {
             self.screen = Screen::Confirm;
             self.dirty = true;
-        } else if !self.shooting {
+        } else if self.save.is_none() {
             self.exit = true;
         }
     }
@@ -203,9 +202,13 @@ impl Camera {
             (Screen::Live, 0) if self.recording() => self.media.as_mut().unwrap().stop(),
             (Screen::Live, 0) if self.video => self.start(Task::Record(self.hd)),
             (Screen::Live, 0) => {
-                self.shooting = true;
-                self.may_retry_photo = true;
-                self.start(Task::Photo);
+                if self.media.is_none() {
+                    self.live();
+                } else if let Some(raw) = self.displayed.clone() {
+                    self.save = Some(std::thread::spawn(move || save_photo(raw)));
+                } else {
+                    self.notify(self.tr("Starting camera", "Запуск камеры", "Iniciando cámara"));
+                }
             }
             (Screen::Live, 4) => self.close(),
             (Screen::Live, _) if self.recording() => (),
@@ -278,9 +281,30 @@ impl Camera {
             self.notice = None;
             self.dirty = true;
         }
-        if self.photo_retry.is_some_and(|when| Instant::now() >= when) {
-            self.photo_retry = None;
-            self.start(Task::Photo);
+        if self.save.as_ref().is_some_and(|job| job.is_finished()) {
+            let result = self
+                .save
+                .take()
+                .unwrap()
+                .join()
+                .unwrap_or_else(|_| Err(std::io::Error::other("JPEG worker stopped")));
+            let msg = match result {
+                Ok(()) => self.tr("Saved", "Сохранено", "Guardado"),
+                Err(e) => {
+                    eprintln!("Camera: {e}");
+                    if e.kind() == std::io::ErrorKind::StorageFull {
+                        self.tr(
+                            "Not enough storage",
+                            "Недостаточно места",
+                            "Espacio insuficiente",
+                        )
+                    } else {
+                        self.tr("Photo not saved", "Снимок не сохранён", "Foto no guardada")
+                    }
+                }
+            };
+            self.notify(msg);
+            self.dirty = true;
         }
         if self.screen == Screen::Gallery {
             let start = self.top_row * COLUMNS;
@@ -303,8 +327,7 @@ impl Camera {
                 }
                 let space = m.space;
                 self.media.take();
-                if self.shooting || rec {
-                    self.shooting = false;
+                if rec {
                     if self.quit_after {
                         self.exit = true;
                     } else {
@@ -330,12 +353,6 @@ impl Camera {
                 eprintln!("Camera pipeline: {e}");
                 self.media.take();
                 let full = e.kind() == std::io::ErrorKind::StorageFull;
-                if self.shooting && self.may_retry_photo && !full {
-                    self.may_retry_photo = false;
-                    self.photo_retry = Some(Instant::now() + Duration::from_millis(500));
-                    return;
-                }
-                self.shooting = false;
                 self.quit_after = false;
                 if self.screen == Screen::Confirm {
                     self.screen = Screen::Live;
@@ -438,7 +455,7 @@ impl Camera {
     pub fn paint(&self, image: &mut Pixmap) {
         let t = &self.theme;
         image.fill(chrome::rgb(t.background));
-        if let Some(frame) = &self.frame {
+        if let Some(frame) = self.frame.as_ref().map(|f| &f.preview) {
             image.draw_pixmap(
                 (320 - frame.width() as i32) / 2,
                 5,
@@ -471,8 +488,8 @@ impl Camera {
                         image,
                         4,
                         4,
-                        if self.shooting {
-                            self.tr("Shooting", "Съёмка", "Captura")
+                        if self.save.is_some() {
+                            self.tr("Saving", "Сохранение", "Guardando")
                         } else if self.video {
                             self.tr("Video", "Видео", "Vídeo")
                         } else {
@@ -483,7 +500,7 @@ impl Camera {
                     );
                 }
                 [
-                    if self.shooting {
+                    if self.save.is_some() {
                         "…"
                     } else if rec {
                         self.tr("Stop", "Стоп", "Parar")

@@ -13,7 +13,7 @@ alcard-settings --help
 
 `alcard-settings --hello` is the guarded first-boot wizard, described in [Installation](installation.md). It is not a way to reset or reconfigure an already completed installation. The TUI needs an interactive input and output terminal; 40×21 is the compact target.
 
-For Atomic system updates, the Hello administrator currently uses `apk-ostree upgrade --check`, `apk-ostree upgrade` and `apk-ostree status` in a terminal. The Settings update screen and per-user Flatpak access controls are planned. [Integration order](roadmap.md)
+On Atomic, open **System → OS updates** to see the running version and check the enrolled channel. A Hello administrator can install the available release and choose a later reboot or confirm installation with an immediate reboot. Settings displays the transaction phase, transferred MiB and the static delta size when the transport reports it. The next boot version appears after installation. The terminal equivalents are `apk-ostree upgrade --check`, `apk-ostree update` and `apk-ostree status`.
 
 ## Navigation
 

@@ -50,3 +50,20 @@ fn a_long_ipv4_value_remains_visible_on_the_device() {
     let status: String = (0..40).map(|x| buffer[(x, 17)].symbol()).collect();
     assert!(status.contains("192.168.100.100/24"));
 }
+
+#[test]
+fn update_progress_remains_visible_while_the_worker_is_running() {
+    let mut browser = Browser::new();
+    browser.trail.push((Page::Updates, 0));
+    browser.updating = true;
+    let (tx, rx) = mpsc::channel();
+    browser.job = Some(rx);
+    tx.send(ResultEvent::Progress("2.5 MiB".into())).unwrap();
+    browser.poll();
+    let mut tty = Terminal::new(TestBackend::new(40, 21)).unwrap();
+    tty.draw(|f| browser.render(f)).unwrap();
+    let buffer = tty.backend().buffer();
+    let screen: String = buffer.content().iter().map(|c| c.symbol()).collect();
+    assert!(screen.contains("2.5 MiB"));
+    assert!(browser.job.is_some());
+}

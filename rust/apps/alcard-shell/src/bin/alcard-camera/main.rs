@@ -1,5 +1,6 @@
 //! Handheld camera. Media frames and user input meet only on the UI thread.
 mod media;
+mod still;
 mod thumbnails;
 mod ui;
 use alcard_input::{interpret, Intent, Key};
@@ -115,6 +116,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 surface.damage(0, 0, i32::MAX, i32::MAX);
                 surface.frame(&qh, FrameCallbackData(surface.clone()));
                 surface.commit();
+                state.camera.presented();
                 state.pending = true;
                 state.camera.dirty = false;
             }

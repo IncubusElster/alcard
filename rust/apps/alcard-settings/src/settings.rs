@@ -59,6 +59,8 @@ enum Dialog {
 enum ResultEvent {
     Rows(io::Result<Vec<Row>>),
     Applied(io::Result<()>),
+    Progress(String),
+    Updated(io::Result<&'static str>),
 }
 struct Browser {
     trail: Vec<(Page, usize)>,
@@ -67,6 +69,7 @@ struct Browser {
     status: String,
     job: Option<Receiver<ResultEvent>>,
     loading: bool,
+    updating: bool,
     leave_after_apply: bool,
     cancel_wifi: Option<Arc<AtomicBool>>,
     pairing: Option<pairing::Session>,
@@ -127,6 +130,7 @@ impl Browser {
             status: String::new(),
             job: None,
             loading: false,
+            updating: false,
             leave_after_apply: false,
             cancel_wifi: None,
             pairing: None,
@@ -175,6 +179,11 @@ impl Browser {
         }) else {
             return;
         };
+        if let ResultEvent::Progress(message) = result {
+            self.status = message;
+            return;
+        }
+        self.updating = false;
         self.job = None;
         self.loading = false;
         self.cancel_wifi = None;
@@ -188,6 +197,15 @@ impl Browser {
                 self.rows.clear();
                 self.status = self.problem(error);
             }
+            ResultEvent::Updated(Ok(key)) => {
+                self.status = tr(self.locale, key).into();
+                self.reload();
+            }
+            ResultEvent::Updated(Err(e)) => {
+                self.finished(Err(e));
+                self.dialog = Dialog::Detail(self.status.clone());
+            }
+            ResultEvent::Progress(_) => unreachable!(),
             ResultEvent::Applied(r) => self.finished(r),
         }
     }
@@ -222,7 +240,22 @@ impl Browser {
                 ..
             } | Operation::Bluetooth("remove", _)
         );
-        if let Operation::Bluetooth("pair", addr) = op {
+        if let Operation::Atomic(action) = op {
+            let (tx, rx) = mpsc::channel();
+            let locale = self.locale;
+            self.status = tr(locale, "s.wait").into();
+            self.job = Some(rx);
+            self.updating = true;
+            thread::spawn(move || {
+                let result = action.run(
+                    |message| {
+                        let _ = tx.send(ResultEvent::Progress(message));
+                    },
+                    locale,
+                );
+                let _ = tx.send(ResultEvent::Updated(result));
+            });
+        } else if let Operation::Bluetooth("pair", addr) = op {
             self.pairing = Some(pairing::Session::start(addr));
             self.status = tr(self.locale, "s.wait").into();
         } else if let Some(mut cmd) = match op.terminal_command(&data) {
@@ -550,7 +583,7 @@ impl Browser {
         };
         // On the 40-column device a translated label can hide most of its value.
         let mut status_text = self.status.clone();
-        if self.job.is_some() {
+        if self.job.is_some() && !self.updating {
             status_text = t("s.wait").into();
         } else if matches!(self.dialog, Dialog::List) {
             if let Some(row) = self.rows.get(*index) {

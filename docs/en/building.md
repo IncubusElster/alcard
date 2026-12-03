@@ -208,10 +208,10 @@ The command prints the directory of the verified result under `.alcard-local/ost
 
 Within each repository, `alcard/v5/0` designates the active release and `alcard/v5/1` the reserve. Each release has its own `VERSION_ID` in `/usr/lib/os-release` and an immutable commit checksum. The two prototype commits share the same kernel, initramfs, modules and APK database under `/usr/lib/apk/db`. The builder runs `ostree fsck`, checks the parent relationship and compares files read from both commits with the staging tree. The command also produces a deployed `sysroot/` for offline checks. Its U-Boot backend generates `boot/loader/uEnv.txt` from the same entries as `ostree admin status`. The verifier checks the kernel and initramfs selected for each role against the files in that deployment.
 
-Release IDs use the installed tree's `/etc/alpine-release` and the Alcard revision. With Alpine 3.24.4 the default pair is `3.24.4-rc6` and `3.24.4-rc5`. Set the two revisions explicitly for another pair. For example, to compose the first stable release with the last candidate as reserve:
+Release IDs use the installed tree's `/etc/alpine-release` and the Alcard revision. With Alpine 3.24.4 the default pair is `3.24.4-rc7` and `3.24.4-rc6`. Set the two revisions explicitly for another pair. For example, to compose the first stable release with the last candidate as reserve:
 
 ```sh
-ALCARD_ACTIVE_RELEASE=r1 ALCARD_RESERVE_RELEASE=rc6 bash build.sh ostree-compose-v5
+ALCARD_ACTIVE_RELEASE=r1 ALCARD_RESERVE_RELEASE=rc7 bash build.sh ostree-compose-v5
 ```
 
 To build a signed update for existing cards, set `ALCARD_PREVIOUS_RELEASE` to the absolute path of their trusted `publish-…` directory and `ALCARD_ATOMIC_SIGNING_KEY` to the private release key before running `bash build.sh image-atomic-v5`. The builder verifies the previous profile heads using that directory's public key, retains the actual Shell reserve and makes each new profile a child of its published predecessor. The archive for the new card can also serve as the update repository. Without the previous archive the builder bootstraps a separate history for a fresh card.

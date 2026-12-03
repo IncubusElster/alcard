@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-camera
 pkgver=0.1.0
-pkgrel=6
+pkgrel=7
 pkgdesc="Fullscreen Cardputer camera and gallery"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"

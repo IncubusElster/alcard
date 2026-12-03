@@ -1,16 +1,18 @@
 #!/bin/sh
-# Each invocation owns one GStreamer pipeline. stdout carries only RGBA pixels.
+# Each invocation owns one pipeline. Photo preview carries packed Y4M, other previews RGBA.
 set -eu
 umask 077
 case "$1" in
-photo)
+view-photo)
     export LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/still.yaml
-    exec gst-launch-1.0 -qe libcamerasrc src::stream-role=still-capture ! video/x-raw,format=I420,width=3280,height=2464 ! identity eos-after=13 ! jpegenc ! multifilesink max-files=1 location=frame-%02d.jpg
+    exec gst-launch-1.0 -q libcamerasrc src::stream-role=still-capture ! video/x-raw,format=I420,width=3280,height=2464,framerate=5/1 ! videoconvert ! video/x-raw,format=I420,colorimetry=bt601 ! y4menc ! fdsink fd=1 sync=false
     ;;
-view-photo|view-video)
-    width=256
-    [ "$1" = view-video ] || width=192
-    set -- libcamerasrc ! "video/x-raw,format=I420,width=$width,height=144,framerate=15/1" ! queue leaky=downstream max-size-buffers=1
+photo)
+    # JPEG stores full-range YCbCr. The preview reader uses limited-range BT.601.
+    exec gst-launch-1.0 -q fdsrc fd=0 ! rawvideoparse format=i420 width=3280 height=2464 colorimetry=bt601 ! videoconvert ! video/x-raw,format=RGB ! jpegenc ! filesink location=photo.jpg
+    ;;
+view-video)
+    set -- libcamerasrc ! video/x-raw,format=I420,width=256,height=144,framerate=15/1 ! queue leaky=downstream max-size-buffers=1
     ;;
 720p|1080p)
     export LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/video.yaml
