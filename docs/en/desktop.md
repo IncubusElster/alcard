@@ -80,6 +80,8 @@ Home 5/Space opens one scrollable list, in this fixed order:
 | Lock | 4/Enter starts the separate locker immediately, without another confirmation |
 | Sleep | 4/Enter opens confirmation and the lock-before-suspend flow |
 
+After Linux shuts down, move the power slider left to **OFF** to fully disconnect power from the Cardputer Zero.
+
 7 refreshes and 8 returns Home. Radio lists use 4 for details, 7 for refresh and 8 for Back; details scroll with arrows. Unavailable controls show a reason. Pending operations retain their identity when a view closes and reopens, and are not submitted twice by repeated keys.
 
 Shell radio views provide power, discovery/listing and details. Wi-Fi passwords, saved profiles and Bluetooth pairing are implemented in the **Settings TUI**, not these compact views. The current Wi-Fi backend is shared NetworkManager, including radio power, not Alcard-owned standalone DHCP or wpa_supplicant management. Bluetooth uses BlueZ; its fixed privileged power operation can additionally change the Bluetooth soft block through a checked `/dev/rfkill` device. Ordinary status only reads radio state. A missing or unreadable service is not displayed as “off”.

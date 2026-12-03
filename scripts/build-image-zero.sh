@@ -39,8 +39,8 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
         -e "ALCARD_DEV_SSH_KEY=${ALCARD_DEV_SSH_KEY:-}" \
         -e "ALCARD_PREVIOUS_RELEASE=${ALCARD_PREVIOUS_RELEASE:-}" \
         -e "ALCARD_ATOMIC_SIGNING_KEY=${ALCARD_ATOMIC_SIGNING_KEY:-}" \
-        -e "ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-rc8}" \
-        -e "ALCARD_RESERVE_RELEASE=${ALCARD_RESERVE_RELEASE:-rc7}" \
+        -e "ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-rc9}" \
+        -e "ALCARD_RESERVE_RELEASE=${ALCARD_RESERVE_RELEASE:-rc8}" \
         -e "ALCARD_ROOT_MIB=${ALCARD_ROOT_MIB:-2048}" \
         -e "ALCARD_BOOT_MIB=${ALCARD_BOOT_MIB:-128}" \
         "$box" /bin/bash "$ROOT/scripts/build-image-zero.sh" "$1" "$2"
