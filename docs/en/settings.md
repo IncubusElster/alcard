@@ -15,6 +15,12 @@ alcard-settings --help
 
 On Atomic, open **System → OS updates** to see the running version and check the enrolled channel. A Hello administrator can install the available release and choose a later reboot or confirm installation with an immediate reboot. Settings displays the transaction phase, transferred MiB and the static delta size when the transport reports it. The next boot version appears after installation. The terminal equivalents are `apk-ostree upgrade --check`, `apk-ostree update` and `apk-ostree status`.
 
+## Flatpak apps
+
+On Classic and Atomic, **System → Flatpak apps** appears when the Flatpak client is installed. OpenGalaxy has two game launchers and appears once in this list. Open the app to see its full ref and installation. Each installed branch and installation has its own pair of permission views.
+
+**Declared permissions** come from the installed app metadata. **Effective permissions** show the sandbox context Flatpak resolves for the current user, including overrides. Each socket, device and filesystem has its own row. D-Bus entries identify the bus, name and policy. Select a row to read a long value. These views are read-only. Portal decisions and access to individual documents are tracked separately.
+
 ## Navigation
 
 | Context | Keys | Result |
