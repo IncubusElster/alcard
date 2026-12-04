@@ -46,7 +46,7 @@ Menu displays up to twelve applications in a 4×3 grid. Additional rows scroll i
 
 The menu prefers a desktop entry name in the current language, then its English name, then its default name. Desktop discovery follows XDG application locations and respects `Hidden`, `NoDisplay`, desktop visibility and `TryExec`. A higher-priority hidden entry masks a lower-priority entry with the same desktop ID. Exec is parsed into a program and arguments, not evaluated as a shell command. `DBusActivatable=true` currently uses an available Exec fallback; native D-Bus application activation is not implemented. `Terminal=true` launches through Foot with the installed Alcard profile, the desktop ID as app ID, and the entry's working directory. Missing or invalid terminal prerequisites produce a launch error.
 
-Graphics discovers desktop entries and PNG icons exported by both user and system Flatpak installations. One app can export several launchers. On standard v5, OpenGalaxy’s two games appeared as separate launchers with their own icons. The planned Flatpak permissions view in Settings will group launchers by application ID.
+Graphics discovers desktop entries and PNG icons exported by both user and system Flatpak installations. One app can export several launchers. On standard v5, OpenGalaxy’s two games appeared as separate launchers with their own icons. The Flatpak apps section in the main Settings menu groups them by application ID.
 
 Recent lists running windows in MRU order and up to 12 closed-application entries retained in memory. Matching uses desktop ID/app ID and `StartupWMClass`, not a title substring or a guessed process. An application with several windows exposes a keyed window picker. Close sends the compositor's graceful foreign-toplevel close request; it does not send a process-kill signal. If foreign-toplevel support is absent, window operations are unavailable.
 
@@ -63,6 +63,12 @@ Launch and window operations distinguish an attempt from an observed result:
 An existing window whose app ID changes is not evidence of a newly launched window. Selection and confirmations retain stable IDs while inventories change. There is no fabricated progress percentage for an operation without a measurable backend.
 
 **MeshTerm** uses its own fullscreen Foot profile on the handheld. The [hardware guide](hardware.md#cap-lora-1262-and-meshterm) covers the LoRa Cap, font and network preset.
+
+## File chooser for sandboxed apps
+
+In Graphics, an application can open the Alcard file chooser through the XDG desktop portal. The session bus starts the Rust backend on demand. It opens a fullscreen Foot window using the device font. Use F/X or the arrow keys to move, Enter/4 to open a folder or file, Backspace for the parent folder and Esc/8 to cancel. For a folder request, 6 selects the current folder. For multiple selections, 5 marks an entry and 6 accepts the selection.
+
+To save, press 6, edit the name and press Enter. Saving over a regular file opens a second confirmation. Close it with Esc to continue editing. The document portal gives a sandboxed caller a document URI for the selection. The chooser displays local files and folders; application-defined controls and filter selection are outside this version.
 
 ## Quick settings
 

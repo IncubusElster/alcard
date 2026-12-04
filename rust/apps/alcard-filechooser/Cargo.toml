@@ -1,0 +1,18 @@
+[package]
+name = "alcard-filechooser"
+description = "Keyboard-operated XDG file chooser for the Alcard Graphics session"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+alcard-l10n = { path = "../../crates/alcard-l10n" }
+async-channel = "2"
+crossterm = "=0.29.0"
+futures-lite = "2"
+ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+zbus = { version = "6.3", default-features = false, features = ["default-rt", "service", "proxy"] }

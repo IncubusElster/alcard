@@ -12,6 +12,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "alcard-filechooser"
+version = "0.1.0"
+dependencies = [
+ "alcard-l10n",
+ "async-channel",
+ "crossterm",
+ "futures-lite",
+ "ratatui",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zbus",
+]
+
+[[package]]
 name = "alcard-input"
 version = "0.1.0"
 

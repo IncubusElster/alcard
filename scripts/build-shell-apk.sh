@@ -79,17 +79,16 @@ build_one() {
     work="$LOCAL/work/aports/alcard/$package"
     [[ ! -L "$work" ]] || fail "Refusing symlinked package work directory: $work"
     mkdir -p "$work" "$LOCAL/packages/alcard/aarch64"
-    if [[ "$profile" != session ]]; then
-        local manifest="$ROOT/rust/apps/$package/Cargo.toml"
-        local -a binaries=(--bins)
-        case "$profile" in
-            shell) binaries=(--bin alcard-shell --bin alcard-radio-helper) ;;
-            camera) manifest="$ROOT/rust/apps/alcard-shell/Cargo.toml"; binaries=(--bin alcard-camera) ;;
-        esac
-        /usr/bin/cargo build --release --locked "${binaries[@]}" --message-format=json-render-diagnostics \
-            --manifest-path "$manifest" |
-            python3 "$ROOT/tools/verify-production-build.py" build "$profile" "$CARGO_TARGET_DIR"
-    fi
+    local manifest="$ROOT/rust/apps/$package/Cargo.toml"
+    local -a binaries=(--bins)
+    case "$profile" in
+        session) manifest="$ROOT/rust/apps/alcard-filechooser/Cargo.toml"; binaries=(--bin alcard-filechooser) ;;
+        shell) binaries=(--bin alcard-shell --bin alcard-radio-helper) ;;
+        camera) manifest="$ROOT/rust/apps/alcard-shell/Cargo.toml"; binaries=(--bin alcard-camera) ;;
+    esac
+    /usr/bin/cargo build --release --locked "${binaries[@]}" --message-format=json-render-diagnostics \
+        --manifest-path "$manifest" |
+        python3 "$ROOT/tools/verify-production-build.py" build "$profile" "$CARGO_TARGET_DIR"
     cp "$ROOT/packaging/apk/$package/APKBUILD" "$work/APKBUILD"
     python3 "$ROOT/tools/stage-shell-apk.py" --root "$ROOT" --profile "$profile" \
         --target "$CARGO_TARGET_DIR" --output "$work/$package-$version.tar.gz"

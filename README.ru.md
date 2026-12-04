@@ -13,7 +13,7 @@ Alcard — компактный **дистрибутив Alpine Linux для M5S
 ## Что реализовано
 
 - Общий образ с выбором **Graphics**, **Graphics Minimal** и **Console** при первом запуске.
-- **Hello / Settings** на Rust и Ratatui. `alcard-settings --hello` — мастер первоначальной настройки; обычный `alcard-settings` открывает восемь разделов настроек.
+- **Hello / Settings** на Rust и Ratatui. `alcard-settings --hello` — мастер первоначальной настройки; обычный `alcard-settings` открывает восемь основных разделов и раздел приложений при наличии Flatpak.
 - **NetworkManager** как владелец сетевых подключений и сохранённых профилей, включая путь Hello.
 - **Alcard Shell** на SCTK, tiny-skia и буферах разделяемой памяти Wayland: меню приложений, недавние окна, уведомления, темы и быстрые настройки.
 - Отдельные **графический polkit-agent** и **блокировщик сессии с PAM**.

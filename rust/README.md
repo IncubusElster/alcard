@@ -4,7 +4,7 @@
 
 The console workspace contains Ratatui Settings/Hello, the local setup backend, the apk-ostree client and daemon, and GUI-free shared crates. `alcard-ui`, Shell, polkit-agent and locker have independent graphical workspaces and lockfiles. Preserve this boundary so Console does not acquire Wayland/GLib dependencies.
 
-Manifests require Rust 1.96 or newer; the native Alpine source preflight requires at least Rust 1.96.1. Use committed lockfiles and the native libraries described in the build guide. Ordinary `alcard-settings` opens eight settings sections; `alcard-settings --hello` is restricted to first-run setup. NetworkManager is the common networking owner.
+Manifests require Rust 1.96 or newer; the native Alpine source preflight requires at least Rust 1.96.1. Use committed lockfiles and the native libraries described in the build guide. Ordinary `alcard-settings` opens eight standard sections plus Flatpak apps when installed; `alcard-settings --hello` is restricted to first-run setup. NetworkManager is the common networking owner.
 
 | Work | English | Русский |
 | --- | --- | --- |
@@ -17,6 +17,6 @@ Manifests require Rust 1.96 or newer; the native Alpine source preflight require
 
 Консольный workspace содержит Ratatui Settings/Hello, локальный setup backend, клиент и службу apk-ostree и общие crates без GUI. У `alcard-ui`, Shell, polkit-agent и locker собственные графические workspaces и lockfiles. Это разделение сохраняет Console без зависимостей Wayland/GLib.
 
-Manifests требуют Rust 1.96 или новее; предварительная проверка native-исходников Alpine требует как минимум Rust 1.96.1. Используйте committed lockfiles и native-библиотеки из руководства по сборке. Обычный `alcard-settings` открывает восемь разделов; `alcard-settings --hello` ограничен первоначальной настройкой. Общий владелец сети — NetworkManager.
+Manifests требуют Rust 1.96 или новее; предварительная проверка native-исходников Alpine требует как минимум Rust 1.96.1. Используйте committed lockfiles и native-библиотеки из руководства по сборке. Обычный `alcard-settings` открывает восемь основных разделов и список приложений при наличии Flatpak; `alcard-settings --hello` ограничен первоначальной настройкой. Общий владелец сети — NetworkManager.
 
 Original Alcard code uses [GPL-3.0-or-later](../LICENSE); separately licensed inputs are listed in [third-party notices](../THIRD_PARTY_NOTICES.md). / Собственный код использует GPL-3.0-or-later; сторонние материалы сохраняют отдельные лицензии.

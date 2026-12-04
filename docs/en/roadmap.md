@@ -8,7 +8,7 @@ This is the single plan for the current source tree. [Current status](status.md)
 
 Package versions come from APKBUILD through the shared metadata reader. The single CI workflow uses one runner with sequential stages; full package, VM and Hello acceptance is an explicit manual mode. Keep those constraints while completing the work below. See [building](building.md), [packaging](packaging.md) and [testing](testing.md).
 
-**Next on the enrolled Cardputer:** use **System → OS updates** to install the next signed release, then inspect OpenGalaxy under **System → Flatpak apps**. The next software milestone is the Graphics portal (stage 5).
+**Next development milestone: application access controls (stage 6).** Test the file chooser in OpenGalaxy once the game uses the portal.
 
 ## apk-ostree and rpm-ostree feature parity
 
@@ -61,9 +61,9 @@ Track coverage against the pinned [command reference](https://github.com/coreos/
    - Repeat fresh enrollment on a spare physical card and inspect the U-Boot menu.
    - [x] In aarch64 QEMU interrupt a public content transfer, boot the original rc5 offline, retry the upgrade to rc6 and boot rc5 after rollback. Check the commits, reserve, factory pin and home file.
    - [x] On a disposable Shell channel in aarch64 QEMU, use the installed client to reach the new release via a retained transition ref. Verify old, overlapping and new APK/OSTree trust, cold signed history, the reserve entry and the pinned FAT recovery path.
-   - [x] Connect System → OS updates to the transaction service. Show the available version, transaction phase, transferred bytes, static delta size when reported, errors and both reboot choices. [Acceptance procedure](testing.md#fresh-card-channel-acceptance) aarch64 QEMU verified a deferred reboot to the signed release, its reserve and the factory pin. The physical Settings check remains open.
-4. **Flatpak inventory in Settings — implemented.** Classic and Atomic detect the optional client. In aarch64 QEMU, the installed 40×21 Settings UI upgraded rc9 to rc10 with a deferred reboot. In rc10, Flatpak 1.16.7 showed one app with two launchers and separate declared/effective permissions after a user override. Check OpenGalaxy on the built-in screen after the OS update.
-5. **Graphics portal.** Use Alpine's desktop and document portals with D-Bus session activation and a small Rust Alcard FileChooser. Test open, save, overwrite, cancellation and document access on the 320×170 display. Measure startup time and memory.
+   - [x] Connect System → OS updates to the transaction service. Show the available version, transaction phase, transferred bytes, static delta size when reported, errors and both reboot choices. [Acceptance procedure](testing.md#fresh-card-channel-acceptance) aarch64 QEMU verified a deferred reboot to the signed release, its reserve and the factory pin. The operator confirmed the update workflow on rc10.
+4. **Flatpak inventory in Settings.** The rc10 OS update and app inventory worked on the operator’s device. In rc11 the optional Flatpak list is in the main menu. OS updates show an activity bar and a part-based percentage during static-delta transfer.
+5. **Graphics portal — implemented.** An independent Flatpak exercised open, save, overwrite, cancellation and document access on Alpine with headless labwc at 320×170. Physical controls, device measurements and OpenGalaxy integration remain open until the game implements its portal call.
 6. **Application access controls.** Manage per-user overrides, remembered portal decisions and per-app document grants independently. Verify revocation and reset. Add an AppChooser and wlroots capture when applications require them.
 7. **Flatpak updates.** Show app and runtime updates, source, missing runtime and download size separately from OS updates. Verify OpenGalaxy data across OS rollback.
 8. **U-Boot and FAT updater.** Identify installed and candidate boot components, trial them with `tryboot` and verify recovery after failure before enabling permanent updates.

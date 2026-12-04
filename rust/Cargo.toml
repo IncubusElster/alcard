@@ -9,6 +9,7 @@ members = [
     "crates/alcard-setup-protocol",
     "apps/alcard-setupd",
     "apps/alcard-settings",
+    "apps/alcard-filechooser",
     "apps/apk-ostree",
 ]
 

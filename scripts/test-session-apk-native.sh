@@ -157,6 +157,7 @@ release = source / '.alcard-local/cargo-target/packages-aarch64-musl/release'
 rootfs = source / '.alcard-local/session-install/rootfs'
 files = {
     '/usr/bin/alcard-shell': (release / 'alcard-shell', 'alcard-shell', 0o755),
+    '/usr/libexec/alcard/alcard-filechooser': (release / 'alcard-filechooser', 'alcard-filechooser', 0o755),
     '/usr/libexec/alcard/alcard-radio-helper': (release / 'alcard-radio-helper', 'alcard-radio-helper', 0o755),
     '/usr/share/polkit-1/actions/org.alcard.radio.policy': (source / 'scripts/radios/org.alcard.radio.policy', 'org.alcard.radio.policy', 0o644),
     '/etc/dbus-1/system-services/org.bluez.service': (source / 'scripts/radios/org.bluez.service', 'org.bluez.service', 0o644),
@@ -165,6 +166,8 @@ files = {
 receipts = {}
 for installed, (built, staged, mode) in files.items():
     package = 'alcard-hello' if installed.startswith('/etc/') else 'alcard-shell'
+    if staged == 'alcard-filechooser':
+        package = 'alcard-desktop-shell'
     metadata = catalog[package]
     version = metadata.version
     archive_path = source / '.alcard-local/work/aports/alcard' / package / f'{package}-{metadata.pkgver}.tar.gz'

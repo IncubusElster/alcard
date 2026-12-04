@@ -33,7 +33,7 @@ ASSETS = {
 
 
 def verify_build(lines, profile, target):
-    expected = {"apk-ostree"} if profile == "apk-ostree" else set(BINARIES[profile])
+    expected = {"apk-ostree": {"apk-ostree"}, "session": {"alcard-filechooser"}}.get(profile) or set(BINARIES[profile])
     found = set()
     finished = False
     for line in lines:
@@ -101,7 +101,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="operation", required=True)
     build = sub.add_parser("build")
-    build.add_argument("profile", choices=[*BINARIES, "apk-ostree"])
+    build.add_argument("profile", choices=[*BINARIES, "apk-ostree", "session"])
     build.add_argument("target", type=Path)
     installed = sub.add_parser("installed")
     installed.add_argument("root", type=Path)

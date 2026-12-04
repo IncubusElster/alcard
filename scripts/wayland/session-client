@@ -16,6 +16,11 @@ export PATH
     exit 1
 }
 
+# D-Bus starts before labwc assigns WAYLAND_DISPLAY. Activated portal
+# backends need the compositor socket and this login's desktop identity.
+/usr/bin/dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP ||
+    echo "Alcard session: could not publish the portal display environment" >&2
+
 # /proc is part of the Linux session contract. Bind any delayed shutdown
 # signal to this exact process lifetime, not a later reuse of its PID.
 # Every call uses command substitution, isolating these temporary variables.

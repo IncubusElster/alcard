@@ -26,7 +26,7 @@ Classic keeps both graphical package sets for either graphical choice and remove
 | --- | --- | --- |
 | Board integration | Pinned Raspberry Pi kernel, vendor modules, display firmware and v5/v5-lite profiles | Standard v5 boots with the built-in LCD and keyboard. Peripherals and Lite have separate [hardware checks](hardware.md). |
 | Setup | `alcard-settings --hello`, account/admin policy, language, keyboard, time, networking and session selection; root-only `alcard-setupd` | Hello/login/reboot scenarios are included in the manual acceptance path |
-| Everyday settings | Eight Ratatui sections, one system language and shared operations | Installed Settings and NetworkManager scenarios passed on the documented VM baseline. [Verification scope](status.md) |
+| Everyday settings | Eight standard Ratatui sections and an optional Flatpak inventory, one system language and shared operations | Installed Settings and NetworkManager scenarios passed on the documented VM baseline. [Verification scope](status.md) |
 | Networking | NetworkManager manages Wi-Fi, Ethernet and saved profiles. Bluetooth management uses BlueZ. | Standard v5 has joined Wi-Fi. Fresh-card reconnection and physical Bluetooth pairing remain open. |
 | Desktop | Application menu, Recent/windows, notifications, themes, application search, quick settings and system actions | Native/compositor and installed-package scenarios are included in manual acceptance |
 | Authentication | Separate graphical polkit-agent and PAM-backed native session locker; greetd/PAM/elogind login | Real PAM/polkit/compositor and VM recovery need their corresponding acceptance stages |

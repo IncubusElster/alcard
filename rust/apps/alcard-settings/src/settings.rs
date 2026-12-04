@@ -59,7 +59,7 @@ enum Dialog {
 enum ResultEvent {
     Rows(io::Result<Vec<Row>>),
     Applied(io::Result<()>),
-    Progress(String),
+    Progress(String, Option<u16>),
     Updated(io::Result<&'static str>),
 }
 struct Browser {
@@ -70,6 +70,8 @@ struct Browser {
     job: Option<Receiver<ResultEvent>>,
     loading: bool,
     updating: bool,
+    update_percent: Option<u16>,
+    frame_tick: usize,
     leave_after_apply: bool,
     cancel_wifi: Option<Arc<AtomicBool>>,
     pairing: Option<pairing::Session>,
@@ -131,6 +133,8 @@ impl Browser {
             job: None,
             loading: false,
             updating: false,
+            update_percent: None,
+            frame_tick: 0,
             leave_after_apply: false,
             cancel_wifi: None,
             pairing: None,
@@ -179,7 +183,8 @@ impl Browser {
         }) else {
             return;
         };
-        if let ResultEvent::Progress(message) = result {
+        if let ResultEvent::Progress(message, percent) = result {
+            self.update_percent = percent;
             self.status = message;
             return;
         }
@@ -205,7 +210,7 @@ impl Browser {
                 self.finished(Err(e));
                 self.dialog = Dialog::Detail(self.status.clone());
             }
-            ResultEvent::Progress(_) => unreachable!(),
+            ResultEvent::Progress(..) => unreachable!(),
             ResultEvent::Applied(r) => self.finished(r),
         }
     }
@@ -246,10 +251,12 @@ impl Browser {
             self.status = tr(locale, "s.wait").into();
             self.job = Some(rx);
             self.updating = true;
+            self.update_percent = None;
+            self.frame_tick = 0;
             thread::spawn(move || {
                 let result = action.run(
-                    |message| {
-                        let _ = tx.send(ResultEvent::Progress(message));
+                    |message, percent| {
+                        let _ = tx.send(ResultEvent::Progress(message, percent));
                     },
                     locale,
                 );
@@ -498,6 +505,28 @@ impl Browser {
             Paragraph::new(t(page.title())).style(Style::default().fg(Color::Cyan)),
             title,
         );
+        if self.updating {
+            let [phase, bar] =
+                Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(body);
+            frame.render_widget(
+                Paragraph::new(self.status.as_str()).wrap(Wrap { trim: false }),
+                phase,
+            );
+            frame.render_widget(
+                Paragraph::new(update_bar(
+                    bar.width as usize,
+                    self.update_percent,
+                    self.frame_tick,
+                ))
+                .style(Style::default().fg(Color::Cyan)),
+                bar,
+            );
+            frame.render_widget(
+                Paragraph::new(t("s.update_active")).style(Style::default().fg(Color::Cyan)),
+                footer,
+            );
+            return;
+        }
         let footer_key = match &self.dialog {
             Dialog::List => {
                 let items = self
@@ -568,7 +597,9 @@ impl Browser {
                     pairing::Prompt::Pin | pairing::Prompt::Passkey => {
                         format!("{}\n{}▏", t("s.btpin"), "•".repeat(text.chars().count()))
                     }
-                    pairing::Prompt::Display(code) => format!("{}\n{}", t("s.btshow"), clean(code)),
+                    pairing::Prompt::Display(code) => {
+                        format!("{}\n{}", t("s.btshow"), clean(code))
+                    }
                 };
                 frame.render_widget(Paragraph::new(shown).wrap(Wrap { trim: false }), body);
                 "s.edit_nav"
@@ -583,7 +614,7 @@ impl Browser {
         };
         // On the 40-column device a translated label can hide most of its value.
         let mut status_text = self.status.clone();
-        if self.job.is_some() && !self.updating {
+        if self.job.is_some() {
             status_text = t("s.wait").into();
         } else if matches!(self.dialog, Dialog::List) {
             if let Some(row) = self.rows.get(*index) {
@@ -608,6 +639,28 @@ impl Browser {
         );
     }
 }
+fn update_bar(width: usize, percent: Option<u16>, tick: usize) -> String {
+    let label = percent.map(|p| format!(" {p}%")).unwrap_or_default();
+    let cells = width.saturating_sub(label.len() + 2);
+    let block = cells.min(4);
+    let travel = cells - block;
+    let head = travel.abs_diff(tick % (2 * travel).max(1));
+    let bar: String = (0..cells)
+        .map(|i| {
+            let lit = match percent {
+                Some(p) => i < cells * usize::from(p) / 100,
+                None => (head..head + block).contains(&i),
+            };
+            if lit {
+                '█'
+            } else {
+                '─'
+            }
+        })
+        .collect();
+    format!("[{bar}]{label}")
+}
+
 fn external(terminal: &mut DefaultTerminal, cmd: &mut Command) -> io::Result<()> {
     disable_raw_mode()?;
     execute!(io::stdout(), LeaveAlternateScreen)?;
@@ -643,6 +696,9 @@ pub fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
     let mut browser = Browser::new();
     loop {
         browser.poll();
+        if browser.updating {
+            browser.frame_tick = browser.frame_tick.wrapping_add(1);
+        }
         terminal.draw(|f| browser.render(f))?;
         if (browser.job.is_some() || browser.pairing.is_some())
             && !event::poll(Duration::from_millis(120))?

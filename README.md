@@ -11,7 +11,7 @@ Standard v5 has two card editions. Build classic Alcard with `bash build.sh imag
 ## What is implemented
 
 - A shared image with **Graphics**, **Graphics Minimal** and **Console** first-run choices.
-- **Hello / Settings** in Rust and Ratatui. `alcard-settings --hello` is the first-run wizard; ordinary `alcard-settings` opens eight settings sections.
+- **Hello / Settings** in Rust and Ratatui. `alcard-settings --hello` is the first-run wizard; ordinary `alcard-settings` opens eight standard sections plus Flatpak apps when installed.
 - **NetworkManager** for network ownership and saved connection profiles, including the Hello path.
 - **Alcard Shell** on SCTK, tiny-skia and Wayland shared-memory buffers, with an application menu, recent windows, notifications, themes and quick settings.
 - Separate **graphical polkit agent** and **PAM-backed session locker**.

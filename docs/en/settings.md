@@ -13,11 +13,11 @@ alcard-settings --help
 
 `alcard-settings --hello` is the guarded first-boot wizard, described in [Installation](installation.md). It is not a way to reset or reconfigure an already completed installation. The TUI needs an interactive input and output terminal; 40×21 is the compact target.
 
-On Atomic, open **System → OS updates** to see the running version and check the enrolled channel. A Hello administrator can install the available release and choose a later reboot or confirm installation with an immediate reboot. Settings displays the transaction phase, transferred MiB and the static delta size when the transport reports it. The next boot version appears after installation. The terminal equivalents are `apk-ostree upgrade --check`, `apk-ostree update` and `apk-ostree status`.
+On Atomic, open **System → OS updates** to see the running version and check the enrolled channel. A Hello administrator can install the available release and choose a later reboot or confirm installation with an immediate reboot. Settings displays the transaction phase, transferred MiB and the static delta size when the transport reports it. During a Settings transaction a moving bar indicates activity. While OSTree fetches a static delta, completed parts and the total part count determine the percentage. The bar resumes moving during checkout and composition. The next boot version appears after installation. The terminal equivalents are `apk-ostree upgrade --check`, `apk-ostree update` and `apk-ostree status`.
 
 ## Flatpak apps
 
-On Classic and Atomic, **System → Flatpak apps** appears when the Flatpak client is installed. OpenGalaxy has two game launchers and appears once in this list. Open the app to see its full ref and installation. Each installed branch and installation has its own pair of permission views.
+On Classic and Atomic, **Flatpak apps** appears in the main Settings menu when the Flatpak client is installed. OpenGalaxy has two game launchers and appears once in this list. Open the app to see its full ref and installation. Each installed branch and installation has its own pair of permission views.
 
 **Declared permissions** come from the installed app metadata. **Effective permissions** show the sandbox context Flatpak resolves for the current user, including overrides. Each socket, device and filesystem has its own row. D-Bus entries identify the bus, name and policy. Select a row to read a long value. These views are read-only. Portal decisions and access to individual documents are tracked separately.
 
@@ -39,7 +39,7 @@ The footer describes the current context. TUI Tab moves focus; it is not the gra
 
 Inventory reads and most service actions run outside the render loop. A pending read can be left with Back. Wi-Fi connection and Bluetooth pairing have explicit cancellation paths; Back does not promise to undo every already submitted system operation. Failed or unavailable services are shown as such, rather than as an invented disabled state.
 
-## The eight sections
+## Main menu
 
 | Section | Implemented rows and actions |
 | --- | --- |
@@ -51,6 +51,7 @@ Inventory reads and most service actions run outside the render loop. A pending 
 | Display and power | Available brightness control and battery percentage; Shell idle and battery-policy preferences when Shell is installed |
 | Sound | Current default output volume and mute; choose an available PipeWire audio sink |
 | Appearance | Classic/Emerald, accent colour and solid/outline icons when Shell is installed |
+| Flatpak apps | Installed applications and sandbox permissions when Flatpak is present |
 
 There is no “Alcard version” row. Account creation/password administration belong to first boot; installed-mode switching, factory reset and a package manager are not current Settings features.
 

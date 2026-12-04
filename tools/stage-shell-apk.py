@@ -36,6 +36,9 @@ def main():
     version = Catalog(args.root)[package].pkgver
     files = {}
     if args.profile == "session":
+        files["alcard-filechooser"] = native_binary(args.target / "release/alcard-filechooser")
+        for name in ("alcard.portal", "alcard-portals.conf", "org.freedesktop.impl.portal.desktop.alcard.service"):
+            files[name] = (args.root / "scripts/wayland" / name, 0o644)
         for name in ("vc4-hdmi.conf", "HiFi.conf"):
             files[f"vc4-hdmi/{name}"] = (args.root / "scripts/wayland/vc4-hdmi" / name, 0o644)
         for name in ("shell-session", "session-client", "audio-session", "rc.xml", "kanshi.conf", "foot-window.ini", "environment", "autostart", "restore-pointer", "startup.xcursor"):

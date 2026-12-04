@@ -84,6 +84,10 @@ python3 tools/test-key-rotation.py "$ATOMIC_IMAGE" "$IMAGE_OSTREE_REPO" "$NEW_WO
 
 The probe builds three versions of the key package and checks signed APK indexes and payloads. It boots the old, overlap and new defaults, then the overlap reserve using the second U-Boot entry and the pinned factory deployment using the FAT kernel and initramfs. Each boot checks the installed trust and the available update path. Each cold pull verifies signed metadata through the parent chain and fetches the key list from the selected commit. QEMU reads the generated U-Boot entries directly. The physical menu and the keys on an existing factory card require a device check. Serial logs remain in the work directory.
 
+## Flatpak file chooser
+
+Use a Graphics session at 320×170 with Flatpak, Foot and the Alcard portal installed. Start a sandboxed application that uses the public FileChooser interface and has no filesystem access to the test directory. Open a known file and check its contents from inside the sandbox through the returned document URI. Cancel a second request with 8. For SaveFile, write a new file, then select it again and verify its contents remain intact until the second Enter confirms replacement. Close a pending request from the application and check that its window disappears. Check the physical keyboard, time to first window and memory separately on the Cardputer. Repeat with OpenGalaxy when the game offers a file dialog.
+
 ## Low-battery shutdown
 
 The battery fixture runs with `sh tools/test-battery-guard.sh`. It uses synthetic power-supply events and a mock poweroff to check charging, ambiguous or absent telemetry, 0%, cancellation, all five ticks and a single shutdown request. Check the visible warning, charger cancellation and actual poweroff on a supervised Cardputer.

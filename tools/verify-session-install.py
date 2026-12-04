@@ -147,7 +147,7 @@ def main():
                              "libcamera-ipa", "libcamera-gstreamer", "gstreamer-tools",
                              "gst-plugins-base", "gst-plugins-good", "gst-plugins-bad"},
             "alcard-shell": {"wireplumber", "pipewire-tools", "networkmanager-cli", "bluez", "dbus", "polkit-elogind"},
-            "alcard-desktop-shell": {"kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"},
+            "alcard-desktop-shell": {"xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"},
         }.items():
             declared = {re.split(r"[<>=~]", dep, maxsplit=1)[0] for dep in dependencies.get(owner, [])}
             ensure(required <= declared, f"Installed {owner} misses runtime dependencies: {sorted(required - declared)}")
@@ -287,6 +287,9 @@ def main():
             **{f"/usr/share/alcard/startup-pointer/cursors/{arrow}": ("scripts/wayland/startup.xcursor", 0o644)
                for arrow in ("default", "left_ptr")},
             "/usr/libexec/alcard/shell-session": ("scripts/wayland/shell-session", 0o755),
+            "/usr/share/xdg-desktop-portal/alcard-portals.conf": ("scripts/wayland/alcard-portals.conf", 0o644),
+            "/usr/share/xdg-desktop-portal/portals/alcard.portal": ("scripts/wayland/alcard.portal", 0o644),
+            "/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.alcard.service": ("scripts/wayland/org.freedesktop.impl.portal.desktop.alcard.service", 0o644),
             "/usr/libexec/alcard/session-client": ("scripts/wayland/session-client", 0o755),
             "/usr/libexec/alcard/audio-session": ("scripts/wayland/audio-session", 0o755),
             "/etc/alcard/labwc-shell/rc.xml": ("scripts/wayland/rc.xml", 0o644),
@@ -298,7 +301,7 @@ def main():
         assets.update({f"/usr/share/alcard/icons/{path}": (f"assets/icons/{path}", 0o644)
                        for path in icon_paths()})
         assets.update(radio_assets)
-        for name in ("alcard-shell", "alcard-camera", "alcard-radio-helper", "alcard-polkit-agent", "alcard-lock", *audio_helpers):
+        for name in ("alcard-shell", "alcard-camera", "alcard-radio-helper", "alcard-filechooser", "alcard-polkit-agent", "alcard-lock", *audio_helpers):
             if name == "pipewire-pulse":
                 # Upstream 1.6 installs this alias; Alpine moves the link to
                 # pipewire-pulse while its target remains owned by pipewire.
@@ -309,7 +312,7 @@ def main():
                        "Expected root-owned pipewire-pulse -> pipewire vendor alias")
                 path = owned("/usr/bin/pipewire", 0o755)
             else:
-                path = owned(radio_helper if name == "alcard-radio-helper" else f"/usr/bin/{name}", 0o755)
+                path = owned(f"/usr/libexec/alcard/{name}" if name in ("alcard-radio-helper", "alcard-filechooser") else f"/usr/bin/{name}", 0o755)
             data = path.read_bytes()
             interp, needed = elf_dependencies(data)
             ensure(target(interp).is_file(), f"Missing interpreter for {name}")

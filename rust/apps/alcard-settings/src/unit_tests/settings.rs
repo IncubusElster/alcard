@@ -1,7 +1,7 @@
 use super::*;
 use ratatui::{backend::TestBackend, Terminal};
 #[test]
-fn all_eight_sections_and_navigation_fit_the_device_in_every_language() {
+fn all_sections_and_navigation_fit_the_device_in_every_language() {
     for locale in Locale::ALL {
         let mut app = Browser::new();
         app.locale = locale;
@@ -9,7 +9,10 @@ fn all_eight_sections_and_navigation_fit_the_device_in_every_language() {
         tty.draw(|frame| app.render(frame)).unwrap();
         let screen = tty.backend().buffer();
         let line = |y| (0..40).map(|x| screen[(x, y)].symbol()).collect::<String>();
-        assert_eq!(app.rows.len(), 8);
+        assert_eq!(
+            app.rows.len(),
+            8 + usize::from(std::path::Path::new("/usr/bin/flatpak").is_file())
+        );
         for (i, row) in app.rows.iter().enumerate() {
             assert!(line(i as u16 + 1).contains(tr(locale, row.key)));
         }
@@ -58,12 +61,14 @@ fn update_progress_remains_visible_while_the_worker_is_running() {
     browser.updating = true;
     let (tx, rx) = mpsc::channel();
     browser.job = Some(rx);
-    tx.send(ResultEvent::Progress("2.5 MiB".into())).unwrap();
+    tx.send(ResultEvent::Progress("2.5 MiB".into(), Some(42)))
+        .unwrap();
     browser.poll();
     let mut tty = Terminal::new(TestBackend::new(40, 21)).unwrap();
     tty.draw(|f| browser.render(f)).unwrap();
     let buffer = tty.backend().buffer();
     let screen: String = buffer.content().iter().map(|c| c.symbol()).collect();
-    assert!(screen.contains("2.5 MiB"));
+    assert!(screen.contains("2.5 MiB") && screen.contains("42%"));
+    assert_ne!(update_bar(40, None, 1), update_bar(40, None, 2));
     assert!(browser.job.is_some());
 }
