@@ -129,7 +129,8 @@ The following are release-image requirements, not claims that the current defaul
 - [x] Publish the experimental signed APK repository, matching Atomic branches, public key fingerprints and key package. Fresh-card enrollment and rotation are tracked in stage 3 above.
 - [ ] Define normal application updates and the coordinated kernel/BSP update unit; review exact-version pins in `world` accordingly.
 - [ ] Validate single-BOOT updates and recovery from a separate card.
-- [ ] Complete a clean build/install/image verification for the intended profile and retain source/package/image hashes.
+- [x] Build standard v5 Classic and Atomic from a clean source tree on Alpine 3.25. Verify the signed package set, image manifests, SHA-256, FAT, ext4 and initramfs. Boot Hello Console from both images in aarch64 QEMU.
+- [ ] Write the verified images to a spare microSD and test first boot, Graphics login and recovery on standard v5.
 
 **Completion:** the published image is identifiable, contains the intended first-run state, has a defined update/recovery path and reports its actual physical test coverage. See [boot and updates](boot-updates.md).
 

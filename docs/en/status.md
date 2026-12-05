@@ -8,6 +8,8 @@
 
 On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Full peripheral acceptance and a fresh-card test of each new image remain open.
 
+Fresh standard v5 Classic and Atomic images use Alpine 3.25.0 and kernel ABI `6.18.66-0-rpi`. Both passed partition, filesystem and boot-payload checks and ran Hello Console in aarch64 QEMU. On the Atomic image the initial menu contains r1, rc2 and direct FAT recovery into the pinned rc2 tree. First boot from a newly written physical microSD is still open. [Installation](installation.md)
+
 ## Implemented capabilities
 
 Installed-package and VM passes in the table refer to the historical baseline identified below. They do not automatically apply to the current kernel/BSP or rebuilt images.

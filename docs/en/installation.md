@@ -8,7 +8,7 @@ Alcard targets Alpine 3.25 aarch64 on Cardputer Zero. Standard v5 supports Class
 
 ## Write the image to microSD
 
-Keep the original factory card available for comparison and use a separate card for the first Alcard boot. Build and verify the required profile using [Building](building.md); the QEMU image is not a Cardputer image. A standard v5 image is used below. For Lite, substitute `alcard-zero-v5-lite-0.1.0` in both filenames. For Alcard Atomic on standard v5, use the matching `alcard-atomic-zero-v5-<Alpine>-<revision>` image and checksum in both steps.
+Keep the original factory card available for comparison and use a separate card for the first Alcard boot. Build and verify the required profile using [Building](building.md); the QEMU image is not a Cardputer image. A standard v5 image is used below. For Lite, substitute `alcard-zero-v5-lite-0.1.0` in both filenames. For Alcard Atomic on standard v5, use the matching `alcard-atomic-zero-v5-3.25.0-r1` image and checksum in both steps.
 
 On the Linux host, inspect the card and verify the built image:
 
@@ -68,7 +68,7 @@ Hello contains six steps:
 1. **Welcome:** system language EN/RU/ES and keyboard selection. Original US is mandatory and first; RU, ES and DE are optional additions.
 2. **Account and security:** username, display name, user password and confirmation, doas choice, optional root password and confirmation. At least one administrative route must remain available.
 3. **Network:** Ethernet state, Wi-Fi discovery and optional connection through NetworkManager. The strongest available signal for each SSID determines its position. The list scrolls with the selection. Selecting a network opens a masked password field. In Hello r19, Tab shows or hides the current entry. Each new entry starts masked. Skipping network setup is supported.
-4. **Date and time:** timezone and optional NTP. With the timezone highlighted, press 5 or Space for the installed zone list, F/X to move, Enter to select, and Esc to cancel. Press 6 on the time page for direct entry. Hello r18 on the rc2 card uses 5 for direct entry.
+4. **Date and time:** timezone and optional NTP. With the timezone highlighted, press 5 or Space for the installed zone list, F/X to move, Enter to select, and Esc to cancel. Press 6 on the time page for direct entry. Hello r18 on the 3.24.4-rc2 card uses 5 for direct entry.
 5. **Session:** one of the three available installation modes.
 6. **Review and finish:** a summary without secrets, followed by a real apply operation.
 
@@ -115,7 +115,7 @@ On classic Alcard both graphical choices retain the full installed package set. 
 
 Both the classic image and each current Atomic profile include OpenSSH. On the Network page of Hello, select **Enable SSH** to start the server and enable it on later boots. The checkbox starts clear on a normal installation. Connect with the account created in Hello. The first start generates the device's host keys. An upgrade preserves the installed system's SSH configuration.
 
-From rc4, each current base profile contains the full Alpine `openssh` package, including the outgoing SSH client and SFTP server. If an older card explicitly requested `openssh`, use `apk-ostree upgrade --uninstall=openssh` when moving to this base to retire that request in the same deployment.
+Since 3.24.4-rc4, each current base profile contains the full Alpine `openssh` package, including the outgoing SSH client and SFTP server. If an older card explicitly requested `openssh`, use `apk-ostree upgrade --uninstall=openssh` when moving to this base to retire that request in the same deployment.
 
 Graphics includes the Alpine Flatpak client. User installations live under the user's home directory. Shell searches both user and system Flatpak desktop exports. Install the aarch64 runtime required by the application's manifest from the chosen Flatpak repository. The image ships without game assets or a preloaded application runtime.
 
@@ -132,7 +132,7 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 
 OpenRC generates the host keys at first start. Connect as the ordinary Hello user and check the host fingerprint against the device.
 
-Older factory rc2 images shipped without sshd. On such a card, layer `openssh-server openssh-server-common-openrc` through its privileged apk-ostree client, reboot into the new deployment, then enable the service as above.
+Factory images from 3.24.4-rc2 shipped without sshd. On such a card, layer `openssh-server openssh-server-common-openrc` through its privileged apk-ostree client, reboot into the new deployment, then enable the service as above.
 
 ## Who owns login and the session
 
