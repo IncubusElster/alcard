@@ -31,7 +31,9 @@ fn shutter_retains_the_displayed_exposure_across_later_frames_and_close() {
     assert!(frame
         .preview
         .data()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .all(|p| p == [rgb, rgb, rgb, 255]));
     let (_, later) = next_pair(&mut streams);
     assert_ne!(later.copy_i420(410, 308).unwrap()[0], original_luma);
