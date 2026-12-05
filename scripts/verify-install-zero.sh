@@ -70,8 +70,8 @@ install_test() {
     # Use only the pinned Alpine branch plus the signed local APK index.
     # No untrusted package override or --force-overwrite is allowed.
     cat >"$REPOLIST" <<EOF
-https://dl-cdn.alpinelinux.org/alpine/v3.24/main
-https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+https://dl-cdn.alpinelinux.org/alpine/v3.25/main
+https://dl-cdn.alpinelinux.org/alpine/v3.25/community
 $REPO_ROOT
 EOF
     log "Local repository root: $REPO_ROOT (apk resolves aarch64/APKINDEX.tar.gz)"

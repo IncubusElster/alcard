@@ -85,7 +85,7 @@ pub fn pull(remote: &str, revision: &str, mode: &str) -> Result<()> {
                     o.status.success()
                         && o.stdout
                             .split(|b| b.is_ascii_whitespace())
-                            .any(|v| v == b"pull-progress")
+                            .any(|v| v == b"bounded-pull-progress")
                 })
         })
     {
@@ -118,10 +118,19 @@ pub fn pull(remote: &str, revision: &str, mode: &str) -> Result<()> {
             return Err("OSTree download failed".into());
         }
     } else {
-        let mut args = vec!["pull"];
+        let mut args = vec![
+            "pull",
+            "--network-retries=0",
+            "--low-speed-limit-bytes=1",
+            "--low-speed-time-seconds=20",
+        ];
         match mode {
             "metadata" => args.extend(["--commit-metadata-only", "--depth=-1"]),
-            "database" => args.push("--subpath=/usr/lib/apk/db/installed"),
+            "database" => args.extend([
+                "--disable-static-deltas",
+                "--subpath=/usr/lib/apk/db/installed",
+            ]),
+            "solver-config" => args.extend(["--disable-static-deltas", "--subpath=/usr/etc/apk"]),
             "all" => (),
             _ => return Err("invalid pull mode".into()),
         }

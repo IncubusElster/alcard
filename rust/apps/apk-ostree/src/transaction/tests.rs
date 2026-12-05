@@ -34,3 +34,34 @@ fn cached_offline_staging_and_flag_conflicts() {
         assert!(Mode::parse(&pair.map(str::to_owned)).is_err());
     }
 }
+
+#[test]
+fn channels_preserve_profile_and_enforce_release_type() {
+    for profile in ["alcard-shell", "alcard-console", "alcard-base"] {
+        for prefix in [
+            "releases/v5",
+            "releases/v5/alpine-3.25",
+            "releases/v5/channels/dev",
+        ] {
+            let source = format!("vendor:{prefix}/{profile}");
+            assert_eq!(
+                channel_ref(&source, "stable").unwrap(),
+                format!("vendor:releases/v5/channels/stable/{profile}")
+            );
+        }
+    }
+    assert!(channel_ref("factory:releases/v5/alcard-shell", "dev")
+        .unwrap()
+        .starts_with("alcard-rc:"));
+    assert!(channel_ref("x:custom/alcard-shell", "stable").is_err());
+    assert!(channel_ref("x:releases/v5/alcard-shell", "../dev").is_err());
+    for (channel, accepted, denied) in [
+        ("dev", "3.25.0-rc2", "3.25.0-r1"),
+        ("stable", "3.26.0-r1", "3.25.0-rc2"),
+        ("3.25", "3.25.12-r2", "3.26.0-r1"),
+    ] {
+        assert!(channel_accepts(channel, accepted));
+        assert!(!channel_accepts(channel, denied));
+        assert!(!channel_accepts(channel, "3.25.0-r0"));
+    }
+}

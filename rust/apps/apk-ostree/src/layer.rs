@@ -309,7 +309,7 @@ impl Requests {
         self.packages.is_empty() && self.replacements.is_empty() && self.removals.is_empty()
     }
 
-    fn add_command(&self, tree: &Path, cached: bool) -> Result<Command> {
+    fn add_command(&self, tree: &Path, cached: bool, repos: &Path) -> Result<Command> {
         let root = tree.to_str().ok_or("invalid checkout path")?;
         let world = tree.join("etc/apk/world");
         let original = fs::read_to_string(&world)?;
@@ -323,17 +323,14 @@ impl Requests {
         }
         fs::write(&world, retained)?;
         let mut cmd = Command::new("/sbin/apk");
-        cmd.args([
-            "--root",
-            root,
-            "--repositories-file",
-            "/etc/apk/repositories",
-        ]);
+        cmd.args(["--root", root, "--repositories-file"]).arg(repos);
         cmd.args([
             "--cache-dir",
             crate::db::package_cache()?,
             "--cache-packages",
             "--no-logfile",
+            "--timeout",
+            "20",
         ]);
         if self.force_replacefiles {
             cmd.arg("--force-overwrite");
@@ -470,7 +467,8 @@ impl Requests {
             return Err("cannot mount vendor configuration in package checkout".into());
         }
         if !self.empty() {
-            let mut add = self.add_command(&tree, cached)?;
+            let repos = crate::repositories::for_release(release, work)?;
+            let mut add = self.add_command(&tree, cached, &repos)?;
             crate::weak::run(&mut add, &tree, !self.no_recommends, false)?;
         }
         if let Some(enabled) = self.cliwrap {

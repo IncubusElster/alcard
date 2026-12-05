@@ -164,3 +164,30 @@ fn busy_or_absent_seats_cannot_start_an_automatic_locker() {
     assert_eq!(policy.evaluate(true), Decision::default());
     assert!(policy.evaluate(false).request_lock);
 }
+
+#[test]
+fn manual_lock_and_locked_input_use_only_the_configured_grace() {
+    let mut p = policy();
+    assert_eq!(p.screen_timeout_ms(), 360_000);
+    p.receive_lock(&changed(1, Phase::Starting));
+    assert_eq!(p.screen_timeout_ms(), 360_000);
+    p.receive_lock(&changed(1, Phase::Locked));
+    assert_eq!(p.screen_timeout_ms(), 60_000);
+    p.notify(7, Timer::ScreenOff, true);
+    assert!(p.evaluate(true).screen_off);
+    p.notify(7, Timer::ScreenOff, false);
+    assert!(!p.evaluate(true).screen_off);
+    assert!(p.locked());
+    p.reconfigure(IdlePreferences {
+        lock_after_seconds: 5,
+        screen_off_after_seconds: 5,
+    });
+    assert_eq!(p.screen_timeout_ms(), 1);
+    p.reconfigure(IdlePreferences {
+        lock_after_seconds: 5,
+        screen_off_after_seconds: 0,
+    });
+    assert_eq!(p.screen_timeout_ms(), 0);
+    p.receive_lock(&Message::Unlocked { id: 1 });
+    assert!(!p.locked());
+}

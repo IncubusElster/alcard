@@ -12,7 +12,7 @@ guard() {
         echo 'CI requires the disposable native Alpine aarch64 container' >&2
         exit 1
     }
-    case "$(cat /etc/alpine-release)" in 3.24.*) ;; *) exit 1 ;; esac
+    case "$(cat /etc/alpine-release)" in 3.25.*) ;; *) exit 1 ;; esac
     [ ! -L /work/.alcard-local ] && [ ! -L "$OUT" ] &&
         [ ! -L "$CACHE" ] || exit 1
 }

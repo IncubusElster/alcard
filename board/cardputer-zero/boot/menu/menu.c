@@ -202,7 +202,7 @@ static unsigned choose_entry(const struct menu *menu)
     unsigned selected = PRIMARY;
     if (!draw_rows(0, HEIGHT, 0, false) || !draw_rows(18, ROW_HEIGHT, "Alcard U-Boot", false) ||
         !draw_entries(menu, selected) || !draw_rows(107, ROW_HEIGHT, "F Up   X Down   Enter Boot", false))
-        return PRIMARY;
+        return menu->count;
 
     unsigned displayed = 0;
     bool automatic = true;
@@ -215,17 +215,17 @@ static unsigned choose_entry(const struct menu *menu)
             if (remaining != displayed) {
                 char countdown[] = "Auto boot in 5s";
                 countdown[sizeof(countdown) - 3] = '0' + remaining;
-                if (!draw_rows(132, ROW_HEIGHT, countdown, false)) return PRIMARY;
+                if (!draw_rows(132, ROW_HEIGHT, countdown, false)) return menu->count;
                 displayed = remaining;
             }
         }
         uint8_t event;
-        if (!read_event(&event)) return PRIMARY;
+        if (!read_event(&event)) return menu->count;
         if (event == ENTER_PRESS) return selected;
         if (event == F_PRESS || event == X_PRESS) {
             selected = (selected + (event == F_PRESS ? menu->count - 1 : 1)) % menu->count;
-            if (!draw_entries(menu, selected)) return PRIMARY;
-            if (automatic && !draw_rows(132, ROW_HEIGHT, "Auto boot paused", false)) return PRIMARY;
+            if (!draw_entries(menu, selected)) return menu->count;
+            if (automatic && !draw_rows(132, ROW_HEIGHT, "Auto boot paused", false)) return menu->count;
             automatic = false;
         }
         delay_us(10000);
@@ -242,6 +242,9 @@ static bool expander_bit(unsigned reg, unsigned mask, bool enable)
 __attribute__((section(".text.entry")))
 int menu_main(int argc, char *const argv[])
 {
+    // Managed boots must distinguish a working menu from a hardware error.
+    bool strict = argc > 1 && argv[argc - 1][0] == '!' && argv[argc - 1][1] == '\0';
+    if (strict) --argc;
     pin_mode(SDA, 4); // ALT0: BSC1
     pin_mode(SCL, 4);
     BSC1[BSC_DIV] = 2500;
@@ -250,18 +253,18 @@ int menu_main(int argc, char *const argv[])
     const unsigned light = 1u << (9 - 8);
     if (!reg_write(EXPANDER, 0x22, 0) || !expander_bit(0x06, light, true) ||
         !expander_bit(0x14, light, false) || !expander_bit(0x04, light, true))
-        return 0;
-    if (!panel_start()) return 0;
+        return strict;
+    if (!panel_start()) return strict;
 
     // TCA8418 key matrix: five rows, ten columns, key-event FIFO enabled.
     if (!reg_write(KEYPAD, 0x1d, 0x1f) || !reg_write(KEYPAD, 0x1e, 0xff) ||
         !reg_write(KEYPAD, 0x1f, 3) || !reg_write(KEYPAD, 1, 1))
-        return 0;
+        return strict;
     // A warm restart can leave old events in the ten-entry keypad FIFO.
     uint8_t pending, discarded;
-    if (!reg_read(KEYPAD, 3, &pending)) return 0;
+    if (!reg_read(KEYPAD, 3, &pending)) return strict;
     for (unsigned i = 0; i < (pending & 0x0f) && i < 10; ++i) {
-        if (!reg_read(KEYPAD, 4, &discarded)) return 0;
+        if (!reg_read(KEYPAD, 4, &discarded)) return strict;
     }
     // The script supplies a RAM address for the selection. U-Boot's go
     // command reduces every nonzero return code to the same shell status.
@@ -279,6 +282,7 @@ int menu_main(int argc, char *const argv[])
         }
     }
     unsigned selected = choose_entry(&menu);
+    if (selected == menu.count) return strict;
     bool recovery = selected == menu.count - 1;
     // The LCD holds the last frame until the Linux driver takes over.
     if (draw_rows(48, HEIGHT - 48, 0, false))

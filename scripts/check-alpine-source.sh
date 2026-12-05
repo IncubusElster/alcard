@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Alpine 3.24 source acceptance, x86_64 or aarch64. No package installation,
+# Alpine 3.25 source acceptance, x86_64 or aarch64. No package installation,
 # VM creation, live PAM/login session, audio mutation or power operation.
 #
 # Usage:
@@ -64,8 +64,8 @@ def capture(command):
 blockers = []
 release_file = Path("/etc/alpine-release")
 release = release_file.read_text().strip() if release_file.is_file() else None
-if release is None or not release.startswith("3.24."):
-    blockers.append("Alpine 3.24 is required; this command does not create or emulate it.")
+if release is None or not release.startswith("3.25."):
+    blockers.append("Alpine 3.25 is required; this command does not create or emulate it.")
 architecture = capture(["apk", "--print-arch"])
 arch = architecture.get("stdout", "")
 if architecture["exit_code"] != 0 or arch not in {"x86_64", "aarch64"}:

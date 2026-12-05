@@ -38,8 +38,8 @@ mkdir -p "$WORK/rootfs/etc/apk/keys" "$OUT"
 SYSROOT="$WORK/rootfs"
 cp -L /etc/apk/keys/*.pub "$SYSROOT/etc/apk/keys/"
 cat > "$WORK/repositories" <<EOF
-https://dl-cdn.alpinelinux.org/alpine/v3.24/main
-https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+https://dl-cdn.alpinelinux.org/alpine/v3.25/main
+https://dl-cdn.alpinelinux.org/alpine/v3.25/community
 $REPO
 EOF
 # Desktop pre-install account scripts need baselayout and BusyBox to have

@@ -23,7 +23,7 @@ impl Requests {
         if self.empty() {
             return db::diff(deployed, base);
         }
-        crate::events::phase("Resolving APK packages");
+        crate::events::phase("Preparing package metadata");
         let work = tempfile::Builder::new()
             .prefix("plan-")
             .tempdir_in(store()?)?;
@@ -44,22 +44,22 @@ impl Requests {
         fs::write(database.join("installed"), format!("{raw}\n\n"))?;
         let mut expected = db::parse_inventory(&raw)?;
         let cache = db::package_cache()?;
+        let repos = crate::repositories::for_release(&crate::transaction::version(base)?, root)?;
         let apk = || {
             let mut c = Command::new("/sbin/apk");
-            c.env("LC_ALL", "C").arg("--root").arg(root).args([
-                "--cache-dir",
-                cache,
-                "--repositories-file",
-                "/etc/apk/repositories",
-                "--no-progress",
-                "--no-logfile",
-            ]);
+            c.env("LC_ALL", "C")
+                .arg("--root")
+                .arg(root)
+                .args(["--cache-dir", cache, "--repositories-file"])
+                .arg(&repos)
+                .args(["--no-progress", "--no-logfile", "--timeout", "20"]);
             if cached {
                 c.arg("--no-network");
             }
             c
         };
         if !cached {
+            crate::events::phase("Refreshing APK indexes");
             let update = apk().args(["--cache-max-age", "0", "update"]).output()?;
             if !update.status.success() {
                 return Err(format!(
@@ -69,7 +69,8 @@ impl Requests {
                 .into());
             }
         }
-        let cmd = self.add_command(root, cached)?;
+        crate::events::phase("Resolving APK packages");
+        let cmd = self.add_command(root, cached, &repos)?;
         let mut simulate = Command::new(cmd.get_program());
         simulate
             .env("LC_ALL", "C")

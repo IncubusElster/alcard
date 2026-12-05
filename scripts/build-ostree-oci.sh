@@ -11,7 +11,7 @@ local_dir="$ROOT/.alcard-local"
 work="$local_dir/work/aports/alcard/apk-ostree-oci"
 [[ ! -L "$work" ]]
 mkdir -p "$work"
-cp "$ROOT"/packaging/apk/apk-ostree-oci/{APKBUILD,alcard-container.rs,encapsulate-options.patch} "$work"
+cp "$ROOT"/packaging/apk/apk-ostree-oci/{APKBUILD,alcard-container.rs,encapsulate-options.patch,rustix-musl.patch} "$work"
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export RUSTC=/usr/bin/rustc RUSTDOC=/usr/bin/rustdoc
 unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_TARGET CARGO_ENCODED_RUSTFLAGS RUSTFLAGS

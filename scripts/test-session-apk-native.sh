@@ -8,7 +8,7 @@ set -eu
     exit 1
 }
 [ -d /work/scripts ] && [ ! -L /work/.alcard-local ] || exit 1
-case "$(cat /etc/alpine-release)" in 3.24.*) ;; *) echo 'Alpine 3.24 is required' >&2; exit 1 ;; esac
+case "$(cat /etc/alpine-release)" in 3.25.*) ;; *) echo 'Alpine 3.25 is required' >&2; exit 1 ;; esac
 EVIDENCE=/work/.alcard-local/ci-packages
 SOURCE=/home/alcard-build/alcard
 [ ! -L "$EVIDENCE" ] || exit 1
@@ -67,7 +67,7 @@ if not match or tuple(map(int, match.groups())) < (1, 96, 1):
     raise SystemExit("Alpine Rust 1.96.1 or newer is required")
 VERSION
 {
-    printf '%s\n' 'Alcard installed-session APK gate: disposable Alpine 3.24 aarch64.'
+    printf '%s\n' 'Alcard installed-session APK gate: disposable Alpine 3.25 aarch64.'
     printf '%s\n' 'Packages use an ephemeral CI signing key, not a release/repository key.'
     printf '%s\n' 'No password, PAM bypass, power action or authenticated login fixture is used.'
     uname -m

@@ -7,7 +7,10 @@ depend() {
 }
 
 start() {
-    return 0
+    [ -f /run/ostree-booted ] || return 0
+    /usr/bin/apk-ostree sync-boot-repos || return 1
+    [ -f /var/lib/alcard-bootctl/system-trial ] || return 0
+    /usr/bin/alcard-bootctl finish-system
 }
 
 stop() {

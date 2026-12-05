@@ -15,8 +15,10 @@ keys=$(apk info -L alcard-keys | grep -E '^/?etc/apk/keys/[^/]+[.]rsa[.]pub$' | 
 for path in $keys; do
     cmp -s "/$path" "/usr/$path" || fail "APK trust differs from the deployment: $path"
 done
+branch=$(sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\)\.[0-9][0-9]*$/\1/p' /etc/alpine-release)
+[ -n "$branch" ] || exit 1
 base=https://alcard.166-1-227-122.sslip.io
-repo=$base/apk/v3.24/alcard
+repo=$base/apk/v$branch/alcard
 remote=$base/ostree/v5/
 conf=/etc/ostree/remotes.d/alcard-rc.conf
 repos=/etc/apk/repositories
@@ -53,4 +55,7 @@ if [ ! -f "$conf" ]; then
 fi
 [ "$(ostree remote show-url alcard-rc)" = "$remote" ] || fail 'unexpected effective OSTree URL'
 if [ -n "$tmprepos" ]; then mv "$tmprepos" "$repos"; fi
-echo 'Alcard RC channel configured. Use apk-ostree rebase alcard-rc:releases/v5/<profile> to select it.'
+channel=releases/v5
+if [ "$branch" = 3.25 ]; then channel=$channel/alpine-3.25; fi
+echo "For published update channels, open Settings > System > Update channel or run apk-ostree system-update --channel=dev."
+echo "Alcard RC channel configured. Use apk-ostree rebase alcard-rc:$channel/<profile> to select it."

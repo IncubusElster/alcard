@@ -12,6 +12,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "alcard-bootctl"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "alcard-filechooser"
 version = "0.1.0"
 dependencies = [
@@ -69,6 +78,7 @@ dependencies = [
  "futures-lite",
  "libc",
  "serde_json",
+ "tempfile",
  "toml",
  "toml_edit",
  "zbus",

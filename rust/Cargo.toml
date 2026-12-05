@@ -11,6 +11,7 @@ members = [
     "apps/alcard-settings",
     "apps/alcard-filechooser",
     "apps/apk-ostree",
+    "apps/alcard-bootctl",
 ]
 
 [workspace.package]

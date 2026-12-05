@@ -100,7 +100,7 @@
 | Идентификатор выпуска, подписи, база пакетов, метки и данные об уязвимостях | `add-commit-metadata` `advisories-metadata` `automatic-version-prefix` `automatic-version-suffix` `gpg-key` `ima` `metadata` `mutate-os-release` `readonly-executables` `repo-metadata` `rpmdb` `rpmdb-normalize` `selinux` `selinux-label-version` |
 | Конфигурация образа OCI и метки выпуска | `container-cmd` `rojig` |
 
-Для автоматической нумерации используйте версию Alpine и префикс вида 3.24.4-rc или 3.24.4-r. Роли меню U-Boot независимы от версии. Для YAML в сборщике нужен yq-go. Файл репозиториев задаёт подписанные индексы APK. В полях repo-packages и lockfile-repos указывают метки APK. Параметр platform-module проверяет ветку Alpine, а rpmdb выбирает исполняемый файл APK для проверки базы.
+Для автоматической нумерации используйте версию Alpine и префикс вида 3.25.0-rc или 3.25.0-r. Роли меню U-Boot независимы от версии. Для YAML в сборщике нужен yq-go. Файл репозиториев задаёт подписанные индексы APK. В полях repo-packages и lockfile-repos указывают метки APK. Параметр platform-module проверяет ветку Alpine, а rpmdb выбирает исполняемый файл APK для проверки базы.
 
 Alpine хранит членство в группах в заводском /etc/group. При установке APK выполняются штатные скрипты создания учётных записей. Для принудительного sysusers нужен соответствующий пакет внутри дерева, а для разметки SELinux — политика целевой системы. IMA сохраняет имеющиеся во входных файлах подписи. Необязательный advisories-file содержит обе базы Alpine secdb для выбранной ветки. Режимы inline и detached требуют доступных баз. Для вывода сообщений коммитов через db diff --changelogs установите git и поместите локальный Git-репозиторий aports в /var/lib/apk-ostree/aports.
 

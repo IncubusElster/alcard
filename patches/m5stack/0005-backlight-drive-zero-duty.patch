@@ -1,0 +1,24 @@
+--- a/modules/st7789v-1.0/pwm_bl_m5stack.c
++++ b/modules/st7789v-1.0/pwm_bl_m5stack.c
+@@ -126,7 +126,11 @@
+ 
+         pwm_get_state(pb->pwm, &state);
+         state.duty_cycle = 0;
+-        state.enabled = !pb->power_supply && !pb->enable_gpio;
++        /* The Cardputer backlight rail has no switch. Disabling PWM4
++         * exposes IO10's GPIO latch, left high by the boot menu. Keep
++         * driving zero duty until the next brightness update.
++         */
++        state.enabled = !pb->enable_gpio;
+         pwm_apply_might_sleep(pb->pwm, &state);
+     }
+ 
+@@ -574,7 +578,7 @@
+ 
+     pwm_get_state(pb->pwm, &state);
+     state.duty_cycle = 0;
+-    state.enabled = false;
++    state.enabled = !pb->enable_gpio;
+     pwm_apply_might_sleep(pb->pwm, &state);
+ 
+     if (pb->notify_after)

@@ -128,6 +128,23 @@ impl Policy {
         false
     }
 
+    pub fn locked(&self) -> bool {
+        self.lifecycle
+            .is_some_and(|state| state.phase == Phase::Locked)
+    }
+
+    pub fn screen_timeout_ms(&self) -> u32 {
+        let off = self.config.screen_off_after_seconds * 1000;
+        if off == 0 || !self.locked() {
+            off
+        } else {
+            // Once locked, only the configured grace between lock and blank
+            // remains. Input at the lock screen starts another such interval.
+            off.saturating_sub(self.config.lock_after_seconds * 1000)
+                .max(1)
+        }
+    }
+
     pub fn evaluate(&mut self, lock_busy: bool) -> Decision {
         if self.seats.is_empty() {
             return Decision::default();

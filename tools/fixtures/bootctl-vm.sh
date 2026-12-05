@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Only injected into a disposable QEMU guest by test-bootctl-vm.py.
+set -eu
+trap 'rc=$?; echo "BOOTCTL_VM_EXIT $rc"; sync; poweroff -f' EXIT
+mount -o remount,rw /
+case " $(cat /proc/cmdline) " in
+    *' bootprobe=stage '*)
+        apk --no-network --repositories-file /dev/null add /bootctl-test/*.apk
+        alcard-bootctl status
+        alcard-bootctl stage
+        if alcard-bootctl confirm; then exit 1; fi
+        # QEMU does not implement the CM0 firmware's reboot flag. Exercise
+        # the installed mailbox adapter against an explicit, guest-only double.
+        mailbox=$(command -v vcmailbox)
+        cat >/run/test-mailbox <<'MOCK'
+#!/bin/sh
+case "$1" in
+  0x00038064) echo "$4" >/run/test-flag ;;
+  0x00030064) printf '0x1c 0x80000000 0x00030064 0x4 0x80000004 0x%s 0x0\n' "$(cat /run/test-flag)" ;;
+  *) exit 1 ;;
+esac
+MOCK
+        chmod 755 /run/test-mailbox
+        echo 0 >/run/test-flag
+        mount --bind /run/test-mailbox "$mailbox"
+        alcard-bootctl trial
+        test "$(cat /run/test-flag)" = 1
+        alcard-bootctl cancel
+        test "$(cat /run/test-flag)" = 0
+        alcard-bootctl trial
+        ;;
+    *' bootprobe=fallback '*) if alcard-bootctl confirm; then exit 1; fi ;;
+    *' bootprobe=confirm '*) alcard-bootctl confirm; alcard-bootctl confirm ;;
+    *' bootprobe=default '*) alcard-bootctl status --json | grep '"active":"a"' ;;
+    *) exit 1 ;;
+esac

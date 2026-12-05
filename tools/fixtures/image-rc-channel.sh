@@ -15,7 +15,10 @@ mkdir -p "$work"
 cd "$work"
 step=$(cat step 2>/dev/null || echo 0)
 base=https://alcard.166-1-227-122.sslip.io
-url=$base/apk/v3.24/alcard
+series=$(cut -d. -f1,2 /etc/alpine-release)
+url=$base/apk/v$series/alcard
+channel=releases/v5
+if [ "$series" = 3.25 ]; then channel=releases/v5/channels/stable; fi
 repo_url=$base/ostree/v5/
 key=/etc/apk-ostree/keys/alcard-rc.pub
 enrollment_config() {
@@ -69,13 +72,14 @@ REQUEST
     ostree --repo=verify init --mode=bare-user
     ostree --repo=verify remote add --no-gpg-verify --sign-verify="ed25519=file:$key" release "$repo_url"
     for profile in alcard-base alcard-console alcard-shell; do
-        ref=releases/v5/$profile
+        ref=$channel/$profile
         ostree --repo=verify pull --commit-metadata-only release "$ref"
         commit=$(ostree --repo=verify rev-parse "release:$ref")
         ostree --repo=verify sign --verify --sign-type=ed25519 --keys-file="$key" "$commit"
         printf '%s\n' "$commit" > "$profile.head"
     done
-    su -s /bin/sh cardtest -c 'apk-ostree rebase alcard-rc:releases/v5/alcard-shell'
+    printf '%s\n' "alcard-rc:$channel/alcard-shell" > expected.origin
+    su -s /bin/sh cardtest -c "apk-ostree rebase alcard-rc:$channel/alcard-shell"
     apk-ostree status --json > staged.json
     ;;
 2)
@@ -98,7 +102,7 @@ assert one(staged, "booted")["checksum"] == before["checksum"]
 for rows in (staged, booted):
     target = one(rows, "default")
     assert target["checksum"] == head and target["base_signature_verified"]
-    assert target["origin"] == "alcard-rc:releases/v5/alcard-shell"
+    assert target["origin"] == Path("expected.origin").read_text().strip()
     assert target["requested-packages"] == before["requested-packages"]
     reserve, = (r for r in rows if r["menu_entry"] == 1)
     assert reserve["checksum"] == before["checksum"]

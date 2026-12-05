@@ -26,8 +26,8 @@ rm -rf -- "$WORK"
 mkdir -p "$WORK/rootfs/etc/apk/keys"
 cp -L /etc/apk/keys/*.pub "$WORK/rootfs/etc/apk/keys/"
 cat > "$WORK/repositories" <<EOF
-https://dl-cdn.alpinelinux.org/alpine/v3.24/main
-https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+https://dl-cdn.alpinelinux.org/alpine/v3.25/main
+https://dl-cdn.alpinelinux.org/alpine/v3.25/community
 $REPO
 EOF
 # Finish the base transaction before desktop pre-install scripts create service

@@ -54,7 +54,7 @@ pub struct Deployment {
     #[serde(skip_deserializing)]
     digest: String,
     #[serde(skip_deserializing)]
-    base_digest: String,
+    pub(crate) base_digest: String,
     #[serde(skip_deserializing)]
     pub base_signature_verified: bool,
 }

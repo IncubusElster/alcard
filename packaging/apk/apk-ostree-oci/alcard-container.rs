@@ -13,12 +13,25 @@ fn pull(args: &[String]) -> anyhow::Result<()> {
     repo.open(gio::Cancellable::NONE)?;
     let options = glib::VariantDict::new(None);
     options.insert("refs", &[revision.as_str()][..]);
+    options.insert("n-network-retries", 0u32);
+    options.insert("low-speed-limit-bytes", 1u32);
+    options.insert("low-speed-time-seconds", 20u32);
     match mode.as_str() {
         "metadata" => {
             options.insert("flags", ostree::RepoPullFlags::COMMIT_ONLY.bits() as i32);
             options.insert("depth", -1i32);
         }
-        "database" => options.insert("subdir", "/usr/lib/apk/db/installed"),
+        "database" | "solver-config" => {
+            options.insert("disable-static-deltas", true);
+            options.insert(
+                "subdir",
+                if mode == "database" {
+                    "/usr/lib/apk/db/installed"
+                } else {
+                    "/usr/etc/apk"
+                },
+            );
+        }
         "all" => (),
         _ => anyhow::bail!("invalid pull mode"),
     }
@@ -58,7 +71,7 @@ fn pull(args: &[String]) -> anyhow::Result<()> {
 fn main() -> anyhow::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     if args.get(1).is_some_and(|s| s == "alcard-capabilities") {
-        println!("pull-progress");
+        println!("pull-progress bounded-pull-progress");
         return Ok(());
     }
     if args.get(1).is_some_and(|s| s == "pull-progress") {

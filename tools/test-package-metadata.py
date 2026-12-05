@@ -49,15 +49,23 @@ def main():
         metadata = Catalog(root)["alcard-desktop-shell"]
         assert metadata.filename == f"alcard-desktop-shell-{version}-r{metadata.pkgrel}.apk"
         shutil.copytree(ROOT / "scripts/wayland", root / "scripts/wayland")
+        # This archive test exercises naming and membership. The installed-APK
+        # checks exercise the real executable separately.
+        binary = root / "release/alcard-filechooser"
+        binary.parent.mkdir()
+        header = bytearray(64)
+        header[:6] = b"\x7fELF\x02\x01"
+        header[18:20] = (183).to_bytes(2, "little")
+        binary.write_bytes(header + b"/lib/ld-musl-aarch64.so.1\0")
         archive = root / "session.tar.gz"
         subprocess.run([sys.executable, str(ROOT / "tools/stage-shell-apk.py"),
                         "--root", str(root), "--profile", "session", "--target", str(root),
                         "--output", str(archive)], check=True, stdout=subprocess.PIPE, text=True)
         with tarfile.open(archive) as stream:
             members = stream.getmembers()
-            assert len(members) == 12
+            assert len(members) == 16
             paths = {member.name.split("/", 1)[1] for member in members}
-            assert {"vc4-hdmi/vc4-hdmi.conf", "vc4-hdmi/HiFi.conf"} <= paths
+            assert {"vc4-hdmi/vc4-hdmi.conf", "vc4-hdmi/HiFi.conf", "alcard-filechooser", "alcard.portal"} <= paths
             assert any(Path(member.name).name == "kanshi.conf" for member in members)
             assert all(member.name.startswith(f"alcard-desktop-shell-{version}/")
                        for member in members)

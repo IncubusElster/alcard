@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=alcard-bootctl
+pkgver=0.1.0
+pkgrel=5
+pkgdesc="Cardputer Zero boot inventory, firmware trial and confirmation"
+url="https://github.com/IncubusElster/alcard"
+arch="aarch64"
+license="GPL-3.0-or-later"
+depends="blkid findmnt mount umount raspberrypi-utils-vcmailbox"
+makedepends="alcard-board-zero-v5=0.1.0-r21 u-boot-tools"
+options="!strip"
+source="alcard-bootctl dispatch.scr bundle"
+sha512sums=""
+
+check() {
+    "$srcdir/alcard-bootctl" --help >/dev/null
+}
+
+package() {
+    install -Dm644 "$srcdir/bundle" "$pkgdir/usr/share/alcard/bootctl/bundle"
+    install -Dm755 "$srcdir/alcard-bootctl" "$pkgdir/usr/bin/alcard-bootctl"
+    install -Dm644 "$srcdir/dispatch.scr" "$pkgdir/usr/share/alcard/bootctl/dispatch.scr"
+    install -d "$pkgdir/etc/doas.d"
+    echo 'permit nopass :wheel as root cmd /usr/bin/alcard-bootctl args status --json' > "$pkgdir/etc/doas.d/98-alcard-bootctl.conf"
+    chmod 600 "$pkgdir/etc/doas.d/98-alcard-bootctl.conf"
+}

@@ -417,7 +417,7 @@ def inspect_root(fs, profile, identity, variant):
                 name, version = pin.split("=", 1)
                 expected_packages[name] = version
     expected_packages.update(CATALOG.versions((
-        "alcard-keys", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
+        "alcard-keys", "alcard-bootctl", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
         "alcard-bsp-zero", active, *GROUPS["user"],
     )))
     for package, version in expected_packages.items():
@@ -433,7 +433,7 @@ def inspect_root(fs, profile, identity, variant):
         ensure(package in packages, f"Full image is missing {package}")
     ensure(identity.get("packages") == packages, "Installed APK versions differ from provenance")
     for package, version in CATALOG.versions((
-            "alcard-keys", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
+            "alcard-keys", "alcard-bootctl", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
             "alcard-bsp-zero", active, *GROUPS["user"],
     )).items():
         entry = identity.get("local_apks", {}).get(package, {})

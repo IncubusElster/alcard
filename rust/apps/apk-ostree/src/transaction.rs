@@ -12,6 +12,7 @@ use std::{
 pub const USAGE: &str = "apk-ostree upgrade|update [--preview|--download-only|--cache-only]
 apk-ostree deploy VERSION|CHECKSUM [--preview|--download-only|--cache-only]
 apk-ostree rebase REMOTE:BRANCH|alcard-base|alcard-console|alcard-shell [--preview|--download-only|--cache-only]
+apk-ostree system-update [--check|--reboot|--channel=dev|--channel=stable|--channel=MAJOR.MINOR]
 apk-ostree rollback
 apk-ostree cleanup
 apk-ostree upgrade|deploy VERSION|rebase REMOTE:BRANCH --stage|--lock-finalization
@@ -183,6 +184,62 @@ pub fn component(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
+fn number(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && (s == "0" || !s.starts_with('0'))
+}
+
+fn valid_series(s: &str) -> bool {
+    s.split_once('.')
+        .is_some_and(|(a, b)| number(a) && number(b))
+}
+
+fn valid_channel(s: &str) -> bool {
+    matches!(s, "dev" | "stable") || valid_series(s)
+}
+
+fn channel_ref(origin: &str, channel: &str) -> Result<String> {
+    let source = Source::parse(origin)?;
+    let (prefix, profile) = source
+        .branch
+        .rsplit_once('/')
+        .ok_or("missing Alcard profile")?;
+    if source.image.is_some()
+        || !matches!(profile, "alcard-shell" | "alcard-console" | "alcard-base")
+        || !(prefix == "releases/v5"
+            || prefix
+                .strip_prefix("releases/v5/alpine-")
+                .is_some_and(valid_series)
+            || prefix
+                .strip_prefix("releases/v5/channels/")
+                .is_some_and(valid_channel))
+        || !valid_channel(channel)
+    {
+        return Err("expected an Alcard v5 release profile and channel".into());
+    }
+    let remote = if source.remote == "factory" {
+        "alcard-rc"
+    } else {
+        source.remote
+    };
+    Ok(format!("{remote}:releases/v5/channels/{channel}/{profile}"))
+}
+
+pub(crate) fn channel_accepts(channel: &str, release: &str) -> bool {
+    let Some((base, revision)) = release.split_once('-') else {
+        return false;
+    };
+    let Some((series, patch)) = base.rsplit_once('.') else {
+        return false;
+    };
+    let suffix = if channel == "dev" { "rc" } else { "r" };
+    valid_series(series)
+        && number(patch)
+        && (matches!(channel, "stable" | "dev") || channel == series)
+        && revision
+            .strip_prefix(suffix)
+            .is_some_and(|s| number(s) && s != "0")
+}
+
 impl<'a> Source<'a> {
     pub fn parse(value: &'a str) -> Result<Self> {
         let (value, image) = value
@@ -247,6 +304,18 @@ impl<'a> Source<'a> {
             .any(|v| v.trim() == format!("'{}'", self.branch))
         {
             return Err(format!("signed commit is not bound to {}", self.branch).into());
+        }
+        if let Some((channel, _)) = self
+            .branch
+            .strip_prefix("releases/v5/channels/")
+            .and_then(|v| v.split_once('/'))
+        {
+            let release = version_at(repository, commit)?;
+            if !channel_accepts(channel, &release) {
+                return Err(
+                    format!("release {release} does not belong to channel {channel}").into(),
+                );
+            }
         }
         Ok(())
     }
@@ -435,6 +504,25 @@ pub fn publish_with_args(
 }
 
 pub fn run(command: &str, args: &[String]) -> Result<()> {
+    let system = command == "system-update";
+    let channel = if system && args.len() == 1 {
+        args[0].strip_prefix("--channel=")
+    } else {
+        None
+    };
+    if channel.is_some_and(|s| !valid_channel(s)) {
+        return Err("expected dev, stable or an Alpine MAJOR.MINOR".into());
+    }
+    if system
+        && channel.is_none()
+        && !args.is_empty()
+        && args != ["--check"]
+        && args != ["--reboot"]
+    {
+        return Err("expected system-update [--check|--reboot|--channel=CHANNEL]".into());
+    }
+    let args = if channel.is_some() { &[] } else { args };
+    let command = if system { "upgrade" } else { command };
     let shutdown = command == "finalize-deployment" && args == ["--shutdown"];
     let (args, mode) = if matches!(
         command,
@@ -567,7 +655,11 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         .into());
     }
     let derived;
-    let refspec = if command == "rebase" {
+    let command = if channel.is_some() { "rebase" } else { command };
+    let refspec = if let Some(channel) = channel {
+        derived = channel_ref(&old_origin, channel)?;
+        derived.as_str()
+    } else if command == "rebase" {
         if mode.remote.is_some() || mode.branch.is_some() {
             if !args.is_empty() {
                 return Err("use a refspec or --branch/--remote".into());
@@ -599,7 +691,27 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         if mode.branch.is_some() || mode.remote.is_some() {
             return Err("channel options require rebase".into());
         }
-        old_origin.as_str()
+        let path = Path::new("/usr/lib/apk-ostree/upgrade-ref");
+        if matches!(command, "upgrade" | "update") && path.try_exists()? {
+            let mapping = fs::read_to_string(path)?;
+            let mut fields = mapping.split_whitespace();
+            let (Some(from), Some(to), None) = (fields.next(), fields.next(), fields.next()) else {
+                return Err("Invalid vendor upgrade-ref".into());
+            };
+            let source = Source::parse(&old_origin)?;
+            if source.image.is_none() && source.branch == from {
+                derived = format!("{}:{to}", source.remote);
+                let next = Source::parse(&derived)?;
+                if next.remote != source.remote || next.image.is_some() {
+                    return Err("Invalid vendor upgrade branch".into());
+                }
+                derived.as_str()
+            } else {
+                old_origin.as_str()
+            }
+        } else {
+            old_origin.as_str()
+        }
     };
     if mode.cliwrap.is_some() && command != "deploy" {
         return Err("--ex-cliwrap requires deploy".into());
@@ -658,7 +770,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         let source = Source::parse(refspec)?;
         if source.image.is_none() {
             // A metadata-only pull may have the commit but neither solver input.
-            repo(&["pull", "--subpath=/usr/etc/apk", source.remote, &target])?;
+            crate::events::pull(source.remote, &target, "solver-config")?;
             if mode.check {
                 crate::events::pull(source.remote, &target, "database")?;
             }
@@ -672,7 +784,11 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
     if mode.check {
         crate::automation::record_update(&crate::automation::Update {
             previous: default.checksum.clone(),
-            source: refspec.into(),
+            source: if matches!(command, "upgrade" | "update") {
+                old_origin.clone()
+            } else {
+                refspec.into()
+            },
             checksum: target.clone(),
             version: release.clone(),
             packages: plan.clone(),
@@ -685,6 +801,12 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         println!("Already default: {release} {target}");
         if mode.unchanged_exit || (mode.preview && matches!(command, "upgrade" | "update")) {
             return Err(Unchanged.into());
+        }
+        if system && !mode.preview {
+            crate::system_update::prepare()?;
+            if mode.reboot {
+                reboot()?;
+            }
         }
         return Ok(());
     }
@@ -711,6 +833,9 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         crate::cleanup::retire_origin(&old_origin, mode.keep_origin)?;
     }
     record_label(refspec, &mode)?;
+    if system {
+        crate::system_update::prepare()?;
+    }
     if mode.reboot {
         reboot()?;
     }

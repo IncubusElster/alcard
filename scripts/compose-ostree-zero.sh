@@ -32,7 +32,7 @@ database=usr/lib/apk/db/installed
 expected=()
 hardware=()
 alcard_package_array expected pin --group user
-alcard_package_array hardware pin alcard-board-zero-v5 alcard-bsp-zero alcard-kmods-rpi alcard-firmware-zero alcard-boot-zero
+alcard_package_array hardware pin alcard-bootctl alcard-board-zero-v5 alcard-bsp-zero alcard-kmods-rpi alcard-firmware-zero alcard-boot-zero
 apk --root "$tree" info --exists "$(alcard_package pin alcard-keys)" "linux-rpi=$(alcard_package kernel-version)" "${hardware[@]}" "${expected[@]}" >/dev/null
 # Store the public package inventory once for both releases.
 LC_ALL=C apk --root "$tree" list --installed --manifest | LC_ALL=C sort > "$output/packages.txt"
@@ -162,6 +162,7 @@ if "$profiles"; then
             rm -f "$reduced/etc/runlevels/default/elogind"
         fi
         python3 "$ROOT/tools/check-release-world.py" "$reduced"
+        grep -Fxq alcard-bootctl "$reduced/etc/apk/world"
         grep -Fxq alcard-keys "$reduced/etc/apk/world"
         apk --root "$reduced" info --exists "$(alcard_package pin alcard-keys)" openssh openssh-client-default openssh-sftp-server openssh-server openssh-server-common-openrc
         ! apk --root "$reduced" info --exists flatpak >/dev/null || exit 1

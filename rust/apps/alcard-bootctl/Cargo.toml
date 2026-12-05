@@ -1,0 +1,13 @@
+[package]
+name = "alcard-bootctl"
+description = "Manage the Cardputer Zero boot partition"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+
+tempfile = "3"

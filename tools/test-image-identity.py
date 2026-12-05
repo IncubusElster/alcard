@@ -110,7 +110,7 @@ class Credentials(unittest.TestCase):
             (sysroot / "etc").mkdir()
             (sysroot / "etc/alpine-release").write_text("3.24.4\n")
             repo.mkdir()
-            names = ("alcard-keys", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
+            names = ("alcard-keys", "alcard-bootctl", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
                      "alcard-bsp-zero", "alcard-board-zero-v5", *GROUPS["user"])
             installed = catalog.versions(names)
             installed["linux-rpi"] = catalog.kernel_version

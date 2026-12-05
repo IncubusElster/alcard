@@ -69,6 +69,33 @@ fn update_progress_remains_visible_while_the_worker_is_running() {
     let buffer = tty.backend().buffer();
     let screen: String = buffer.content().iter().map(|c| c.symbol()).collect();
     assert!(screen.contains("2.5 MiB") && screen.contains("42%"));
-    assert_ne!(update_bar(40, None, 1), update_bar(40, None, 2));
+    assert!(update_bar(40, None).is_empty());
     assert!(browser.job.is_some());
+}
+
+#[test]
+fn inline_permissions_keep_a_long_name_and_its_value_visible_in_40_columns() {
+    use settings::access::{Control, Edit};
+    let r = Row {
+        key: "",
+        value: "org.example.a.very.long.session.service".into(),
+        action: Action::Inline(Control {
+            edit: Edit::Decision {
+                app: "org.example.App".into(),
+                table: "test".into(),
+                id: "test".into(),
+            },
+            current: "talk".into(),
+            options: &["none", "see", "talk", "own"],
+            origin: "ac.personal",
+            detail: "org.example.a.very.long.session.service".into(),
+            reset: true,
+            text: false,
+        }),
+    };
+    for lang in Locale::ALL {
+        let text = access_label(lang, &r, 1, 38);
+        assert_eq!(ratatui::text::Line::from(text.as_str()).width(), 38);
+        assert!(text.contains("org.example") && text.ends_with(tr(lang, "ac.talk")));
+    }
 }

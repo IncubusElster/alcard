@@ -20,6 +20,7 @@ Commands:
   firmware          Build alcard-firmware-zero in persistent Distrobox
   boot-check        Check ARM64 Distrobox/Device Tree build environment
   boot              Build alcard-boot-zero board overlays APK
+  bootctl           Build signed alcard-bootctl for Classic and Atomic
   board-v5-check    Check standard v5 profile package prerequisites
   board-v5          Build alcard-board-zero-v5 package
   board-lite-check  Check v5 Lite profile package prerequisites
@@ -82,6 +83,7 @@ case "$1" in
   kmods)          worker='build-kmods-rpi.sh'; stage='build' ;;
   firmware-check) worker='build-firmware-zero.sh'; stage='check' ;;
   firmware)       worker='build-firmware-zero.sh'; stage='build' ;;
+  bootctl)         worker='build-bootctl.sh'; stage='build' ;;
   boot-check)     worker='build-boot-zero.sh'; stage='check' ;;
   boot)           worker='build-boot-zero.sh'; stage='build' ;;
   board-v5-check) worker='build-board-zero.sh'; stage='check'; profile='v5' ;;

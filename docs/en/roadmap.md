@@ -2,13 +2,13 @@
 
 **Language:** English · [Русский](../ru/roadmap.md)
 
-> Scope: current source tree · Updated: 2026-12-03
+> Scope: current source tree · Updated: 2026-12-05
 
 This is the single plan for the current source tree. [Current status](status.md) describes implemented capabilities and readiness boundaries. Opening the source repository as an experimental project and publishing a supported device image are separate milestones.
 
 Package versions come from APKBUILD through the shared metadata reader. The single CI workflow uses one runner with sequential stages; full package, VM and Hello acceptance is an explicit manual mode. Keep those constraints while completing the work below. See [building](building.md), [packaging](packaging.md) and [testing](testing.md).
 
-**Next development milestone: application access controls (stage 6).** Test the file chooser in OpenGalaxy once the game uses the portal.
+**Next Atomic check on standard v5 — fresh installation on a spare microSD.** Verify first boot, ROOT expansion, shared swap, profile changes and factory recovery with the original DTB. Test the file chooser in OpenGalaxy once the game uses the portal.
 
 ## apk-ostree and rpm-ostree feature parity
 
@@ -40,7 +40,7 @@ Track coverage against the pinned [command reference](https://github.com/coreos/
 
 ### After apk-ostree implementation — fresh installation and updates on Cardputer
 
-- [ ] Install on a fresh card with room beyond the original p2. Verify ROOT expansion on first boot, then boot `0 → 1 → 0` and compare the shared swap file identity.
+- [ ] Install on a fresh card with room beyond the original p2. Verify ROOT expansion on first boot, then boot `0 → 1 → 0` and compare the shared swap file identity. On a fresh 8 GiB virtual card, pinned-series `3.25.0-r1` and dev `3.25.0-rc2` booted in order `0 → 1 → 0`. ROOT expanded from 4 GiB and the active 4 GiB swap kept its inode and UUID. The shipped rc4 image also passed offline Hello Console, Foot, Shell, rollback and factory recovery in QEMU.
 - [x] Upgrade an enrolled standard v5 over public HTTPS and boot the new signed base with its requested APK layer. Verify the previous checkout and pinned factory entry in the inventory.
 - [ ] On hardware, boot the rollback target and compare checksums and package sets. Interrupt preparation and retry. Repeat with different kernels and verify the matching initramfs and modules.
 - [ ] On a fresh standard v5 Atomic card, select Console in Hello, switch to Foot and Shell with `apk-ostree rebase`, then verify rollback and the pinned FAT recovery with the built-in screen and keyboard.
@@ -49,12 +49,21 @@ Track coverage against the pinned [command reference](https://github.com/coreos/
 - [x] Enroll a release key and a signed channel at the installed rc2 base, publish the next RC as its child, then measure the upgrade on the card. Record the starting profile, layered packages, cold/warm cache, elapsed download and staging time, CPU, available RAM, swap and card I/O. Compare the booted and default commit before and after restart and record the labels displayed by U-Boot.
 - [x] Run the aarch64 OpenGalaxy bundle as a user Flatpak on standard v5 Graphics with Freedesktop Platform and GL.default 26.08. The GoF2 engine opened the VC4 render node. The operator confirmed the picture, keyboard input and music on the device.
 - [x] On standard v5, verify the Camera and both OpenGalaxy icons in Applications and launch Galaxy on Fire 2 there after the rc3 → rc4 upgrade. The Flatpak commit and game settings survived the reboot.
-- [ ] Load a saved game after a deployment change.
+- [x] After rollback from rc12 to rc10 on standard v5, the installed OpenGalaxy Flatpak loaded a copy of the existing GoF2 autosave into the hangar on a virtual Wayland display.
 
 ### Next Atomic and desktop integration milestones
 
-1. **Layered APK updates — verified in KVM.** With a fixed signed base and a newer repository package, check, preview, download, apply offline and roll back, including resolved dependencies. The same-base scenario on a physical card remains open.
-2. **Status and progress — implemented in r11.** Text and JSON distinguish booted, default, reserve and factory deployments, layer requests and signed bases. KVM exercised transfer reporting. Menu roles and the retained layer were checked on standard v5.
+**Alpine 3.25 transition and unified system update.** In aarch64 QEMU the installed Settings application staged the signed Shell upgrades from `3.24.4-rc12` to the `3.24.4-rc13` bridge and then to `3.25.0-rc1`. The second upgrade resolved the existing `fastfetch` layer against Alpine 3.25 and armed U-Boot 2026.10. The VM confirmed the trial, retained the pinned factory system and rolled back to the original layered rc13 commit. A separate boot through the previous loader exercised fallback and a bootloader-only update by the Hello administrator. The CM0 mailbox and menu receipt were simulated. All three profiles passed signed delta pulls. A physical standard v5 booted the new deployment and confirmed U-Boot 2026.10 in slot A. Graphics login required the matching CM0 DTB on FAT. After the DTB replacement the operator saw Shell and GLES reported `VC4 V3D 2.1`.
+
+- [x] Publish signed `dev`, `stable` and `3.25` refs for all three profiles. Verify the signed Shell heads on standard v5. In the installed Settings check cancellation with 8, the empty-channel message and transfer counters. Settings switched the running Shell profile to `stable`. After reboot the default was r1 and the reserve was rc2. On the card, a stalled localhost transfer failed after 26 seconds and succeeded on retry.
+- [x] On standard v5, disable the Wi-Fi radio during a check in Settings. The installed UI reported the network error after 30 seconds. NetworkManager reconnected to the original profile and a repeated check completed.
+- [ ] On a spare physical card boot the pinned `3.25` channel and apply a subsequent maintenance release. An isolated signed-repository test covers stable rollover and a 3.25 backport, and QEMU booted the published 3.25 branch.
+- [x] Handle both CM0 V3D bindings in the normal Atomic boot script. Both fixture trees passed in QEMU. A standard v5 with the updated FAT DTB confirmed the new slot, opened Shell and reported hardware rendering.
+- [ ] Exercise the original factory DTB on a physical spare card through normal boot, reserve and direct recovery. Add versioned updates and a recovery trial for changes to the complete firmware-loaded DTB.
+- [ ] Show metadata-transfer progress during a cold update check, including the first upgrade from the 3.24 bridge. In 3.25, targeted pulls read the repository configuration and installed APK database without downloading full static delta parts. On the same Shell base, fetching those two paths transferred 620,428 bytes instead of 224,765,512 bytes. These counts exclude APK indexes, install traffic and other requests from Settings.
+
+1. **Layered APK updates — verified in KVM and on standard v5.** On a fixed signed r1 base, Settings detected an available update. The CLI preview identified the explicitly requested package and its dependency. After download, the card applied both from cache with only a disconnected loopback interface, booted both new versions and rolled back to the exact original test deployment with both old versions. `fastfetch` and the factory deployment persisted.
+2. **Status and progress — implemented in r11.** Text and JSON distinguish booted, default, reserve and factory deployments, layer requests and signed bases. KVM exercised transfer reporting. Menu roles and the retained layer were checked on standard v5. For a layer-only update the Settings screen currently shows the running OS version again as available. Show the changed package names and versions there.
 3. **Release channel and Atomic updates in Settings — in progress.**
    - [x] Preserve the unversioned `alcard-keys` world entry in Classic and all three Atomic profiles. Check the installed verification keys in the image and after Classic Hello Console provisioning.
    - [x] In aarch64 QEMU, complete Hello Graphics offline, enroll twice with the packaged keys, verify the APK index and all three signed OSTree heads, rebase to public Shell and boot it offline.
@@ -62,11 +71,12 @@ Track coverage against the pinned [command reference](https://github.com/coreos/
    - [x] In aarch64 QEMU interrupt a public content transfer, boot the original rc5 offline, retry the upgrade to rc6 and boot rc5 after rollback. Check the commits, reserve, factory pin and home file.
    - [x] On a disposable Shell channel in aarch64 QEMU, use the installed client to reach the new release via a retained transition ref. Verify old, overlapping and new APK/OSTree trust, cold signed history, the reserve entry and the pinned FAT recovery path.
    - [x] Connect System → OS updates to the transaction service. Show the available version, transaction phase, transferred bytes, static delta size when reported, errors and both reboot choices. [Acceptance procedure](testing.md#fresh-card-channel-acceptance) aarch64 QEMU verified a deferred reboot to the signed release, its reserve and the factory pin. The operator confirmed the update workflow on rc10.
-4. **Flatpak inventory in Settings.** The rc10 OS update and app inventory worked on the operator’s device. In rc11 the optional Flatpak list is in the main menu. OS updates show an activity bar and a part-based percentage during static-delta transfer.
+   - [x] Verified the original save, backup and preview from inside the Flatpak across rc12 → rc10 → rc12. Both normal deployment checksums, their `fastfetch` layers and the pinned factory deployment were preserved.
+4. **Flatpak inventory in Settings.** The rc10 OS update and app inventory worked on the operator’s device. In rc11 the optional Flatpak list is in the main menu.
 5. **Graphics portal — implemented.** An independent Flatpak exercised open, save, overwrite, cancellation and document access on Alpine with headless labwc at 320×170. Physical controls, device measurements and OpenGalaxy integration remain open until the game implements its portal call.
-6. **Application access controls.** Manage per-user overrides, remembered portal decisions and per-app document grants independently. Verify revocation and reset. Add an AppChooser and wlroots capture when applications require them.
-7. **Flatpak updates.** Show app and runtime updates, source, missing runtime and download size separately from OS updates. Verify OpenGalaxy data across OS rollback.
-8. **U-Boot and FAT updater.** Identify installed and candidate boot components, trial them with `tryboot` and verify recovery after failure before enabling permanent updates.
+6. **Application access controls — implemented.** Seven groups support per-user sandbox overrides, stored portal decisions and per-app document revocation. The isolated integration test checks inheritance, scoped resets and two apps sharing a document. The operator confirmed the permission controls worked on standard v5 with rc12. Add AppChooser and wlroots capture when an application needs them.
+7. **Flatpak updates — console until an app store is available.** Run `flatpak update --user` for user-installed apps and runtimes. Revisit the update interface when designing the store.
+8. **U-Boot and FAT updater — implemented.** The signed APK and Settings provide inventory, staging, one-shot trial, confirmation and cancellation. On a disposable QEMU card the installed APK staged, cancelled and confirmed a candidate across reboots. Alpine U-Boot read both the factory script and candidate from FAT. The CM0 mailbox and physical menu receipt were simulated. On physical standard v5 the rc12 candidate ran from slot A, displayed the menu and booted entry 0. An ordinary reboot without confirmation selected the factory loader. Cancellation restored direct recovery, which booted pinned rc1 from FAT and returned to rc12 on restart. On a spare card, test permanent promotion, a candidate that fails before Linux, and an interrupted FAT selector write.
 
 The [status page](status.md) records the scope of device and VM checks. The [client reference](apk-ostree.md) documents status fields, layer operations and the transaction API.
 

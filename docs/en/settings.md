@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/settings.md)
 
-> Scope: current source tree · Updated: 2026-12-03
+> Scope: current source tree · Updated: 2026-12-05
 
 `alcard-settings` is the working Ratatui settings application. It is retained in Graphics, Graphics Minimal and Console. In the graphical application menu, **Settings** launches this same TUI through a `Terminal=true` desktop entry and Foot. A separate graphical Settings frontend is planned; the existing polkit window is an authentication agent, not that application.
 
@@ -13,13 +13,25 @@ alcard-settings --help
 
 `alcard-settings --hello` is the guarded first-boot wizard, described in [Installation](installation.md). It is not a way to reset or reconfigure an already completed installation. The TUI needs an interactive input and output terminal; 40×21 is the compact target.
 
-On Atomic, open **System → OS updates** to see the running version and check the enrolled channel. A Hello administrator can install the available release and choose a later reboot or confirm installation with an immediate reboot. Settings displays the transaction phase, transferred MiB and the static delta size when the transport reports it. During a Settings transaction a moving bar indicates activity. While OSTree fetches a static delta, completed parts and the total part count determine the percentage. The bar resumes moving during checkout and composition. The next boot version appears after installation. The terminal equivalents are `apk-ostree upgrade --check`, `apk-ostree update` and `apk-ostree status`.
+On Atomic, open **System → System updates** to see the running version and check the enrolled channel. The update includes the signed U-Boot bundle on standard v5. A bootloader-only update offers the same install action. A Hello administrator can install the available release and choose a later reboot or confirm installation with an immediate reboot. Settings shows the current operation, bytes received and completed/known delta parts or objects. The percentage is for the displayed units. Object totals can grow during discovery. Local composition and boot entry publication show their own phase. Press Esc or 8 to cancel a check. OSTree uses zero network retries and a 20-second low-speed window for HTTP. Settings also cancels metadata checks after 90 seconds without transfer progress. An interrupted check can be retried. The next boot version appears after installation. The terminal equivalents are `apk-ostree system-update --check`, `apk-ostree system-update` and `apk-ostree status`.
+
+**System → Update channel** shows the source selected for the next boot. Select and confirm `dev` for release candidates, `stable` for stable releases across Alpine series, or `3.25` for stable 3.25.x releases only. This stages the signed release for the existing profile with its requested packages and leaves reboot to the user. Future system updates follow that channel. On a factory installation first configure the signed public remote with `doas alcard-enroll-rc`. Selecting a channel before its first publication leaves the current deployment in place. The CLI equivalent is `apk-ostree system-update --channel=stable`.
+
+**System → Bootloader** shows the board, running U-Boot, default and available bundle when `alcard-bootctl` is installed. Stage, trial on reboot, confirm and cancel use the same checks as the CLI. [Boot and recovery](boot-updates.md)
 
 ## Flatpak apps
 
 On Classic and Atomic, **Flatpak apps** appears in the main Settings menu when the Flatpak client is installed. OpenGalaxy has two game launchers and appears once in this list. Open the app to see its full ref and installation. Each installed branch and installation has its own pair of permission views.
 
+To update apps and runtimes installed for your account, run `flatpak update --user` in the terminal.
+
 **Declared permissions** come from the installed app metadata. **Effective permissions** show the sandbox context Flatpak resolves for the current user, including overrides. Each socket, device and filesystem has its own row. D-Bus entries identify the bus, name and policy. Select a row to read a long value. These views are read-only. Portal decisions and access to individual documents are tracked separately.
+
+Open **App access** under the installed ref. The seven collapsible groups cover basic permissions, files and folders, devices and USB filters, D-Bus, portal decisions, selected documents and advanced rules. F/X or the vertical arrows select a row, Enter/4 expands a group or shows rule details, Space/5 toggles a checkbox, and Z/C or the horizontal arrows change a mode inline. On an environment variable, 5 edits its value. Use the **+** rows to enter a custom path, bus name, USB filter, variable, persistent path or generic policy.
+
+Changes are saved immediately for the current user and app ID, across its installed branches. Restart the app to use new sandbox settings. The status line identifies the source of the selected rule. Use 7 to remove your override for that row and inherit the current defaults. **Reset my sandbox rules** clears the app’s private overrides after confirmation. Filesystem rows describe individual rules. Parent paths and more specific exceptions also affect access. Likewise, “All devices” and an entire D-Bus socket give broader access than an individual device or bus-name rule. “Create” grants read/write access and creates a missing directory. An inherited persistent directory can be inspected; Flatpak offers no per-path deny for this setting.
+
+**Portal decisions** lists recorded resources. Z/C changes recognized choices, 5 toggles binary choices, including individual inhibit permissions, and 7 forgets the selected resource decision for this app. Inhibit flags share one resource, so resetting it restores all its defaults. Opaque records can be inspected or forgotten. **Selected documents** shows grants from the document portal. Select a document and confirm to revoke this app’s rights while retaining the original file and grants to other apps. A sandbox reset preserves both portal decisions and document grants.
 
 ## Navigation
 

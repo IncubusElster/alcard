@@ -7,7 +7,7 @@ set -eu
     echo 'Refusing login VM construction outside disposable Alpine aarch64 CI' >&2
     exit 1
 }
-case "$(cat /etc/alpine-release)" in 3.24.*) ;; *) exit 1 ;; esac
+case "$(cat /etc/alpine-release)" in 3.25.*) ;; *) exit 1 ;; esac
 ROOT=/work
 INPUT=$ROOT/.alcard-local/login-input
 OUT=$ROOT/.alcard-local/ci-login
@@ -85,8 +85,8 @@ MODULES
 printf 'alcard-login-ci\n' > "$SYSROOT/etc/hostname"
 printf '/dev/vda / ext4 rw,noatime 0 1\n' > "$SYSROOT/etc/fstab"
 cat > "$SYSROOT/etc/apk/repositories" <<'REPOSITORIES'
-https://dl-cdn.alpinelinux.org/alpine/v3.24/main
-https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+https://dl-cdn.alpinelinux.org/alpine/v3.25/main
+https://dl-cdn.alpinelinux.org/alpine/v3.25/community
 REPOSITORIES
 python3 - "$SYSROOT/etc/inittab" <<'PY'
 from pathlib import Path
@@ -130,7 +130,7 @@ truncate -s 2G "$OUT/private/rootfs.ext4"
 mkfs.ext4 -F -L ALCARDLOGIN -d "$SYSROOT" "$OUT/private/rootfs.ext4" \
     > "$OUT/evidence/ext4.log" 2>&1
 {
-    printf '%s\n' 'Fresh Alpine 3.24/aarch64 real-VT QEMU guest.'
+    printf '%s\n' 'Fresh Alpine 3.25/aarch64 real-VT QEMU guest.'
     printf '%s\n' 'Production packages are the verified signed installed-session input artifact; see artifact-hashes.log.'
     printf '%s\n' 'Guest-only observer and ordinary policy probe are CI fixtures; no PAM/auth overrides.'
     printf '%s\n' 'No VM disk, shadow file, fixture password, or private signing key is exported.'

@@ -99,7 +99,7 @@ impl IdleRuntime {
             .find(|global| global.interface == Notifier::interface().name)
             .and_then(|global| {
                 globals
-                    .bind::<Notifier, _, _>(qh, 1..=1, ManagerData)
+                    .bind::<Notifier, _, _>(qh, 1..=2, ManagerData)
                     .ok()
                     .map(|proxy| (global.name, proxy))
             });
@@ -151,22 +151,22 @@ impl IdleRuntime {
             return Vec::new();
         };
         [
-            (Timer::Lock, self.preferences.lock_after_seconds),
-            (Timer::ScreenOff, self.preferences.screen_off_after_seconds),
+            (Timer::Lock, self.preferences.lock_after_seconds * 1000),
+            (Timer::ScreenOff, self.policy.screen_timeout_ms()),
         ]
         .into_iter()
-        .filter_map(|(timer, seconds)| {
-            let timeout = seconds.checked_mul(1000).filter(|timeout| *timeout != 0)?;
-            Some(notifier.get_idle_notification(
-                timeout,
-                seat,
-                qh,
-                NotificationData {
-                    seat: seat.clone(),
-                    generation: self.generation,
-                    timer,
-                },
-            ))
+        .filter(|(_, timeout)| *timeout != 0)
+        .map(|(timer, timeout)| {
+            let data = NotificationData {
+                seat: seat.clone(),
+                generation: self.generation,
+                timer,
+            };
+            if timer == Timer::ScreenOff && self.policy.locked() && notifier.version() >= 2 {
+                notifier.get_input_idle_notification(timeout, seat, qh, data)
+            } else {
+                notifier.get_idle_notification(timeout, seat, qh, data)
+            }
         })
         .collect()
     }
@@ -216,7 +216,11 @@ impl IdleRuntime {
     }
 
     pub(super) fn receive_lock(&mut self, message: &locking::Message) {
+        let was_locked = self.policy.locked();
         self.rearm |= self.policy.receive_lock(message);
+        if was_locked != self.policy.locked() {
+            self.rearm = true;
+        }
     }
 
     pub(super) fn reload(&mut self) {
@@ -430,7 +434,7 @@ impl RegistryHandler<Runtime> for IdleRuntime {
             if let Ok(notifier) =
                 runtime
                     .registry
-                    .bind_specific::<Notifier, _, _>(qh, name, 1..=1, ManagerData)
+                    .bind_specific::<Notifier, _, _>(qh, name, 1..=2, ManagerData)
             {
                 runtime.idle.notifier = Some((name, notifier));
                 runtime.idle.rearm = true;

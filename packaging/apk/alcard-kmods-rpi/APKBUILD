@@ -3,8 +3,8 @@
 # Only ship out-of-tree modules missing from the matching kernel. Never shadow
 # in-tree bq27xxx, BMI270 or BMC150 modules with another provider.
 pkgname=alcard-kmods-rpi
-pkgver=6.18.64
-pkgrel=1
+pkgver=6.18.66
+pkgrel=0
 _kernrel=0
 _m5rev=a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4
 _kernelabi="${pkgver}-${_kernrel}-rpi"
@@ -20,6 +20,7 @@ source="m5stack-linux-dtoverlays-${_m5rev}.tar.gz
     0002-tca8418-consume-fast-modifiers.patch
     0003-powerfail-orderly-shutdown.patch
     0004-audio-microphone-route.patch
+    0005-backlight-drive-zero-duty.patch
     "
 builddir="$srcdir/m5stack-linux-dtoverlays-${_m5rev}"
 # `abuild checksum` fills this in a .alcard-local/ working copy only.

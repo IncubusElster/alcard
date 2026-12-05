@@ -20,6 +20,7 @@ mod oci;
 mod offline;
 mod prepared;
 mod repositories;
+mod system_update;
 mod transaction;
 mod treefile;
 mod weak;
@@ -254,6 +255,10 @@ fn main() -> ExitCode {
         "repos" => repositories::run(args),
         "countme" if args.is_empty() => automation::countme(),
         "automatic" if args.is_empty() => automation::automatic(),
+        "system-update" => transaction::run(cmd, args),
+        "sync-boot-repos" if args.is_empty() && unsafe { libc::geteuid() } == 0 => {
+            repositories::sync_booted()
+        }
         "boot-config" => kargs::boot_config(args),
         "kargs" => kargs::run(args),
         "apply-live" => live::run(args),

@@ -1,6 +1,6 @@
 --- initramfs-init
 +++ initramfs-init
-@@ -859,6 +859,35 @@
+@@ -859,6 +859,43 @@
  
  	eend $?
  
@@ -11,6 +11,14 @@
 +		ebegin "Preparing OSTree deployment"
 +		if mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run &&
 +		   /usr/lib/ostree/ostree-prepare-root "$sysroot"; then
++			# OpenRC does not run the systemd generator that exposes the
++			# shared ext4 boot directory starting with libostree 2026.4.
++			boot="$sysroot/sysroot/boot"
++			[ -L "$boot/loader" ] || { echo "Missing OSTree boot entries"; exit 1; }
++			if [ "$(stat -c '%d:%i' "$boot")" != "$(stat -c '%d:%i' "$sysroot/boot")" ]; then
++				mount -o bind "$boot" "$sysroot/boot" || exit 1
++				mount -o remount,bind,ro "$sysroot/boot" || exit 1
++			fi
 +			# Preserve machine-local edits while using each deployment's
 +			# own /etc as the lower layer, including offline provisioning.
 +			state="$sysroot/var/lib/alcard-etc"

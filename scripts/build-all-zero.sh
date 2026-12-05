@@ -11,7 +11,11 @@ for step in audit doctor firmware-check boot-check keyboard-check \
             fonts-check fonts-gui-check shell-apk-check; do
   bash "$ROOT/build.sh" "$step"
 done
-for step in keys kmods firmware boot bsp "$board" "$bsp" keyboard fonts fonts-gui \
+# The updater embeds hashes from the signed standard-v5 board APK, also
+# when building the inventory-only utility for a Lite image.
+boot_board=()
+if [[ $board == board-v5-lite ]]; then boot_board=(board-v5); fi
+for step in keys kmods firmware boot bsp "$board" "${boot_board[@]}" bootctl "$bsp" keyboard fonts fonts-gui \
             desktop hello meshterm-apk shell-apks "$image" "$verify"; do
   printf '\n==> Full image build: %s\n' "$step"
   bash "$ROOT/build.sh" "$step"

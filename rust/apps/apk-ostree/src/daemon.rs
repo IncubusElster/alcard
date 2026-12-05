@@ -186,6 +186,7 @@ pub fn supported(cmd: &str) -> bool {
         cmd,
         "deploy"
             | "rebase"
+            | "system-update"
             | "upgrade"
             | "update"
             | "rollback"
@@ -274,6 +275,9 @@ impl Service {
                     .filter(|k| matches!(*k, "phase" | "task" | "transfer" | "signature"))
                 {
                     if let Ok(mut map) = data.lock() {
+                        if k == "phase" {
+                            map.remove("transfer");
+                        }
                         map.insert(k.to_owned(), e["data"].clone());
                     }
                 }
@@ -418,6 +422,23 @@ impl Service {
             .map_err(failure)?;
         if !out.status.success() {
             return Err(failure(String::from_utf8_lossy(&out.stderr)));
+        }
+        String::from_utf8(out.stdout).map_err(failure)
+    }
+
+    async fn boot_status(
+        &self,
+        #[zbus(connection)] conn: &Connection,
+        #[zbus(header)] header: Header<'_>,
+    ) -> fdo::Result<String> {
+        authorize(conn, &header).await?;
+        let out = Command::new("/usr/bin/alcard-bootctl")
+            .args(["status", "--json"])
+            .current_dir("/")
+            .output()
+            .map_err(failure)?;
+        if !out.status.success() {
+            return Err(failure(String::from_utf8_lossy(&out.stderr).trim()));
         }
         String::from_utf8(out.stdout).map_err(failure)
     }

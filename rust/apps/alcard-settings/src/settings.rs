@@ -4,7 +4,11 @@ use alcard_l10n::{tr, Locale};
 use alcard_settings_core::pairing;
 use alcard_settings_core::{
     preferences,
-    settings::{self, Action, Operation, Page, Row},
+    settings::{
+        self,
+        access::{Control, Edit},
+        Action, Operation, Page, Row,
+    },
 };
 use crossterm::{
     event::{self, Event, KeyEventKind},
@@ -71,9 +75,8 @@ struct Browser {
     loading: bool,
     updating: bool,
     update_percent: Option<u16>,
-    frame_tick: usize,
     leave_after_apply: bool,
-    cancel_wifi: Option<Arc<AtomicBool>>,
+    cancel_job: Option<Arc<AtomicBool>>,
     pairing: Option<pairing::Session>,
     locale: Locale,
 }
@@ -116,6 +119,93 @@ fn label(locale: Locale, r: &Row) -> String {
         _ => format!("{name}  {v}"),
     }
 }
+fn mode(locale: Locale, v: &str) -> String {
+    let key = match v {
+        "off" | "none" | "no" => "ac.deny",
+        "on" | "yes" => "ac.allow",
+        "ro" => "ac.ro",
+        "rw" => "ac.rw",
+        "create" => "ac.create",
+        "block-inherited" => "ac.block",
+        "inherit" => "ac.inherit",
+        "unreported" => "ac.unreported",
+        "no-rule" => "ac.no_rule",
+        "see" => "ac.see",
+        "talk" => "ac.talk",
+        "own" => "ac.own",
+        "ask" => "ac.ask",
+        "unset" => "ac.unset",
+        _ => return clean(v.strip_prefix('=').unwrap_or(v)),
+    };
+    tr(locale, key).into()
+}
+fn access_label(locale: Locale, row: &Row, expanded: u8, width: usize) -> String {
+    let name = label(locale, row);
+    match &row.action {
+        Action::Group(i) => format!(
+            "{} {name}",
+            if expanded & (1 << i) == 0 {
+                "▸"
+            } else {
+                "▾"
+            }
+        ),
+        Action::Inline(control)
+            if control.checkbox() && control.options.contains(&control.current.as_str()) =>
+        {
+            format!(
+                "  [{}] {name}",
+                if control.current == control.options[1] {
+                    "x"
+                } else {
+                    " "
+                }
+            )
+        }
+        Action::Inline(control) => {
+            // Keep both the rule name and the mode visible on a 40-column screen.
+            let v = mode(locale, &control.current);
+            let right = clip(&v, (width / 2).min(16));
+            let left = clip(
+                &name,
+                width.saturating_sub(ratatui::text::Line::from(right.as_str()).width() + 3),
+            );
+            let occupied = ratatui::text::Line::from(left.as_str()).width()
+                + ratatui::text::Line::from(right.as_str()).width()
+                + 2;
+            format!(
+                "  {left}{}{right}",
+                " ".repeat(width.saturating_sub(occupied).max(1))
+            )
+        }
+        _ => name,
+    }
+}
+fn clip(s: &str, width: usize) -> String {
+    if ratatui::text::Line::from(s).width() <= width {
+        return s.into();
+    }
+    let mut end = 0;
+    for (i, c) in s.char_indices() {
+        let next = i + c.len_utf8();
+        if ratatui::text::Line::from(&s[..next]).width() >= width {
+            break;
+        }
+        end = next;
+    }
+    format!("{}…", &s[..end])
+}
+fn rule_detail(locale: Locale, control: &Control) -> String {
+    format!(
+        "{} · {}\n{}",
+        tr(locale, control.origin),
+        mode(locale, &control.current),
+        clean_detail(&control.detail)
+    )
+}
+fn clean_detail(s: &str) -> String {
+    s.lines().map(clean).collect::<Vec<_>>().join("\n")
+}
 fn worker(f: impl FnOnce() -> ResultEvent + Send + 'static) -> Receiver<ResultEvent> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
@@ -134,9 +224,8 @@ impl Browser {
             loading: false,
             updating: false,
             update_percent: None,
-            frame_tick: 0,
             leave_after_apply: false,
-            cancel_wifi: None,
+            cancel_job: None,
             pairing: None,
             locale: locale(),
         }
@@ -191,7 +280,7 @@ impl Browser {
         self.updating = false;
         self.job = None;
         self.loading = false;
-        self.cancel_wifi = None;
+        self.cancel_job = None;
         match result {
             ResultEvent::Rows(Ok(rows)) => {
                 self.rows = rows;
@@ -252,9 +341,14 @@ impl Browser {
             self.job = Some(rx);
             self.updating = true;
             self.update_percent = None;
-            self.frame_tick = 0;
+            let cancel = Arc::new(AtomicBool::new(false));
+            if action == settings::UpdateAction::Check {
+                self.cancel_job = Some(cancel.clone());
+            }
             thread::spawn(move || {
                 let result = action.run(
+                    &data,
+                    &cancel,
                     |message, percent| {
                         let _ = tx.send(ResultEvent::Progress(message, percent));
                     },
@@ -280,7 +374,7 @@ impl Browser {
         } else {
             if let Operation::Wifi { iface, ssid } = op {
                 let cancel = Arc::new(AtomicBool::new(false));
-                self.cancel_wifi = Some(cancel.clone());
+                self.cancel_job = Some(cancel.clone());
                 self.job = Some(worker(move || {
                     ResultEvent::Applied(alcard_settings_core::network::connect_until(
                         &iface, &ssid, &data, &cancel,
@@ -290,6 +384,25 @@ impl Browser {
             }
             self.loading = false;
             self.job = Some(worker(move || ResultEvent::Applied(op.apply(&data))));
+        }
+        Ok(())
+    }
+    fn adjust(&mut self, forward: bool, terminal: &mut DefaultTerminal) -> io::Result<()> {
+        if self.job.is_some() {
+            return Ok(());
+        }
+        let (_, index) = self.trail.last().unwrap();
+        if let Some(Row {
+            action: Action::Inline(control),
+            ..
+        }) = self.rows.get(*index)
+        {
+            if !control.checkbox() {
+                if let Some(next) = control.step(forward) {
+                    let op = Operation::Access(control.edit.clone());
+                    self.execute(op, Zeroizing::new(next.into()), terminal)?;
+                }
+            }
         }
         Ok(())
     }
@@ -347,7 +460,7 @@ impl Browser {
                     } else {
                         return Ok(true);
                     }
-                } else if let Some(cancel) = &self.cancel_wifi {
+                } else if let Some(cancel) = &self.cancel_job {
                     cancel.store(true, Ordering::Release);
                 }
             }
@@ -385,6 +498,20 @@ impl Browser {
                             *index - 1
                         };
                     }
+                    Intent::Soft(3) => {
+                        if let Some(Row {
+                            action: Action::Inline(c),
+                            ..
+                        }) = self.rows.get(*index)
+                        {
+                            if c.reset {
+                                execute = Some((
+                                    Operation::Access(c.edit.clone()),
+                                    Zeroizing::new("inherit".into()),
+                                ));
+                            }
+                        }
+                    }
                     Intent::Soft(0) | Intent::Soft(1) => {
                         let Some(r) = self.rows.get(*index) else {
                             if !self.status.is_empty() {
@@ -394,6 +521,57 @@ impl Browser {
                         };
                         let prompt = label(self.locale, r);
                         self.dialog = match r.action.clone() {
+                            Action::Group(group) => {
+                                if let Page::Access(_, expanded) = page {
+                                    *expanded ^= 1 << group;
+                                    self.status.clear();
+                                    if *expanded & (1 << group) == 0 {
+                                        let start = *index + 1;
+                                        let children = self.rows[start..]
+                                            .iter()
+                                            .take_while(|r| {
+                                                !matches!(
+                                                    r.action,
+                                                    Action::Group(_)
+                                                        | Action::Confirm(
+                                                            Operation::Access(Edit::Reset(_)),
+                                                            _
+                                                        )
+                                                )
+                                            })
+                                            .count();
+                                        self.rows.drain(start..start + children);
+                                    } else {
+                                        self.reload();
+                                    }
+                                }
+                                Dialog::List
+                            }
+                            Action::Inline(c) if intent == Intent::Soft(0) => Dialog::Detail(
+                                format!("{prompt}\n{}", rule_detail(self.locale, &c)),
+                            ),
+                            Action::Inline(c) if c.text => Dialog::Edit {
+                                prompt,
+                                operation: Operation::Access(c.edit),
+                                text: Zeroizing::new(
+                                    c.current.strip_prefix('=').unwrap_or("").into(),
+                                ),
+                                secret: false,
+                            },
+                            Action::Inline(c) => {
+                                if c.checkbox() {
+                                    let next = if c.current == c.options[1] {
+                                        c.options[0]
+                                    } else {
+                                        c.options[1]
+                                    };
+                                    execute = Some((
+                                        Operation::Access(c.edit),
+                                        Zeroizing::new(next.into()),
+                                    ));
+                                }
+                                Dialog::List
+                            }
                             Action::Read => Dialog::Detail(prompt),
                             Action::Open(next) => {
                                 self.trail.push((next, 0));
@@ -445,6 +623,9 @@ impl Browser {
                     text.pop();
                 }
                 Intent::CommitEdit => {
+                    if matches!(operation, Operation::Access(Edit::Rule(..))) {
+                        text.insert(0, '=');
+                    }
                     execute = Some((operation.clone(), std::mem::take(text)));
                     self.dialog = Dialog::List;
                 }
@@ -502,37 +683,49 @@ impl Browser {
         ])
         .areas(area);
         frame.render_widget(
-            Paragraph::new(t(page.title())).style(Style::default().fg(Color::Cyan)),
+            Paragraph::new(match page {
+                Page::Access(install, _) => format!("{} · {}", t(page.title()), install.app_id()),
+                _ => t(page.title()).into(),
+            })
+            .style(Style::default().fg(Color::Cyan)),
             title,
         );
         if self.updating {
             let [phase, bar] =
-                Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(body);
+                Layout::vertical([Constraint::Min(1), Constraint::Length(1)]).areas(body);
             frame.render_widget(
                 Paragraph::new(self.status.as_str()).wrap(Wrap { trim: false }),
                 phase,
             );
             frame.render_widget(
-                Paragraph::new(update_bar(
-                    bar.width as usize,
-                    self.update_percent,
-                    self.frame_tick,
-                ))
-                .style(Style::default().fg(Color::Cyan)),
+                Paragraph::new(update_bar(bar.width as usize, self.update_percent))
+                    .style(Style::default().fg(Color::Cyan)),
                 bar,
             );
             frame.render_widget(
-                Paragraph::new(t("s.update_active")).style(Style::default().fg(Color::Cyan)),
+                Paragraph::new(t(if self.cancel_job.is_some() {
+                    "s.cancel_nav"
+                } else {
+                    "s.update_active"
+                }))
+                .style(Style::default().fg(Color::Cyan)),
                 footer,
             );
             return;
         }
         let footer_key = match &self.dialog {
             Dialog::List => {
-                let items = self
-                    .rows
-                    .iter()
-                    .map(|r| ListItem::new(label(self.locale, r)));
+                let items = self.rows.iter().map(|r| {
+                    ListItem::new(match page {
+                        Page::Access(_, mask) => access_label(
+                            self.locale,
+                            r,
+                            *mask,
+                            usize::from(body.width.saturating_sub(2)),
+                        ),
+                        _ => label(self.locale, r),
+                    })
+                });
                 frame.render_stateful_widget(
                     List::new(items)
                         .highlight_symbol("› ")
@@ -540,8 +733,17 @@ impl Browser {
                     body,
                     &mut ListState::default().with_selected(Some(*index)),
                 );
-                if self.cancel_wifi.is_some() || self.pairing.is_some() {
+                if self.cancel_job.is_some() || self.pairing.is_some() {
                     "s.cancel_nav"
+                } else if let Page::Access(_, _) = page {
+                    match self.rows.get(*index).map(|r| &r.action) {
+                        Some(Action::Group(_)) => "ac.nav_group",
+                        Some(Action::Inline(c)) if c.text => "ac.nav_env",
+                        Some(Action::Inline(c)) if c.checkbox() => "ac.nav_toggle",
+                        Some(Action::Inline(c)) if c.options.is_empty() => "ac.nav_read",
+                        Some(Action::Inline(_)) => "ac.nav_cycle",
+                        _ => "s.nav",
+                    }
                 } else {
                     "s.nav"
                 }
@@ -613,11 +815,29 @@ impl Browser {
             }
         };
         // On the 40-column device a translated label can hide most of its value.
+        let mut hint = t(footer_key).to_owned();
         let mut status_text = self.status.clone();
         if self.job.is_some() {
             status_text = t("s.wait").into();
         } else if matches!(self.dialog, Dialog::List) {
             if let Some(row) = self.rows.get(*index) {
+                if matches!(row.action, Action::Group(_)) && status_text.is_empty() {
+                    status_text = t("ac.user_scope").into();
+                }
+                if let Action::Inline(c) = &row.action {
+                    if c.reset {
+                        hint.push_str("  ");
+                        hint.push_str(t("ac.key_reset"));
+                    }
+                    if !status_text.is_empty() {
+                        status_text.push('\n');
+                    }
+                    status_text.push_str(tr(self.locale, c.origin));
+                    if c.detail == "pulseaudio" {
+                        status_text.push_str(" · ");
+                        status_text.push_str(t("ac.microphone"));
+                    }
+                }
                 let label = ratatui::text::Line::from(label(self.locale, row));
                 if label.width() + 2 > usize::from(body.width) && !row.value.is_empty() {
                     if !status_text.is_empty() {
@@ -634,31 +854,23 @@ impl Browser {
             status,
         );
         frame.render_widget(
-            Paragraph::new(t(footer_key)).style(Style::default().fg(Color::Cyan)),
+            Paragraph::new(hint).style(Style::default().fg(Color::Cyan)),
             footer,
         );
     }
 }
-fn update_bar(width: usize, percent: Option<u16>, tick: usize) -> String {
-    let label = percent.map(|p| format!(" {p}%")).unwrap_or_default();
-    let cells = width.saturating_sub(label.len() + 2);
-    let block = cells.min(4);
-    let travel = cells - block;
-    let head = travel.abs_diff(tick % (2 * travel).max(1));
-    let bar: String = (0..cells)
-        .map(|i| {
-            let lit = match percent {
-                Some(p) => i < cells * usize::from(p) / 100,
-                None => (head..head + block).contains(&i),
-            };
-            if lit {
-                '█'
-            } else {
-                '─'
-            }
-        })
-        .collect();
-    format!("[{bar}]{label}")
+fn update_bar(width: usize, percent: Option<u16>) -> String {
+    let Some(percent) = percent else {
+        return String::new();
+    };
+    let label = format!(" {percent}%");
+    let width = width.saturating_sub(label.len() + 2);
+    let filled = width * usize::from(percent.min(100)) / 100;
+    format!(
+        "[{}{}]{label}",
+        "█".repeat(filled),
+        "─".repeat(width - filled)
+    )
 }
 
 fn external(terminal: &mut DefaultTerminal, cmd: &mut Command) -> io::Result<()> {
@@ -696,9 +908,6 @@ pub fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
     let mut browser = Browser::new();
     loop {
         browser.poll();
-        if browser.updating {
-            browser.frame_tick = browser.frame_tick.wrapping_add(1);
-        }
         terminal.draw(|f| browser.render(f))?;
         if (browser.job.is_some() || browser.pairing.is_some())
             && !event::poll(Duration::from_millis(120))?
@@ -710,6 +919,24 @@ pub fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
         };
         if k.kind == KeyEventKind::Release {
             continue;
+        }
+        if matches!(browser.trail.last(), Some((Page::Access(..), _)))
+            && matches!(browser.dialog, Dialog::List)
+        {
+            use event::KeyCode;
+            let forward = match k.code {
+                KeyCode::Left | KeyCode::Char('z' | 'я') => Some(false),
+                KeyCode::Right | KeyCode::Char('c' | 'с')
+                    if !k.modifiers.contains(event::KeyModifiers::CONTROL) =>
+                {
+                    Some(true)
+                }
+                _ => None,
+            };
+            if let Some(forward) = forward {
+                browser.adjust(forward, terminal)?;
+                continue;
+            }
         }
         if let Some(key) = super::map_key(k) {
             let intent = interpret(

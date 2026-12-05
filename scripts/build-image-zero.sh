@@ -37,10 +37,11 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
     exec podman exec --user 0 -e ALCARD_IMAGE_CONTAINER_ROOT=1 \
         -e "ALCARD_DEV_ROOT=${ALCARD_DEV_ROOT:-0}" \
         -e "ALCARD_DEV_SSH_KEY=${ALCARD_DEV_SSH_KEY:-}" \
+        -e "ALCARD_ALPINE_REPOSITORY_BASE=${ALCARD_ALPINE_REPOSITORY_BASE:-}" \
         -e "ALCARD_PREVIOUS_RELEASE=${ALCARD_PREVIOUS_RELEASE:-}" \
         -e "ALCARD_ATOMIC_SIGNING_KEY=${ALCARD_ATOMIC_SIGNING_KEY:-}" \
-        -e "ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-rc11}" \
-        -e "ALCARD_RESERVE_RELEASE=${ALCARD_RESERVE_RELEASE:-rc10}" \
+        -e "ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-r1}" \
+        -e "ALCARD_RESERVE_RELEASE=${ALCARD_RESERVE_RELEASE:-rc2}" \
         -e "ALCARD_ROOT_MIB=${ALCARD_ROOT_MIB:-2048}" \
         -e "ALCARD_BOOT_MIB=${ALCARD_BOOT_MIB:-128}" \
         "$box" /bin/bash "$ROOT/scripts/build-image-zero.sh" "$1" "$2"
@@ -48,6 +49,7 @@ fi
 [[ "$(id -u)" == 0 && "$(apk --print-arch)" == aarch64 ]] ||
     die 'Requires root within Alpine aarch64 rootless Podman container'
 if "$atomic_tree"; then
+    export ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-r1} ALCARD_RESERVE_RELEASE=${ALCARD_RESERVE_RELEASE:-rc2}
     format_tools=(ostree patch)
     if [[ "$1" == atomic ]]; then
         format_tools+=(openssl mkfs.vfat mkfs.ext4 mcopy mtype mdir e2fsck debugfs cpio flock)
@@ -63,7 +65,7 @@ for cmd in apk "${format_tools[@]}" python3 sha256sum depmod mkinitfs du awk git
     command -v "$cmd" >/dev/null || die "Missing build dependency: $cmd"
 done
 alcard_package_array USER_PACKAGES group user
-alcard_package_array ALL_APKS filename alcard-keys alcard-kmods-rpi alcard-firmware-zero \
+alcard_package_array ALL_APKS filename alcard-bootctl alcard-keys alcard-kmods-rpi alcard-firmware-zero \
     alcard-boot-zero alcard-bsp-zero "$board" "${USER_PACKAGES[@]}"
 alcard_package_array SESSION_PINS pin --group session-roots
 BOARD_PIN="$(alcard_package pin "$board")"
@@ -102,9 +104,10 @@ mkdir -p "$SYSROOT/usr/lib"
 ln -s usr/lib "$SYSROOT/lib"
 # --keys-dir selects builder trust for these transactions. The target receives
 # its own release anchors from alpine-keys and alcard-keys.
+alpine_base=${ALCARD_ALPINE_REPOSITORY_BASE:-https://dl-cdn.alpinelinux.org/alpine/v3.25}
 cat > "$WORK/repositories" <<EOF
-https://dl-cdn.alpinelinux.org/alpine/v3.24/main
-https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+${alpine_base%/}/main
+${alpine_base%/}/community
 $REPO
 EOF
 
@@ -117,7 +120,7 @@ apk --root "$SYSROOT" --arch aarch64 \
 apk --root "$SYSROOT" --arch aarch64 \
   --keys-dir /etc/apk/keys --repositories-file "$WORK/repositories" \
   add "linux-rpi=$KERNEL_VERSION" raspberrypi-bootloader \
-  alcard-keys "$BOARD_PIN" "${SESSION_PINS[@]}" \
+  alcard-bootctl alcard-keys "$BOARD_PIN" "${SESSION_PINS[@]}" \
   e2fsprogs kmod util-linux eudev eudev-openrc udev-init-scripts-openrc \
   greetd greetd-agreety ||
   die 'Real sys-mode apk installation failed'
@@ -129,7 +132,7 @@ python3 "$ROOT/tools/ensure-greetd-user.py" "$SYSROOT" ||
   die 'Could not provision isolated greetd greeter account'
 [[ -s "$SYSROOT/etc/passwd" ]] || die 'Target passwd missing'
 [[ -d "$SYSROOT/usr/lib/modules/$ABI" ]] || die 'Kernel modules missing'
-# Alpine 3.24 is /usr-merged: the APK files live under /usr/lib/modules.
+# Alpine 3.25 is /usr-merged: the APK files live under /usr/lib/modules.
 # Explicit -m avoids dependence on the container kmod default (/lib/modules).
 # A depmod exit status alone does NOT prove it found any modules.
 depmod -b "$SYSROOT" -m /usr/lib/modules -a "$ABI" ||
@@ -155,8 +158,8 @@ if [[ "$1" == build ]]; then
         die "ALCARD_ROOT_MIB must be an integer >=1024 for full images"
 fi
 cat > "$SYSROOT/etc/apk/repositories" <<'EOF'
-https://dl-cdn.alpinelinux.org/alpine/v3.24/main
-https://dl-cdn.alpinelinux.org/alpine/v3.24/community
+https://dl-cdn.alpinelinux.org/alpine/v3.25/main
+https://dl-cdn.alpinelinux.org/alpine/v3.25/community
 # Enroll the experimental Alcard repository separately.
 EOF
 # Keep all roots recorded by APK, including keys and Atomic packages. Only

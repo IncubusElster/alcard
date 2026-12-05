@@ -55,8 +55,8 @@ def configure(root):
                 current = candidate
         return current
 
-    require(target("/etc/alpine-release").read_text().strip().startswith("3.24."),
-            "Alpine 3.24 is required")
+    require(target("/etc/alpine-release").read_text().strip().startswith("3.25."),
+            "Alpine 3.25 is required")
     # Keep elogind's upstream activation path as its only default launcher.
     # pam_elogind creates the real session over this bus before the user starts.
     for folder in ("/etc/dbus-1/system-services", "/run/dbus-1/system-services",

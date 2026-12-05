@@ -33,7 +33,7 @@ check_environment() {
     apk info -e "$cmd" >/dev/null 2>&1 || fail "Install $cmd once inside alcard-arm64"
   done
   python3 -c 'import sys, tomllib; assert sys.version_info >= (3, 11)' ||
-    fail 'Python >= 3.11 with tomllib is required (Alpine 3.24 provides this)'
+    fail 'Python >= 3.11 with tomllib is required (Alpine 3.25 provides this)'
 
   version="$(alcard_package pkgver alcard-firmware-zero)"
   rev="$(get_recipe_field _m5rev)"

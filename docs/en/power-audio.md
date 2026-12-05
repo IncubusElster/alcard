@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/power-audio.md)
 
-> Scope: current source tree · Updated: 2026-12-01
+> Scope: current source tree · Updated: 2026-12-04
 
 The full Graphics session owns Shell's idle, output-power, battery and sleep policies and starts a user PipeWire stack. Graphics Minimal and Console do not automatically start these Shell policies or that audio stack. Installed packages alone do not make a policy active. [Settings](settings.md) provides the current configuration UI; [Desktop](desktop.md) defines quick-settings navigation, and [Security](security.md) defines actual session locking.
 
@@ -41,6 +41,8 @@ Unknown fields, wrong types, duplicate keys or invalid combinations reject the w
 Shell uses compositor-wide `ext-idle-notify-v1` notifications on every seat. It does not infer inactivity from Shell focus, poll for input or start an independent wall-clock inactivity thread. The normal idle-notification request respects compositor idle inhibitors. All tracked seats must be idle for the relevant action; a newly added seat starts active.
 
 At the lock deadline Shell requests the normal production locker. Screen-off is allowed only after a **current native `LOCKED` lifecycle acknowledgement**. A process, lock journal or session-bus presence is insufficient. If lock fails, the display stays on, a diagnostic is shown and the same idle period does not repeatedly spawn lockers. Manual Lock remains available when the compositor lacks idle notification support.
+
+After a confirmed manual or automatic lock, the display uses the remaining grace period (`screen_off_after_seconds - lock_after_seconds`, 60 seconds by default). Activity on the lock screen restarts this shorter timer. Protocol version 2 allows locked input monitoring even when a background app inhibits idle. On standard v5 the M5IOE1 driver holds the backlight PWM at zero duty during blanking. An installed Shell under headless labwc acknowledged output Off after the configured lock grace and On after a keypress, with the locker still running. On standard v5 running rc12 the operator confirmed the screen went dark after locking. Physical wake by keypress remains to be confirmed.
 
 Input activity wakes outputs that Shell turned off, while the session remains locked until PAM unlock. A late lock acknowledgement after activity cannot switch the display off for the old idle generation. Unlock and resume create a new interval. After Shell restart, an already living locker is preserved, but its advisory presence cannot authorize screen-off without a fresh native acknowledgement.
 
@@ -87,6 +89,8 @@ Audio uses `/usr/bin/pw-dump -N -r pipewire-0` and `/usr/bin/wpctl` under `LC_AL
 A refresh uses one graph snapshot; mutation uses fresh snapshot → fixed wpctl action → fresh readback, without retrying the write. Server restart, default change, hotplug, identity/range change, timeout or contradictory readback can produce Changed/Unknown/Unavailable. Separate CLI connections do not provide a global atomic compare-and-set against another mixer client; the checks detect important races but do not claim such a lock. The simpler TUI Sound controls share the user service but are a separate implementation from Shell's full channel/route validation.
 
 ## Manual suspend
+
+The pinned Alpine `linux-rpi` kernel has `CONFIG_SUSPEND` disabled. On a standard v5 running rc10, `/sys/power/state` was empty and elogind returned `CanSuspend=na`. Kernel suspend requires a different kernel configuration and board wake-source validation. Display blanking works independently.
 
 Quick settings' ninth row opens Sleep confirmation. 4/Enter confirms; 8/Esc cancels. Shell requires noninteractive `CanSuspend=allowed`, a valid current local user/session/seat, supported API and inhibitor checks, and a ready sleep monitor. An authentication challenge is displayed as a limitation; Shell does not open a hidden administrative prompt for this flow or bypass policy.
 

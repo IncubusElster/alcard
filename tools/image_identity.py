@@ -210,7 +210,7 @@ def identity(root, sysroot, boot, repo, profile, variant, dev_ssh):
                       if len(row) >= 2 and row[1] == ":")
         if "P" in fields and "V" in fields:
             packages[fields["P"]] = fields["V"]
-    names = ("alcard-keys", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
+    names = ("alcard-keys", "alcard-bootctl", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
              "alcard-bsp-zero", "alcard-board-zero-" + profile, *GROUPS["user"])
     if "apk-ostree" in packages:
         names += ("apk-ostree", "apk-ostree-oci")

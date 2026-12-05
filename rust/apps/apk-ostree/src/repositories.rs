@@ -97,3 +97,78 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     Ok(())
 }
+
+/// Release-layer solvers run on the old host before the target deployment boots.
+pub fn for_release(release: &str, work: &Path) -> Result<std::path::PathBuf> {
+    let original = fs::read_to_string(FILE)?;
+    let file = work.join("solver-repositories");
+    fs::write(&file, managed_for_release(&original, release))?;
+    Ok(file)
+}
+
+fn managed_for_release(config: &str, release: &str) -> String {
+    let mut version = release.split('-').next().unwrap_or("").split('.');
+    let (Some(major), Some(minor), Some(patch), None) = (
+        version.next(),
+        version.next(),
+        version.next(),
+        version.next(),
+    ) else {
+        return config.to_owned();
+    };
+    let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if ![major, minor, patch].into_iter().all(numeric) {
+        return config.to_owned();
+    }
+    let mut result = String::with_capacity(config.len());
+    for line in config.split_inclusive('\n') {
+        let content = line.split('#').next().unwrap_or("").trim();
+        let url = content.split_whitespace().last().unwrap_or("");
+        let replacement = [
+            (
+                "https://dl-cdn.alpinelinux.org/alpine/v",
+                &["main", "community"][..],
+            ),
+            ("https://cdn.alpinelinux.org/v", &["main", "community"][..]),
+            (
+                "https://alcard.166-1-227-122.sslip.io/apk/v",
+                &["alcard"][..],
+            ),
+        ]
+        .iter()
+        .find_map(|(prefix, components)| {
+            let (branch, name) = url.strip_prefix(prefix)?.split_once('/')?;
+            let (a, b) = branch.split_once('.')?;
+            (numeric(a) && numeric(b) && components.contains(&name.trim_end_matches('/')))
+                .then(|| format!("{prefix}{major}.{minor}/{name}"))
+        });
+        match replacement {
+            Some(target) => result.push_str(&line.replacen(url, &target, 1)),
+            None => result.push_str(line),
+        }
+    }
+    result
+}
+
+pub fn sync_booted() -> Result<()> {
+    let release = fs::read_to_string("/usr/etc/alpine-release")?;
+    let file = Path::new(FILE);
+    let original = fs::read_to_string(file)?;
+    let updated = managed_for_release(&original, release.trim());
+    if updated == original {
+        return Ok(());
+    }
+    if !fs::symlink_metadata(file)?.is_file() {
+        return Err("Expected regular APK repositories file".into());
+    }
+    let mut temp = tempfile::NamedTempFile::new_in(file.parent().unwrap())?;
+    temp.as_file()
+        .set_permissions(file.metadata()?.permissions())?;
+    temp.write_all(updated.as_bytes())?;
+    temp.as_file().sync_all()?;
+    temp.persist(file)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

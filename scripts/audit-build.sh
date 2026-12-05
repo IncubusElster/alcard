@@ -33,7 +33,7 @@ for path in (list(root.glob("tools/**/*.py")) + list(root.glob("scripts/**/*.py"
              + list(root.glob("keyboard-zero/*.py"))):
     ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 main = (root/"build.sh").read_text()
-for name in ("all-v5", "all-v5-lite", "keyboard", "keyboard-check", "hello", "fonts", "fonts-gui", "desktop", "qemu-hello",
+for name in ("all-v5", "all-v5-lite", "keyboard", "keyboard-check", "bootctl", "hello", "fonts", "fonts-gui", "desktop", "qemu-hello",
              "shell-apk-check", "shell-apks", "shell-install-verify",
              "image-v5", "image-atomic-v5", "image-v5-lite", "image-verify-v5", "image-verify-lite"):
     if f"{name})" not in main:

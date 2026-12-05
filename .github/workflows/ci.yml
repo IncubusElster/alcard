@@ -68,10 +68,10 @@ jobs:
         timeout-minutes: 2
         run: |
           set -euo pipefail
-          docker pull alpine:3.24
+          docker pull alpine:3.25
           {
-            docker image inspect alpine:3.24 --format '{{.Id}} {{json .RepoDigests}}'
-            docker run --rm alpine:3.24 sh -eu -c 'apk update >/dev/null; apk policy rust cargo'
+            docker image inspect alpine:3.25 --format '{{.Id}} {{json .RepoDigests}}'
+            docker run --rm alpine:3.25 sh -eu -c 'apk update >/dev/null; apk policy rust cargo'
           } > .alcard-local/ci/toolchain-context.txt
           context_key="$(sha256sum .alcard-local/ci/toolchain-context.txt | cut -d ' ' -f 1)"
           printf 'key=%s\n' "$context_key" >> "$GITHUB_OUTPUT"

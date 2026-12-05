@@ -48,6 +48,47 @@ pub fn variant(value: &serde_json::Value) -> Result<String> {
     })
 }
 
+/// Each channel has its own linear history, including stable across Alpine series.
+fn publish_channels(branch: &str, alpine: &str, release: &str) -> Result<Vec<String>> {
+    let Some(rest) = branch.strip_prefix("releases/v5/alpine-") else {
+        return Ok(vec![]);
+    };
+    let (series, profile) = rest.split_once('/').ok_or("missing release profile")?;
+    if Some(series) != alpine.rsplit_once('.').map(|(s, _)| s)
+        || !matches!(profile, "alcard-base" | "alcard-console" | "alcard-shell")
+    {
+        return Err("release branch differs from Alpine series or profile".into());
+    }
+    let channels = if crate::transaction::channel_accepts("dev", release) {
+        vec!["dev"]
+    } else if crate::transaction::channel_accepts(series, release) {
+        vec!["stable", series]
+    } else {
+        return Err("invalid Alcard channel version".into());
+    };
+    Ok(channels
+        .iter()
+        .map(|c| format!("releases/v5/channels/{c}/{profile}"))
+        .collect())
+}
+
+fn release_order(version: &str) -> Result<([u64; 3], bool, u64)> {
+    let (base, revision) = version.split_once('-').ok_or("invalid release version")?;
+    let rc = revision.starts_with("rc");
+    let serial = revision
+        .strip_prefix(if rc { "rc" } else { "r" })
+        .ok_or("invalid release revision")?;
+    Ok((
+        base.split('.')
+            .map(str::parse)
+            .collect::<std::result::Result<Vec<_>, _>>()?
+            .try_into()
+            .map_err(|_| "expected a three-part Alpine version")?,
+        !rc,
+        serial.parse()?,
+    ))
+}
+
 pub fn run(args: &[String]) -> Result<()> {
     if let Some((op, rest)) = args.split_first() {
         if matches!(op.as_str(), "container-encapsulate" | "build-chunked-oci") {
@@ -105,10 +146,71 @@ pub fn run(args: &[String]) -> Result<()> {
     {
         return Err("commit version differs from the deployed os-release".into());
     }
+    let channels = publish_channels(branch, &alpine, release)?;
+    // Serialize the canonical ref and its channel tips in this staging repository.
+    let guard = std::fs::File::open(repository)?;
+    guard.try_lock()?;
+    let refs = ostree(&[&repo, "refs"])?;
+    let mut destinations = vec![branch.as_str()];
+    destinations.extend(channels.iter().map(String::as_str));
+    let mut publish = Vec::new();
+    for dest in destinations {
+        if let Some((channel, _)) = dest
+            .strip_prefix("releases/v5/channels/")
+            .and_then(|s| s.split_once('/'))
+        {
+            if !crate::transaction::channel_accepts(channel, release) {
+                return Err(format!("version {release} is invalid for {channel}").into());
+            }
+        }
+        if (!channels.is_empty() || dest.starts_with("releases/v5/channels/"))
+            && refs.lines().any(|r| r == dest)
+        {
+            let previous = crate::transaction::version_at(&repo, dest)?;
+            let next = release_order(release)?;
+            let last = release_order(&previous)?;
+            match next.cmp(&last) {
+                // A new RC cycle may start on the same Alpine patch after an rN.
+                std::cmp::Ordering::Less
+                    if dest == branch
+                        && !channels.is_empty()
+                        && next.0 == last.0
+                        && next.1 != last.1 => {}
+                // A backport advances only the destinations that still track it.
+                std::cmp::Ordering::Less
+                    if dest == branch && !channels.is_empty() && next.0 < last.0 =>
+                {
+                    continue
+                }
+                std::cmp::Ordering::Less if dest != branch && next.0[..2] < last.0[..2] => continue,
+                std::cmp::Ordering::Less => return Err(format!("refusing to rewind {dest}").into()),
+                std::cmp::Ordering::Equal => {
+                    // Replaying an interrupted promotion is safe. A published version is immutable.
+                    let tree = |rev: &str| -> Result<String> {
+                        ostree(&[&repo, "show", rev])?
+                            .lines()
+                            .find_map(|l| {
+                                l.strip_prefix("ContentChecksum:")
+                                    .map(|s| s.trim().to_owned())
+                            })
+                            .ok_or_else(|| "missing content checksum".into())
+                    };
+                    if tree(dest)? != tree(&checksum)? {
+                        return Err(format!(
+                            "version {release} already exists with different content on {dest}"
+                        )
+                        .into());
+                    }
+                    continue;
+                }
+                _ => (),
+            }
+        }
+        publish.push(dest);
+    }
     let mut commit_args = vec![
         repo.clone(),
         "commit".into(),
-        format!("--branch={branch}"),
         format!("--tree=ref={checksum}"),
         format!("--subject=Alcard {release}"),
         "--sign-type=ed25519".into(),
@@ -164,8 +266,12 @@ pub fn run(args: &[String]) -> Result<()> {
         let json: serde_json::Value = serde_json::from_str(&value)?;
         commit_args.push(format!("--add-detached-metadata-string={name}={json}"));
     }
-    let commit = ostree(&commit_args.iter().map(String::as_str).collect::<Vec<_>>())?;
+    for dest in publish {
+        commit_args.push(format!("--branch={dest}"));
+        let commit = ostree(&commit_args.iter().map(String::as_str).collect::<Vec<_>>())?;
+        commit_args.pop();
+        println!("{dest} {release} {commit}");
+    }
     ostree(&[&repo, "summary", "--update"])?;
-    println!("{branch} {release} {commit}");
     Ok(())
 }

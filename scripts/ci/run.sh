@@ -91,7 +91,7 @@ cleanup() {
     set +e
     # Docker's daemon can outlive a killed CLI; remove only our two containers.
     timeout -k 5 15 docker rm -f "$CONTAINER" "$CONTAINER-guest" >/dev/null 2>&1
-    timeout 5 docker image inspect alpine:3.24 --format '{{json .RepoDigests}}' \
+    timeout 5 docker image inspect alpine:3.25 --format '{{json .RepoDigests}}' \
         > "$OUT/alpine-image.json" 2> "$OUT/alpine-image-stderr.log"
     # The existing VM gate starts QEMU in its own session. Its normal finally
     # block cleans up; the bounded fallback below matches our exact kernel path
@@ -207,7 +207,7 @@ if [[ $mode == source ]]; then
         -e ALCARD_CI_CONTAINER=1 -e ALCARD_CI_SCOPE=source \
         --mount "type=bind,src=$ROOT,dst=/work" \
         --mount "type=bind,src=$CACHE,dst=/alcard-cache" \
-        alpine:3.24 sh /work/scripts/ci/container.sh source-only
+        alpine:3.25 sh /work/scripts/ci/container.sh source-only
     current_stage=complete
     exit 0
 fi
@@ -219,7 +219,7 @@ if [[ $mode == hello ]]; then
     stage 02-build-hello-guest 300 \
         docker run --rm --init --name "$CONTAINER-guest" -e ALCARD_LOGIN_VM_BUILD=1 \
         --mount "type=bind,src=$ROOT,dst=/work" \
-        alpine:3.24 sh /work/scripts/ci/hello/build-guest.sh
+        alpine:3.25 sh /work/scripts/ci/hello/build-guest.sh
     stage 03-interactive-hello-settings 900 \
         python3 scripts/ci/hello/driver.py --directory "$LOGIN"
     current_stage=complete
@@ -234,7 +234,7 @@ stage 01-native-source-apk-runtime 1800 \
     --mount "type=bind,src=$CACHE,dst=/alcard-cache" \
     --mount "type=bind,src=$OUT/power-supply,dst=/sys/class/power_supply,readonly" \
     --mount "type=bind,src=$OUT/backlight,dst=/sys/class/backlight,readonly" \
-    alpine:3.24 sh /work/scripts/ci/container.sh run
+    alpine:3.25 sh /work/scripts/ci/container.sh run
 stage 02-stage-same-signed-apks 30 python3 - "$ROOT" "$PACKAGES" "$INPUT" <<'PY_STAGE'
 from pathlib import Path
 import shutil
@@ -252,7 +252,7 @@ PY_STAGE
 stage 03-build-login-guest 300 \
     docker run --rm --init --name "$CONTAINER-guest" -e ALCARD_LOGIN_VM_BUILD=1 \
     --mount "type=bind,src=$ROOT,dst=/work" \
-    alpine:3.24 sh /work/scripts/build-login-vm.sh
+    alpine:3.25 sh /work/scripts/build-login-vm.sh
 stage 04-sequential-login-modes 1080 \
     bash scripts/test-login-vm.sh --modes graphics graphics_minimal console
 # Use the same signed APKs for a fresh persistent Hello disk. The earlier VM
@@ -272,7 +272,7 @@ PY_GUEST
 stage 06-build-hello-guest 300 \
     docker run --rm --init --name "$CONTAINER-guest" -e ALCARD_LOGIN_VM_BUILD=1 \
     --mount "type=bind,src=$ROOT,dst=/work" \
-    alpine:3.24 sh /work/scripts/ci/hello/build-guest.sh
+    alpine:3.25 sh /work/scripts/ci/hello/build-guest.sh
 stage 07-interactive-hello-settings 900 \
     python3 scripts/ci/hello/driver.py --directory "$LOGIN"
 current_stage=complete

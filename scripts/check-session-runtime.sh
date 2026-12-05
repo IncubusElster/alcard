@@ -19,8 +19,8 @@ TEST_UID='' TMP='' created_user=0
   echo 'Refusing installed runtime checks outside an explicit disposable container' >&2
   exit 1
 }
-[[ -r /etc/alpine-release && $(cat /etc/alpine-release) == 3.24.* && $(apk --print-arch) == aarch64 ]] || {
-  echo 'Installed runtime acceptance requires native Alpine 3.24 aarch64' >&2
+[[ -r /etc/alpine-release && $(cat /etc/alpine-release) == 3.25.* && $(apk --print-arch) == aarch64 ]] || {
+  echo 'Installed runtime acceptance requires native Alpine 3.25 aarch64' >&2
   exit 1
 }
 [[ "$OUT" == /* && "$OUT" != / && ! -L "$OUT" ]] || exit 1

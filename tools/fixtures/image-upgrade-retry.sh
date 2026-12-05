@@ -9,6 +9,8 @@ finish() {
 }
 trap 'finish $?' EXIT
 test -f /run/ostree-booted
+test -r /boot/loader/uEnv.txt
+test "$(stat -c '%d:%i' /boot/loader/uEnv.txt)" = "$(stat -c '%d:%i' /sysroot/boot/loader/uEnv.txt)"
 test "$(cat /run/openrc/softlevel)" = default
 mkdir -p /var/lib/alcard/upgrade-retry
 cd /var/lib/alcard/upgrade-retry
@@ -37,6 +39,15 @@ case $step in
 REQUEST
     unset password
     admin 'echo persistent > ~/retry-probe'
+    # The fixture also boots historical cards whose service predates BootStatus.
+    if grep -q 'send_member="BootStatus"' /usr/share/dbus-1/system.d/org.alcard.ApkOstree1.conf; then
+        method='dbus-send --system --print-reply=literal --dest=org.alcard.ApkOstree1 /org/alcard/ApkOstree1 org.alcard.ApkOstree1.BootStatus'
+        admin "$method" > admin-boot.json
+        alcard-bootctl status --json > root-boot.json
+        python3 -c 'import json; assert json.load(open("admin-boot.json"))["fat"] == json.load(open("root-boot.json"))["fat"]'
+        if su -s /bin/sh nobody -c "$method" > denied.log 2>&1; then exit 1; fi
+        grep -Fq 'AccessDenied' denied.log
+    fi
     key=/etc/apk-ostree/keys/retry-probe.pub
     install -Dm644 /etc/alcard-probe-rc.pub "$key"
     ostree remote add --no-gpg-verify --sign-verify="ed25519=file:$key" retry-probe https://alcard.166-1-227-122.sslip.io/ostree/v5/

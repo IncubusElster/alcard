@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=apk-ostree-oci
 pkgver=1.16.11
-pkgrel=2
+pkgrel=3
 pkgdesc="OSTree native container transport for apk-ostree"
 url="https://github.com/bootc-dev/bootc"
 arch="aarch64"
@@ -11,7 +11,8 @@ makedepends="cargo rust git pkgconf build-base ostree-dev glib-dev openssl-dev z
 _commit=add7a909584c832c563bdc3a45c61e42f736ecf2
 source="bootc-$_commit.tar.gz::https://codeload.github.com/containers/bootc/tar.gz/$_commit
     alcard-container.rs
-    encapsulate-options.patch"
+    encapsulate-options.patch
+    rustix-musl.patch"
 builddir="$srcdir/bootc-$_commit"
 options="net"
 
@@ -36,6 +37,7 @@ package() {
 }
 sha512sums="
 9e478ee3f2d0a79fba5672df336c93fa928f1db6fe112ed06a9ae8e8a951d84d84f3379cace9821d8463d268f13c0bdc2eade8eff91ec0407d260497e3140fb2  bootc-add7a909584c832c563bdc3a45c61e42f736ecf2.tar.gz
-1339b4d74f90d77f327419792ac833b5527eb74ec3d99923bb2e40762197e860579c879a38f84bc9b6cbaf3e92a3b7f05d1a20c990916583d1861d6f56485f83  alcard-container.rs
+922e7910c534a56754fed669b800572ea6ad2aa0430b96004f7a5d4c06e911fe4e4a0b9d1f6d1c4d1d202e82ad0d0a4cf493f47d5c02907c6e761a5921cbb937  alcard-container.rs
 0e233f6a1a8796f4e39b335f08d2c35f6d2c3a1d9f64335bcd0aa0c0d9a3eb4ca470b62502fdf6b272f5f57b3cf39b14c11d4ba425eecdb7d85a4ace60bd6d35  encapsulate-options.patch
+1b5cd49cd9ae2b4fc947efda88227f2b7e815d3713be967bfaa3370f664a904542c121778b89d602498f16254f08bc257a5b796cac47f8eba2153e02d30dc6cf  rustix-musl.patch
 "

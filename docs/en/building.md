@@ -2,9 +2,9 @@
 
 **Language:** English · [Русский](../ru/building.md)
 
-> Scope: current source tree · Updated: 2026-12-03
+> Scope: current source tree · Updated: 2026-12-04
 
-This is the complete path from a checkout to signed packages and an offline Cardputer image. It uses the existing build scripts and a persistent **Alpine 3.24 aarch64** Distrobox. A successful build is not physical Cardputer acceptance; see [testing](testing.md).
+This is the complete path from a checkout to signed packages and an offline Cardputer image. It uses the existing build scripts and a persistent **Alpine 3.25 aarch64** Distrobox. A successful build is not physical Cardputer acceptance; see [testing](testing.md).
 
 ## Rebuild in an existing container
 
@@ -39,7 +39,7 @@ bash build.sh help
 On the host, verify ARM execution:
 
 ```sh
-podman run --rm --platform linux/arm64 docker.io/library/alpine:3.24 uname -m
+podman run --rm --platform linux/arm64 docker.io/library/alpine:3.25 uname -m
 ```
 
 The result must be `aarch64`. An `exec format error` means host emulation is not ready. Resolve that using the host distribution's supported binfmt/QEMU setup before continuing.
@@ -48,7 +48,7 @@ Create the container once, if it does not already exist:
 
 ```sh
 distrobox create --name alcard-arm64 \
-  --image docker.io/library/alpine:3.24 \
+  --image docker.io/library/alpine:3.25 \
   --additional-flags "--platform=linux/arm64"
 distrobox enter alcard-arm64
 apk --print-arch
@@ -75,7 +75,9 @@ podman exec --user 0 alcard-arm64 apk add \
   dosfstools e2fsprogs e2fsprogs-extra mtools mkinitfs cpio
 ```
 
-Use the matching `v3.24/main` and `v3.24/community` repositories. Do not mix `edge` into this build environment. If the pinned kernel packages have disappeared from a mirror, restore the matching trusted package snapshot or prepare a coordinated BSP update; changing only the header version is not a repair.
+Use the matching `v3.25/main` and `v3.25/community` repositories. Do not mix `edge` into this build environment. If the pinned kernel packages have disappeared from a mirror, restore the matching trusted package snapshot or prepare a coordinated BSP update; changing only the header version is not a repair.
+
+For an archived Alpine mirror, set `ALCARD_ALPINE_REPOSITORY_BASE` to the directory containing signed `main/aarch64` and `community/aarch64` repositories inside the build container. This overrides only the package source used for assembly.
 
 | Group | Why it is needed |
 | --- | --- |
@@ -148,6 +150,7 @@ bash build.sh bsp-check
 bash build.sh bsp
 bash build.sh board-v5-check
 bash build.sh board-v5
+bash build.sh bootctl
 bash build.sh board-lite-check
 bash build.sh board-v5-lite
 bash build.sh verify-bsp
@@ -208,10 +211,10 @@ The command prints the directory of the verified result under `.alcard-local/ost
 
 Within each repository, `alcard/v5/0` designates the active release and `alcard/v5/1` the reserve. Each release has its own `VERSION_ID` in `/usr/lib/os-release` and an immutable commit checksum. The two prototype commits share the same kernel, initramfs, modules and APK database under `/usr/lib/apk/db`. The builder runs `ostree fsck`, checks the parent relationship and compares files read from both commits with the staging tree. The command also produces a deployed `sysroot/` for offline checks. Its U-Boot backend generates `boot/loader/uEnv.txt` from the same entries as `ostree admin status`. The verifier checks the kernel and initramfs selected for each role against the files in that deployment.
 
-Release IDs use the installed tree's `/etc/alpine-release` and the Alcard revision. With Alpine 3.24.4 the default pair is `3.24.4-rc11` and `3.24.4-rc10`. Set the two revisions explicitly for another pair. For example, to compose the first stable release with the last candidate as reserve:
+Release IDs use the installed tree's `/etc/alpine-release` and the Alcard revision. With Alpine 3.25.0 the default pair is `3.25.0-r1` and `3.25.0-rc2`. Set the two revisions explicitly for another pair. For example, to compose the first stable release with the last candidate as reserve:
 
 ```sh
-ALCARD_ACTIVE_RELEASE=r1 ALCARD_RESERVE_RELEASE=rc11 bash build.sh ostree-compose-v5
+ALCARD_ACTIVE_RELEASE=r1 ALCARD_RESERVE_RELEASE=rc2 bash build.sh ostree-compose-v5
 ```
 
 To build a signed update for existing cards, set `ALCARD_PREVIOUS_RELEASE` to the absolute path of their trusted `publish-…` directory and `ALCARD_ATOMIC_SIGNING_KEY` to the private release key before running `bash build.sh image-atomic-v5`. The builder verifies the previous profile heads using that directory's public key, retains the actual Shell reserve and makes each new profile a child of its published predecessor. The archive for the new card can also serve as the update repository. Without the previous archive the builder bootstraps a separate history for a fresh card.
@@ -223,7 +226,7 @@ ostree --repo="$REPO" static-delta generate --from="$OLD" --to="$NEW" --max-chun
 ostree --repo="$REPO" summary --update
 ```
 
-This produces `3.24.4-r1` on that Alpine base. The release ID belongs to the commit even if its menu position changes. APK versions and revisions still come from their APKBUILDs.
+This produces `3.25.0-r1` on that Alpine base. The release ID belongs to the commit even if its menu position changes. APK versions and revisions still come from their APKBUILDs.
 
 In the printed output directory, inspect the release identities with the OSTree CLI:
 
@@ -241,7 +244,7 @@ Inside an isolated Alpine builder, point the treefile at the compose repository 
 {
   "base": "alcard/v5/0",
   "branch": "builds/custom",
-  "automatic-version-prefix": "3.24.4-rc",
+  "automatic-version-prefix": "3.25.0-rc",
   "arch": "aarch64",
   "repositories": "/etc/apk/repositories",
   "packages": ["jq"]
@@ -290,6 +293,7 @@ Build the current Hello and board APKs, then the two Atomic packages. With the r
 bash build.sh keys
 bash build.sh hello
 bash build.sh board-v5
+bash build.sh bootctl
 bash build.sh apk-ostree-oci
 bash build.sh apk-ostree
 bash build.sh image-atomic-v5
@@ -321,6 +325,6 @@ The builder writes `.alcard-local/qemu-aarch64/`, uses `linux-virt` and generate
 | Image lacks `debugfs` or `cpio` verification tools | Install `e2fsprogs-extra` and `cpio` in the builder container |
 | Image rootfs exceeds its capacity allowance | Increase `ALCARD_ROOT_MIB` consciously; the worker limits staged usage to 75% of the requested partition |
 
-Do not bypass a signature, ABI or package-conflict check to obtain an image. Keep the source commit, Cargo locks, toolchain versions, resolved APK inventory, image manifest and output hashes together for acceptance. The current `alpine:3.24` tag and branch repositories can change, and disk IDs/UUIDs are generated afresh; the builder does not promise bit-for-bit identical full images.
+Do not bypass a signature, ABI or package-conflict check to obtain an image. Keep the source commit, Cargo locks, toolchain versions, resolved APK inventory, image manifest and output hashes together for acceptance. The current `alpine:3.25` tag and branch repositories can change, and disk IDs/UUIDs are generated afresh; the builder does not promise bit-for-bit identical full images.
 
 Normal images leave root locked for Hello. The explicit developer-root path is documented in [boot and updates](boot-updates.md); it uses a separate `-dev.img` filename and an explicit developer-mode manifest. Card writing is a separate host action described in [installation](installation.md).

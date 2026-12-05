@@ -7,7 +7,7 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 if [[ ${1:-} == --help ]]; then
   cat <<'HELP'
-Run as root inside a disposable Alpine 3.24 container, after installing Shell
+Run as root inside a disposable Alpine 3.25 container, after installing Shell
 and its sibling locker. Required environment:
   ALCARD_BATTERY_TEST_CONTAINER=1
   ALCARD_BATTERY_SYSFS_FIXTURE=/work/.../power-supply
@@ -34,8 +34,8 @@ fi
   exit 1
 }
 case "$(cat /etc/alpine-release 2>/dev/null)" in
-  3.24.*) ;;
-  *) echo 'Native Alpine 3.24 is required for this runtime acceptance' >&2; exit 1 ;;
+  3.25.*) ;;
+  *) echo 'Native Alpine 3.25 is required for this runtime acceptance' >&2; exit 1 ;;
 esac
 BIN="${ALCARD_SHELL_BIN:-/usr/bin/alcard-shell}"
 LOCK="${ALCARD_LOCK_BIN:-/usr/bin/alcard-lock}"

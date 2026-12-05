@@ -2,9 +2,9 @@
 
 **Language:** English · [Русский](../ru/hardware.md)
 
-> Scope: current source tree · Updated: 2026-12-03
+> Scope: current source tree · Updated: 2026-12-05
 
-The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Module 0 / RP3A0 (BCM2837)**. The selected software base is Alpine `v3.24`, `linux-rpi=6.18.64-r0`, ABI `6.18.64-0-rpi`. Driver provenance and package/DT contracts are described below. Physical device acceptance remains open.
+The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Module 0 / RP3A0 (BCM2837)**. The selected software base is Alpine `v3.25`, `linux-rpi=6.18.66-r0`, ABI `6.18.66-0-rpi`. Driver provenance and package/DT contracts are described below. Physical device acceptance remains open.
 
 A driver existing in Linux source, an enabled Alpine Kconfig option, a successful package build and a working physical device are four different claims. This page identifies the implementation and the remaining checks without treating one as evidence for another.
 
@@ -21,6 +21,8 @@ The standard v5 image enables VC4 with `dtoverlay=vc4-kms-v3d,cma-128` and maps 
 The two shipped profiles are mutually exclusive. Revision labels v3/v5 describe board/DT revisions, not Linux versions. Confirm the actual SKU, board marking and probe results before enabling optional nodes: public product descriptions and production batches may differ. There is no automatic board-revision detector.
 
 The current external-module and board-reference input is [M5Stack overlays/modules at `a3fd3e8`](https://github.com/m5stack/m5stack-linux-dtoverlays/tree/a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4). The current manufacturer image-build reference is [CardputerZero pi-gen at `3b0e6f6`](https://github.com/CardputerZero/pi-gen/tree/3b0e6f61520afb59598b188c803c1b9e8d63737f/stage2/05-cardputerzero); product wiring is described in [M5Stack's hardware documentation](https://docs.m5stack.com/en/CardputerZero). These sources guide integration; their Debian binaries/services are not copied into Alpine.
+
+The 5 December upstream check found the same module revision in M5Stack main and in the Alpine 3.25 release build. The BMI270 firmware bytes also match. The two newer pi-gen commits concern release distribution. The proposed BQ27220 fix handles a gauge reporting 0% with invalid capacity registers and is still under upstream review. [pi-gen changes](https://github.com/CardputerZero/pi-gen/compare/3b0e6f61520afb59598b188c803c1b9e8d63737f...b484ab6674cee45c8dcf22473349cfd4850fccd7) · [M5Stack PR 22](https://github.com/m5stack/m5stack-linux-dtoverlays/pull/22)
 
 ## Tracked changes on the current M5Stack base
 

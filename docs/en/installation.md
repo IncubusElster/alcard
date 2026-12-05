@@ -4,7 +4,7 @@
 
 > Scope: current source tree · Updated: 2026-12-03
 
-Alcard targets Alpine 3.24 aarch64 on Cardputer Zero. Standard v5 supports Classic and Atomic; the v5 Lite builder produces Classic. Boot, the built-in display, keyboard selection and a signed Atomic update have been exercised on standard v5. Fresh installation of the current recipe remains a separate hardware test. See [Building](building.md) and [Boot and updates](boot-updates.md).
+Alcard targets Alpine 3.25 aarch64 on Cardputer Zero. Standard v5 supports Classic and Atomic; the v5 Lite builder produces Classic. Boot, the built-in display, keyboard selection and a signed Atomic update have been exercised on standard v5. Fresh installation of the current recipe remains a separate hardware test. See [Building](building.md) and [Boot and updates](boot-updates.md).
 
 ## Write the image to microSD
 

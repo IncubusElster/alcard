@@ -320,7 +320,7 @@ def main():
                 ensure(any(target(folder + library).is_file() for folder in ("/lib/", "/usr/lib/")),
                        f"Missing shared library for {name}: {library}")
             print(f"PASS: {name} aarch64/musl sha256={hashlib.sha256(data).hexdigest()} libraries={','.join(needed)}")
-        for stack in ("base-auth", "base-account"):
+        for stack in ("base-auth", "base-account", "polkit-1"):
             ensure(any(target(folder + stack).is_file() for folder in ("/etc/pam.d/", "/usr/lib/pam.d/")),
                    f"Distribution PAM stack missing: {stack}")
         pam_helper = next((target(p) for p in ("/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd")
@@ -340,7 +340,6 @@ def main():
         print(f"PASS: unix_chkpwd mode={stat.S_IMODE(helper_info.st_mode):04o} uid={helper_info.st_uid} gid={helper_info.st_gid}")
         owned("/usr/lib/polkit-1/polkit-agent-helper-1", 0o4755)
         ensure(target("/usr/lib/polkit-1/polkitd").is_file(), "polkitd missing")
-        ensure(target("/etc/pam.d/polkit-1").is_file(), "Distribution polkit PAM policy missing")
     for installed, (source, mode) in assets.items():
         data = owned(installed, mode).read_bytes()
         ensure(data == (args.source / source).read_bytes(),

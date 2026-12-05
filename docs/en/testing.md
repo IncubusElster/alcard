@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/testing.md)
 
-> Scope: current source tree · Updated: 2026-12-03
+> Scope: current source tree · Updated: 2026-12-05
 
 Alcard records what a check actually exercised. Source tests, installed packages, a real login in a VM and a physical device are separate levels of evidence. A green result at one level does not imply success at the next.
 
@@ -58,6 +58,27 @@ sh tools/fixtures/ostree-compose.sh "$CLIENT" "$OCI_HELPER" "$VM_WORK"
 
 The KVM guest verifies the initramfs and kernel selected for each boot, including a quoted kernel argument. It exercises transfer progress, denied/concurrent requests, a signed local HTTPS registry, live apply of the default and an explicitly selected deployment, an independent offline sysroot, and writable state shared across rollback. The build fixture requires skopeo, umoci and yq-go. It needs network access for signed Alpine APKs and uses temporary directories for every output.
 
+Two focused tests exercise channel publication and transport in disposable local repositories. The first takes the compiled apk-ostree binary and generates a temporary signing key. The second takes the native OSTree helper and runs a slow and stalled HTTP server on loopback. Both can run before preparing APKs or a device update.
+
+```sh
+python3 tools/test-update-channels.py "$APK_OSTREE"
+python3 tools/test-update-transfer.py "$ALCARD_CONTAINER"
+```
+
+To check the VC4 handoff with the packaged boot script and U-Boot binary use the Pi 3 UART-enabled DTB from the QEMU boot fixture. The test builds a temporary SD, runs both historical input bindings, and reads back the handoff and original trees at the U-Boot prompt. Graphics login on the SPI panel is a separate device check.
+
+```sh
+python3 tools/test-uboot-v3d.py "$UBOOT_BIN" "$BOOT_SCR" "$PI3_DTB"
+```
+
+## Bootloader update
+
+Boot a disposable copy of a Classic v5 image in aarch64 QEMU with the production bootctl and matching signed board/BSP APKs. Supply a separate directory containing signed Alpine dependencies fetched for `raspberrypi-utils-vcmailbox mount umount`. The guest exercises a real FAT filesystem, signed APK installation, staging, cancellation, fallback, confirmation and ordinary boot. The real Alpine U-Boot also runs the dispatcher and its selected script from FAT in QEMU. The CM0 mailbox, board identity and successful physical menu receipts used by the Linux probe are simulated. Repeat on a spare CM0 card with the real menu, a failed trial and the direct recovery configuration.
+
+```sh
+python3 tools/test-bootctl-vm.py "$CLASSIC_IMAGE" "$PROJECT_APKS" "$ALPINE_APKS" "$NEW_WORK"
+```
+
 ## Fresh-card channel acceptance
 
 First verify `alcard-keys` is installed and listed in the APK world of every fresh profile after package reduction. Then start with a disposable standard v5 Atomic image on its factory remote. Complete Hello offline, enroll the public channel with the packaged keys and repeat enrollment. Verify one APK repository entry, one OSTree remote, the signed index and all three signed profile heads. Stage an update and compare `apk-ostree status --json` before and after reboot. Check the default, booted and reserve checksums, the requested package list and the pinned factory target. Repeat on a spare physical card.
@@ -76,13 +97,22 @@ To test an interrupted ordinary upgrade, start with a disposable standard v5 Ato
 python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_WORK" --interrupt-upgrade-from 3.24.4-rc5
 ```
 
-Use a disposable Alpine 3.24 builder with root inside the container, the checkout and source artifacts mounted read-only, and a writable scratch directory. The rotation probe requires abuild, fakeroot, openssl, ostree, Python 3, Bash, e2fsprogs-extra, mtools, dtc and qemu-system-aarch64. Supply a standard v5 Atomic Graphics image, its adjacent manifest and the matching archive repository. Allow 8 GiB of free scratch space for the package builds, deployments and sparse SD. The test creates disposable RSA and Ed25519 signers. The guest accesses only its loopback HTTP server.
+Use a disposable Alpine 3.25 builder with root inside the container, the checkout and source artifacts mounted read-only, and a writable scratch directory. The rotation probe requires abuild, fakeroot, openssl, ostree, Python 3, Bash, e2fsprogs-extra, mtools, dtc and qemu-system-aarch64. Supply a standard v5 Atomic Graphics image, its adjacent manifest and the matching archive repository. Allow 8 GiB of free scratch space for the package builds, deployments and sparse SD. The test creates disposable RSA and Ed25519 signers. The guest accesses only its loopback HTTP server.
 
 ```sh
 python3 tools/test-key-rotation.py "$ATOMIC_IMAGE" "$IMAGE_OSTREE_REPO" "$NEW_WORK"
 ```
 
 The probe builds three versions of the key package and checks signed APK indexes and payloads. It boots the old, overlap and new defaults, then the overlap reserve using the second U-Boot entry and the pinned factory deployment using the FAT kernel and initramfs. Each boot checks the installed trust and the available update path. Each cold pull verifies signed metadata through the parent chain and fetches the key list from the selected commit. QEMU reads the generated U-Boot entries directly. The physical menu and the keys on an existing factory card require a device check. Serial logs remain in the work directory.
+
+## Flatpak access controls
+
+Run this as an ordinary host or guest user with Flatpak, a session D-Bus, the permission store, document portal and usable FUSE. Supply the compiled core unit-test executable from the Cargo output. The fixture creates a temporary user installation and private session bus, exports a local app and runtime, changes real overrides, and grants one document to two application IDs. It checks that resetting one rule restores inheritance and that revoking a document preserves the other grant and the file.
+
+```sh
+cargo test --manifest-path rust/Cargo.toml --locked -p alcard-settings-core --features pairing --lib --no-run
+bash tools/test-flatpak-access.sh "$SETTINGS_CORE_TEST_BINARY"
+```
 
 ## Flatpak file chooser
 
@@ -169,7 +199,7 @@ These commands select distribution `/usr/bin` Rust tools and isolated Cargo dire
 
 ### Offline native Alpine source pass
 
-[check-alpine-source.sh](../../scripts/check-alpine-source.sh) supports Alpine 3.24 **x86_64 or aarch64** and does not create the environment itself:
+[check-alpine-source.sh](../../scripts/check-alpine-source.sh) supports Alpine 3.25 **x86_64 or aarch64** and does not create the environment itself:
 
 ```sh
 bash scripts/check-alpine-source.sh preflight

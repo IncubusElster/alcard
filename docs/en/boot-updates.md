@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/boot-updates.md)
 
-> Scope: current source tree · Updated: 2026-12-03
+> Scope: current source tree · Updated: 2026-12-05
 
 The MBR contains two partitions. BOOT (p1, FAT32, label `ALCARDBOOT`) holds the firmware, kernel, device tree and initramfs. ROOT (p2, ext4, label `ALCARDROOT`) holds the Alpine installation and user data. The defaults are 128 MiB and 2048 MiB, set by `ALCARD_BOOT_MIB` and `ALCARD_ROOT_MIB`. The builder reserves 25% of the initial ROOT capacity. To move from a four-partition image, back up the card and flash the new disk image. There is no in-place layout conversion.
 
@@ -35,7 +35,7 @@ cat /proc/swaps
 
 ## Boot files and configuration ownership
 
-The image uses the Alpine kernel and Raspberry Pi boot firmware. Alcard supplies its board DT overlays, device firmware, and external modules. The current kernel package is pinned to `linux-rpi=6.18.64-r0`, with module ABI `6.18.64-0-rpi`; see [packaging](packaging.md) for the complete source package inventory.
+The image uses the Alpine kernel and Raspberry Pi boot firmware. Alcard supplies its board DT overlays, device firmware, and external modules. The current kernel package is pinned to `linux-rpi=6.18.66-r0`, with module ABI `6.18.66-0-rpi`; see [packaging](packaging.md) for the complete source package inventory.
 
 | Component | Owner and current location |
 | --- | --- |
@@ -62,7 +62,7 @@ U-Boot runs the profile's `boot.scr`. On a conventional installation the built-i
 
 The standalone U-Boot application (`alcard-menu.img`) drives the ST7789v3 panel and TCA8418 keypad on CM0. When ROOT contains the composed OSTree sysroot, the script imports the kernel, initramfs and options for each deployment from `/boot/loader/uEnv.txt` on ext4. The LCD menu lists `0 Alcard <version>` (default), `1 Alcard <version>` when a reserve exists, and **FAT recovery**. The U-Boot backend uses an empty suffix for entry 0 and suffix `2` for entry 1. F/X, Enter and the countdown keep their usual behavior. Selecting the reserve applies to this boot.
 
-The script passes the firmware DT and boot arguments, followed by the selected entry's `rootflags=rw`, release ID, `ostree=` path and the `alcard.boot=ostree` marker. The Alpine initramfs mounts ext4, runs `ostree-prepare-root`, preserves its mounts and hands control to BusyBox init and OpenRC. The deployment exposes read-only `/usr` and shared `/var` and `/home`.
+The script passes the firmware DT and boot arguments, followed by the selected entry's `rootflags=rw`, release ID, `ostree=` path and the `alcard.boot=ostree` marker. The Alpine initramfs mounts ext4, runs `ostree-prepare-root`, preserves its mounts and hands control to BusyBox init and OpenRC. The deployment exposes read-only `/usr` and shared `/var` and `/home`. The initramfs makes the shared ext4 boot directory visible at `/boot` before starting OpenRC. This supplies the boot entries that libostree 2026.4 normally mounts through its systemd generator.
 
 On an atomic installation, run `apk-ostree status` to see which release is running and which will boot by default. The number is the U-Boot menu entry. After selecting the reserve once, entry `1` shows `[booted]` and entry `0` shows `[default]`. The `pending` and `rollback` flags come from OSTree. When the reserve is running, OSTree can mark the existing default as pending even without a newly downloaded release. The client reads the OSTree inventory and matches each menu entry to its checkout by stateroot, commit and serial. For scripts, `apk-ostree status --json` returns schema version 1 with the boot mode and deployments. Each deployment reports its version, checksum, serial, menu entry (null when absent), and separate booted, default, pending, rollback and staged flags. On a conventional boot the client reports `conventional` and an empty list. For the signed base, deployment digest, per-deployment `LayeredPackages`, factory marker and transaction progress, see the [client reference](apk-ostree.md).
 
@@ -96,9 +96,32 @@ The root filesystem's `/etc/fstab` contains:
 LABEL=ALCARDROOT / ext4 rw,noatime 0 1
 ```
 
-FAT is unmounted during ordinary operation. APK stages kernel files in `/boot` on ROOT. The image builder copies a matched pair into the ABI directory and into FAT. An APK upgrade alone does not refresh either boot copy. U-Boot updates require a separately verified candidate, a one-shot boot and explicit promotion. Automatic activation, deployment rollback and power-loss recovery during updates remain open.
+FAT is unmounted during ordinary operation. APK stages kernel files in `/boot` on ROOT. The image builder copies a matched pair into the ABI directory and into FAT. An APK upgrade alone does not refresh either boot copy. The standard v5 updater first boots the candidate once. Direct recovery keeps its factory kernel and initramfs on FAT. Recovery from interrupted FAT writes still needs testing on a spare card.
 
-To test a replacement U-Boot binary, keep the active FAT files and the direct recovery copy. Stage the candidate under a new filename, verify its hash, and set that filename as `kernel=` in a temporary copy of the active configuration named `tryboot.txt`. After syncing and unmounting FAT, use `vcmailbox` from Alpine’s `raspberrypi-utils-vcmailbox` as administrator. Run `vcmailbox 0x00038064 4 0 1`, then `vcmailbox 0x00030064 4 0 0`. Check that the response value is `0x00000001` before a clean reboot. After login, check the U-Boot version, selected payload and ROOT with the commands below. Promote the tested filename in `config.txt` only after a successful trial, then restore the direct configuration in `tryboot.txt`. A failed trial can be left by cycling power.
+## Updating U-Boot on standard v5
+
+Install the signed `alcard-bootctl` APK through the normal OS update. Open **Settings → System → Bootloader**, or use the following commands. Settings uses the same CLI and administrative authorization. Lite reports direct firmware boot.
+
+Atomic Settings offers **System updates → Install, reboot later** and **Install and reboot**. Both actions resolve the OS and its layered APKs, then prepare the U-Boot payload from the signed base of the next deployment on standard v5. A bootloader-only change uses the same actions. On Atomic, the Hello administrator can read FAT slot status through the read-only `BootStatus` method on `org.alcard.ApkOstree1` without a password. The service uses the same account authorization as the update command. Preparation writes the inactive FAT slot and arms a one-shot trial. The boot service checks the selected deployment, bundle, firmware version and menu receipt before confirming the new default. A fallback retains the previous default. The separate U-Boot page remains available for inspection, manual trials and cancellation. Flatpak applications keep their own update mechanism.
+
+On a standard v5 upgraded from 3.24 to `3.25.0-rc1`, the firmware can still load the old `bcm2710-rpi-cm0.dtb` from FAT. The board can reach tty and accept the password, while labwc exits with `Couldn't get V3D IDENT0`. Inspect `tr "\000" "\n" </proc/device-tree/soc/v3d@7ec00000/compatible` and the driver link at `/sys/bus/platform/devices/3fc00000.v3d/driver`. Kernel 6.18.66 expects `brcm,bcm2835-v3d`. The old FAT tree supplies `brcm,vc4-v3d`. Entry 1 provides the 3.24 reserve. The U-Boot slot status covers the loader, boot script and menu. The firmware reads this DTB separately. On the affected card, replacing only this file with the copy from the signed 3.25 Shell base restored Graphics and GLES rendering on the next boot. Both retained 6.18.66 VC4 drivers also match the new name.
+
+In the updated standard-v5 boot script both normal Atomic entries use a RAM copy of the firmware tree. For the known CM0 V3D node it carries both driver match strings, `brcm,bcm2835-v3d` and `brcm,vc4-v3d`. The change preserves the board overlays and the original DTB for direct FAT recovery. On a card with the old DTB use **System updates** or `apk-ostree system-update` to prepare the boot script with the OS. After the trial, inspect the two strings above and run a graphical login.
+
+The packaged script passed a QEMU handoff check with each input binding. On a standard v5 with the updated FAT DTB, the rc2 trial confirmed slot B, Linux received both bindings and the operator reached the Shell desktop. GLES reported `VC4 V3D 2.1`. A physical trial starting with the original FAT DTB remains open.
+
+```sh
+alcard-bootctl status
+alcard-bootctl status --json
+doas alcard-bootctl stage
+doas alcard-bootctl trial --reboot
+# After the trial menu and a normal Linux login
+doas alcard-bootctl confirm
+```
+
+The signed utility embeds SHA-256 hashes derived from the verified Alpine U-Boot APK, the signed board APK and the dispatcher built with it. Stage verifies the installed files offline and reads back the inactive FAT slot. The dispatcher loads the original script for factory boots and the selected slot’s script and menu for managed boots. In the CLI, `apk-ostree upgrade` stages the OS and `apk-ostree system-update` also prepares the bootloader when needed. The FAT slots are independent of OSTree menu entries 0 and 1.
+
+Use `trial` without `--reboot` to arm the next restart. Confirmation requires the firmware tryboot flag from this boot, a matching U-Boot version, bundle and menu receipt, normal Linux boot and intact staged files. It changes the default selector and restores the direct recovery configuration. After a hung trial, cycle power and boot the previous default. Use `doas alcard-bootctl cancel` to clear the trial and restore direct recovery. A single FAT partition still needs spare-card testing under power loss, especially during selector replacement. Inspect firmware and kernel evidence with:
 
 ```sh
 tr -d '\000' </proc/device-tree/chosen/u-boot,version; echo
