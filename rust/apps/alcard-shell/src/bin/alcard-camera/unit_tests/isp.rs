@@ -28,13 +28,9 @@ fn shutter_retains_the_displayed_exposure_across_later_frames_and_close() {
     let frame = still::isp_frame(settings, photo, &pixels);
     assert_eq!(frame.preview.width(), 256);
     let rgb = if original_luma == 16 { 0 } else { 255 };
-    assert!(frame
-        .preview
-        .data()
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .all(|p| p == [rgb, rgb, rgb, 255]));
+    let (pixels, remainder) = frame.preview.data().as_chunks::<4>();
+    assert!(remainder.is_empty());
+    assert!(pixels.iter().all(|&pixel| pixel == [rgb, rgb, rgb, 255]));
     let (_, later) = next_pair(&mut streams);
     assert_ne!(later.copy_i420(410, 308).unwrap()[0], original_luma);
     drop(streams);
