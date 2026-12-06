@@ -31,6 +31,10 @@ git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/Alcard
 
 Оба APK проекта `apk-ostree` используют ревизию из `workspace.metadata.apk-ostree.revision`. Для сборки из отдельного клона задайте в подготовленной среде Alpine aarch64 его абсолютный путь в `ALCARD_APK_OSTREE_SOURCE`. Из каталога Alcard выполните `bash scripts/build-shell-apk.sh build apk-ostree` для клиента, демона и служебных файлов, затем `bash scripts/build-ostree-oci.sh build` для транспорта. По умолчанию оба сборщика используют снимок исходников в Alcard. Рецепт OCI сверяет SHA-512 закреплённого архива bootc, исходника исполняемого файла и патчей и использует Cargo.lock из upstream. При сборке Atomic-образа укажите в той же переменной путь к клону, доступный внутри контейнера сборщика образа. Тогда сборщик образа и клиент возьмут из одного клона [патч mkinitfs](../../rust/apps/apk-ostree/data/initramfs-init.patch).
 
+## Отдельный репозиторий APK
+
+[Ревизия alcairn-aports](../../packaging/alcairn-aports.rev) фиксирует отдельные рецепты Alpine для шести пакетов приложений, OCI-помощника и публичных ключей. Из этого клона выполните `python3 prepare-sources.py /path/to/source-repositories` для подготовки локальных архивов. Каждый APKBUILD приложения проверяет архив исходников из Git и собирает release-бинарники с зафиксированным Cargo.lock. Например, в подготовленном сборщике aarch64 для Camera выполните `abuild -C alcairn/alcard-camera -P "$out"`, задав в `out` абсолютный путь к каталогу вывода. Репозиторий с подписанным индексом окажется в `$out/alcairn/aarch64`. Текущий сборщик образа Cardputer использует описанный ниже репозиторий пакетов Alcard.
+
 ## Текущие версии исходных рецептов
 
 [Файлы APKBUILD](../../packaging/apk/) определяют `pkgver`, `pkgrel`, зависимости и владение файлами. [package_metadata.py](../../tools/package_metadata.py) читает объявления без выполнения рецептов; сборщики и верификаторы используют этот общий инструмент. Перечень ниже описывает ответственность исходных пакетов. Версия рецепта сама по себе не подтверждает принятый бинарный релиз.

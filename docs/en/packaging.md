@@ -31,6 +31,10 @@ The graphical polkit agent revision is pinned in `workspace.metadata.alcard-polk
 
 Both `apk-ostree` packages use the project revision in `workspace.metadata.apk-ostree.revision`. To build from a standalone checkout in the prepared Alpine aarch64 builder, set `ALCARD_APK_OSTREE_SOURCE` to its absolute path. From Alcard run `bash scripts/build-shell-apk.sh build apk-ostree` for the client, daemon and runtime files, then `bash scripts/build-ostree-oci.sh build` for the optional transport. Without the variable both workers use the source snapshot in Alcard. The OCI recipe verifies the pinned bootc archive, entry point and patches with SHA-512 and uses the upstream Cargo.lock. Set the same variable to a path visible inside the image builder container when composing an Atomic image. The image builder and the client then use the same checkout for the [mkinitfs patch](../../rust/apps/apk-ostree/data/initramfs-init.patch).
 
+## Independent APK repository
+
+The [alcairn-aports revision](../../packaging/alcairn-aports.rev) selects the standalone Alpine recipes for the six application packages, the OCI helper and the public keys. From that checkout run `python3 prepare-sources.py /path/to/source-repositories` to generate the local archives. Each application APKBUILD verifies its Git archive and builds the release binaries with the committed Cargo.lock. In a prepared aarch64 builder, use `abuild -C alcairn/alcard-camera -P "$out"` for Camera, with `out` set to an absolute output directory. The repository and signed index are under `$out/alcairn/aarch64`. The current Cardputer image builder uses the Alcard package repository described below.
+
 ## Current source versions
 
 The [APKBUILD files](../../packaging/apk/) are the authority for `pkgver`, `pkgrel`, dependencies and file ownership. [package_metadata.py](../../tools/package_metadata.py) reads declarations without executing the recipes; builders and verifiers use this shared reader. The package inventory below describes source responsibilities. A source recipe version alone does not establish an accepted binary release.
