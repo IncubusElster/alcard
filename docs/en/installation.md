@@ -180,6 +180,6 @@ Use the current CI result for the source and package set being installed. Instal
 ## Source map
 
 - [CLI and Hello](../../rust/apps/alcard-settings/src/main.rs), [firstboot apply boundary](../../rust/apps/alcard-settings/src/firstboot.rs).
-- [Provisioning and mode finalization](../../rust/apps/alcard-setupd/src/apply.rs), [session runtime validation](../../rust/crates/alcard-setup-protocol/src/session_runtime.rs).
+- [Provisioning and mode finalization](../../rust/apps/alcard-setupd/src/apply.rs), [session runtime validation](../../rust/hello/alcard-setup-protocol/src/session_runtime.rs).
 - [tty1 dispatcher](../../scripts/hello/tty1-dispatch), [firstboot launcher](../../scripts/hello/firstboot-init), [fixed session dispatcher](../../scripts/hello/start-session).
 - [Graphics launcher](../../scripts/wayland/shell-session), [supervisor](../../scripts/wayland/session-client), [Minimal launcher](../../scripts/wayland/wayland-session).

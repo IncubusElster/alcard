@@ -60,7 +60,7 @@ Graphics использует **labwc/wlroots с GLES2 на обычной v5 и
 
 | Область | Внутренние обязанности |
 | --- | --- |
-| [Состояние Hello](../../rust/crates/alcard-setup-core/src/lib.rs) | `input.rs` отвечает за редактирование/переходы, `view.rs` — за строки/софт-клавиши, а `request.rs` проверяет и сериализует отдельный запрос с учётными данными |
+| [Состояние Hello](../../rust/hello/alcard-setup-core/src/lib.rs) | `input.rs` отвечает за редактирование/переходы, `view.rs` — за строки/софт-клавиши, а `request.rs` проверяет и сериализует отдельный запрос с учётными данными |
 | [Общие настройки](../../rust/crates/alcard-settings-core/src/settings.rs) | Публичные типы строк/действий; `settings/inventory.rs` читает состояние, `settings/operation.rs` проверяет и выполняет операции, а `settings/services.rs` содержит ограниченные адаптеры служб |
 | [Backend настройки](../../rust/apps/alcard-setupd/src/main.rs) | `apply.rs` отвечает за provisioning первого запуска, `settings.rs` — за allowlist обычных настроек, а `system_config.rs` предоставляет общие операции записи конфигурации |
 | [Модель Shell](../../rust/apps/alcard-shell/src/model.rs) | Общее состояние/навигация; поведение приложений, уведомлений и быстрых настроек находится в приватных модулях `model/` |

@@ -7,7 +7,7 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-alcard-setup-protocol = { path = "../../crates/alcard-setup-protocol" }
+alcard-setup-protocol = { path = "../../hello/alcard-setup-protocol" }
 serde_json = "1.0.154"
 libc = "0.2.191"
 serde = { version = "1.0.229", features = ["derive"] }

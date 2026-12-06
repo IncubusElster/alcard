@@ -180,6 +180,6 @@ Serial firstboot runner QEMU использует `ttyAMA0`: после Hello di
 ## Карта исходников
 
 - [CLI и Hello](../../rust/apps/alcard-settings/src/main.rs), [граница firstboot apply](../../rust/apps/alcard-settings/src/firstboot.rs).
-- [Настройка системы и завершение режима](../../rust/apps/alcard-setupd/src/apply.rs), [проверка session runtime](../../rust/crates/alcard-setup-protocol/src/session_runtime.rs).
+- [Настройка системы и завершение режима](../../rust/apps/alcard-setupd/src/apply.rs), [проверка session runtime](../../rust/hello/alcard-setup-protocol/src/session_runtime.rs).
 - [Dispatcher tty1](../../scripts/hello/tty1-dispatch), [firstboot launcher](../../scripts/hello/firstboot-init), [фиксированный dispatcher сессии](../../scripts/hello/start-session).
 - [Graphics launcher](../../scripts/wayland/shell-session), [supervisor](../../scripts/wayland/session-client), [Minimal launcher](../../scripts/wayland/wayland-session).

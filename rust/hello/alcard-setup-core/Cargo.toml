@@ -7,8 +7,8 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-alcard-input = { path = "../alcard-input" }
-alcard-l10n = { path = "../alcard-l10n" }
+alcard-input = { path = "../../crates/alcard-input" }
+alcard-l10n = { path = "../../crates/alcard-l10n" }
 zeroize = "1.9.2"
 alcard-setup-protocol = { path = "../alcard-setup-protocol" }
 serde = { version = "1.0.229", features = ["derive"] }

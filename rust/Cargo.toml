@@ -5,8 +5,8 @@ members = [
     "crates/alcard-settings-core",
     "crates/alcard-l10n",
     "crates/alcard-lock-state",
-    "crates/alcard-setup-core",
-    "crates/alcard-setup-protocol",
+    "hello/alcard-setup-core",
+    "hello/alcard-setup-protocol",
     "apps/alcard-setupd",
     "apps/alcard-settings",
     "apps/alcard-filechooser",
@@ -19,3 +19,6 @@ edition = "2021"
 rust-version = "1.96"
 license = "GPL-3.0-or-later"
 version = "0.1.0"
+
+[workspace.metadata.alcairn-libs]
+revision = "1f300cfe30bf0db636458c219e7abb087abff793"

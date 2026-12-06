@@ -60,7 +60,7 @@ Graphics uses **labwc/wlroots with GLES2 on standard v5 and Pixman when the boar
 
 | Area | Internal responsibilities |
 | --- | --- |
-| [Hello state](../../rust/crates/alcard-setup-core/src/lib.rs) | `input.rs` owns editing/transitions, `view.rs` owns rows/softkeys, and `request.rs` validates and serializes the separate credential request |
+| [Hello state](../../rust/hello/alcard-setup-core/src/lib.rs) | `input.rs` owns editing/transitions, `view.rs` owns rows/softkeys, and `request.rs` validates and serializes the separate credential request |
 | [Shared settings](../../rust/crates/alcard-settings-core/src/settings.rs) | Public row/action types; `settings/inventory.rs` reads state, `settings/operation.rs` validates and runs operations, and `settings/services.rs` contains bounded service adapters |
 | [Setup backend](../../rust/apps/alcard-setupd/src/main.rs) | `apply.rs` owns firstboot provisioning, `settings.rs` owns the installed-settings allowlist, and `system_config.rs` provides shared configuration writes |
 | [Shell model](../../rust/apps/alcard-shell/src/model.rs) | Shared state/navigation with application, notification and quick-settings behavior in private `model/` modules |

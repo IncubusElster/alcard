@@ -2,9 +2,22 @@
 
 **Language:** English · [Русский](../ru/packaging.md)
 
-> Scope: current source tree · Updated: 2026-12-04
+> Scope: current source tree · Updated: 2026-12-06
 
 Alcard uses Alpine APK for image construction and installed software. The 21 recipes comprise six hardware/BSP/board packages, eleven user/session packages, two Atomic deployment packages and the shared `alcard-keys` and `alcard-bootctl` packages. Each image selects one board profile. Alpine supplies additional dependencies.
+
+## Shared Rust sources
+
+Alcard builds from a snapshot of `alcairn-libs`. The [workspace manifest](../../rust/Cargo.toml) records the Git revision in `workspace.metadata.alcairn-libs.revision`. The [shared crate directory](../../rust/crates/) matches `rust/crates` at that revision. Console applications use input, localization, Settings and lock state. Graphical applications use the separate UI workspace. The [Hello crates](../../rust/hello/) belong to the setup frontend and backend.
+
+When importing a library change, fetch the pinned revision from the library repository, then compare the source and artwork used by the build. To compare committed snapshots, run this from the Alcard repository root.
+
+```sh
+rev=$(python3 -c 'import tomllib; print(tomllib.load(open("rust/Cargo.toml","rb"))["workspace"]["metadata"]["alcairn-libs"]["revision"])')
+git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/AlcardPixel-Regular.hex assets/icons/outline assets/icons/solid assets/icons/status
+```
+
+A clean Alcard checkout includes the snapshot for offline builds. The standalone Camera repository pins the same library revision as a Git submodule.
 
 ## Current source versions
 

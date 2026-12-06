@@ -10,8 +10,8 @@ version.workspace = true
 alcard-settings-core = { path = "../../crates/alcard-settings-core", features = ["pairing"] }
 alcard-input = { path = "../../crates/alcard-input" }
 alcard-l10n = { path = "../../crates/alcard-l10n" }
-alcard-setup-core = { path = "../../crates/alcard-setup-core" }
-alcard-setup-protocol = { path = "../../crates/alcard-setup-protocol" }
+alcard-setup-core = { path = "../../hello/alcard-setup-core" }
+alcard-setup-protocol = { path = "../../hello/alcard-setup-protocol" }
 ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm"] }
 crossterm = "=0.29.0"
 unicode-width = "0.2.3"

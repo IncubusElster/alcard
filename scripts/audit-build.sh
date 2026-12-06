@@ -55,7 +55,7 @@ required = [
     "tools/test-session-client.py", "tools/test-audio-session.py",
     "packaging/apk/alcard-shell/APKBUILD", "packaging/apk/alcard-polkit-agent/APKBUILD",
     "packaging/apk/alcard-lock/APKBUILD", "packaging/apk/alcard-desktop-shell/APKBUILD",
-    "rust/crates/alcard-setup-protocol/src/session_runtime.rs",
+    "rust/hello/alcard-setup-protocol/src/session_runtime.rs",
     "scripts/build-keyboard-zero.sh", "keyboard-zero/verify-keyboard.py",
     "keyboard-zero/layouts.json", "keyboard-zero/symbols/alcard",
     "scripts/build-hello.sh", "scripts/build-wayland-apk.sh",
