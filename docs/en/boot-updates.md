@@ -153,7 +153,7 @@ An enrolled standard v5 upgraded from rc5 to rc6 over the public channel and boo
 
 ## Image creation, identity, and verification
 
-Use the full [build guide](building.md) to prepare the build environment, signing keys, hardware APKs, and all eleven user/session APKs. With those prerequisites present, the profile-specific image commands are:
+Use the full [build guide](building.md) to prepare the build environment, signing keys, hardware APKs, and all twelve user/session APKs. With those prerequisites present, the profile-specific image commands are:
 
 ```sh
 bash build.sh image-check-v5

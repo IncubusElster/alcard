@@ -302,7 +302,10 @@ fn create_or_resume_user(username: &str, display_name: &str) -> io::Result<()> {
         // recovery, not unverified takeover of an existing account.
         atomic_write(state, format!("{username}\n").as_bytes(), 0o600)?;
     }
-    command("/usr/sbin/usermod", &["-a", "-G", "alcard-cap", username])
+    if Path::new("/usr/lib/udev/rules.d/99-alcard-cap.rules").try_exists()? {
+        command("/usr/sbin/usermod", &["-a", "-G", "alcard-cap", username])?;
+    }
+    Ok(())
 }
 
 fn language_name(lang: &alcard_setup_protocol::Language) -> &'static str {

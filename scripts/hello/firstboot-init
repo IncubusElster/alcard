@@ -9,8 +9,11 @@ if ! /usr/sbin/alcard-setupd --arm-firstboot; then
 fi
 # Ensure username and password are entered against US keyboard, regardless
 # of future layout preferences. Do not alter the layout selection stored in Hello.
-keymap=/usr/share/alcard/keyboard/console/us.bmap.gz
-[ -r "$keymap" ] || { echo "Missing Cardputer US keymap" >&2; exit 1; }
+keymap=/usr/share/bkeymaps/us/us.bmap.gz
+if [ -d /usr/share/alcard/keyboard/console ]; then
+    keymap=/usr/share/alcard/keyboard/console/us.bmap.gz
+fi
+[ -r "$keymap" ] || { echo "Missing US keymap" >&2; exit 1; }
 if [ "$tty" = tty1 ]; then
     gzip -dc "$keymap" | loadkmap
 fi

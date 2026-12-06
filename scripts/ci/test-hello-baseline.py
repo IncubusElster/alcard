@@ -393,7 +393,7 @@ class ReceiptTests(unittest.TestCase):
         self.write(self.repo / "rust/app.rs", "fn main() {}\n")
         tool = Path(__file__).resolve().parents[2] / "tools/package_metadata.py"
         self.write(self.repo / "tools/package_metadata.py", tool.read_text())
-        users = ("alcard-hello", "alcard-keyboard-zero", "alcard-fonts-console", "alcard-fonts-gui",
+        users = ("alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console", "alcard-fonts-gui",
                  "alcard-desktop-minimal", "alcard-shell", "alcard-polkit-agent", "alcard-lock",
                  "alcard-desktop-shell", "alcard-camera", "alcard-meshterm")
         for name in (*users, "alcard-kmods-rpi", *(f"extra-recipe-{index}" for index in range(5))):

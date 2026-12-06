@@ -112,6 +112,8 @@ def main():
         "/etc/alcard/bluetooth.conf": ("scripts/radios/bluetooth.conf", 0o644),
     }
     base_radio = {path for path in radio_assets if path.startswith("/etc/")}
+    cap_policy = {"/usr/lib/udev/rules.d/99-alcard-cap.rules", "/etc/modules-load.d/alcard-cap.conf"}
+    cap_owners = {path: [] for path in cap_policy}
     radio_owners = {name: [] for name in (radio_helper, *radio_assets)}
     for entry in re.split(r"\n\s*\n", database.read_text().strip()):
         fields = dict(line.split(":", 1) for line in entry.splitlines() if len(line) > 2 and line[1] == ":")
@@ -128,6 +130,8 @@ def main():
                     if directory == "usr/bin" and line[2:] in audio_owners:
                         audio_owners[line[2:]].append(fields["P"])
                     filename = "/" + directory.strip("/") + "/" + line[2:]
+                    if filename in cap_owners:
+                        cap_owners[filename].append(fields["P"])
                     if filename in radio_owners:
                         radio_owners[filename].append(fields["P"])
     catalog = Catalog(args.source)
@@ -174,7 +178,8 @@ def main():
            "Missing CAP access group")
     for name, source in (("/usr/lib/udev/rules.d/99-alcard-cap.rules", "99-alcard-cap.rules"),
                          ("/etc/modules-load.d/alcard-cap.conf", "alcard-cap.conf")):
-        ensure(owned(name, 0o644).read_bytes() == (args.source / "scripts/hello" / source).read_bytes(),
+        ensure(cap_owners[name] == ["alcard-setup-zero"] and
+               owned(name, 0o644).read_bytes() == (args.source / "packaging/apk/alcard-setup-zero" / source).read_bytes(),
                f"Incorrect CAP access policy: {name}")
     for binary in ("/usr/bin/alcard-settings", "/usr/sbin/alcard-setupd"):
         owned(binary, 0o700 if binary.endswith("setupd") else 0o755)

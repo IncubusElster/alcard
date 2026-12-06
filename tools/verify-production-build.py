@@ -19,7 +19,8 @@ BINARIES = {
 PACKAGES = {"camera": "alcard-camera", "hello": "alcard-hello", "shell": "alcard-shell",
             "polkit": "alcard-polkit-agent", "lock": "alcard-lock"}
 ASSETS = {
-    "hello": {"etc/alcard/bluetooth.conf", "etc/dbus-1/system-services/org.bluez.service",
+    "hello": {*(f"usr/share/alcard/themes/{name}.toml" for name in ("classic", "emerald", "graphite")),
+              "etc/alcard/bluetooth.conf", "etc/dbus-1/system-services/org.bluez.service",
               "usr/share/applications/alcard-settings.desktop", "usr/libexec/alcard/tty1-dispatch", "usr/libexec/alcard/firstboot-init",
               "usr/libexec/alcard/battery-guard", "etc/init.d/alcard-battery", "etc/runlevels/default/alcard-battery",
               "usr/libexec/alcard/start-session", "etc/profile.d/alcard-user-dirs.sh", "etc/greetd/alcard.toml", "etc/pam.d/alcard-greetd"},

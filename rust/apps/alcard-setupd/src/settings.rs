@@ -3,6 +3,7 @@
 use crate::failure::invalid;
 use crate::system_config::{
     atomic_write, check_alpine, command, ntp_service, set_language, set_layouts, set_timezone,
+    KeyboardMaps,
 };
 use std::{
     fs::{self, OpenOptions},
@@ -72,10 +73,8 @@ pub(crate) fn apply(key: &str, value: &str) -> io::Result<()> {
                 return Err(invalid("layout_not_selected"));
             }
             let out = Command::new("/bin/gzip")
-                .args([
-                    "-dc",
-                    &format!("/usr/share/alcard/keyboard/console/{value}.bmap.gz"),
-                ])
+                .arg("-dc")
+                .arg(KeyboardMaps::installed().console(value))
                 .output()?;
             if !out.status.success() {
                 return Err(invalid("keymap_unavailable"));

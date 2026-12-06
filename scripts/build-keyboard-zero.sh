@@ -69,6 +69,11 @@ PY
   )
   [[ -s "$result" ]] || fail 'Signed keyboard APK missing'
   echo "==> Built: $result"
+  local companion="$LOCAL/work/aports/alcard/alcard-setup-zero"
+  mkdir -p "$companion"
+  cp "$ROOT/packaging/apk/alcard-setup-zero/"* "$companion/"
+  (cd "$companion" && REPODEST="$LOCAL/packages" abuild -d)
+  [[ -s "$REPO/$(alcard_package filename alcard-setup-zero)" ]] || fail 'Signed Cardputer setup APK missing'
 }
 case "${1:-}" in
 check) check ;;

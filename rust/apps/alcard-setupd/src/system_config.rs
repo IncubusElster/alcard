@@ -64,18 +64,49 @@ pub(crate) fn set_language(lang: &str) -> io::Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum KeyboardMaps {
+    Alpine,
+    Cardputer,
+}
+
+impl KeyboardMaps {
+    pub(crate) fn installed() -> Self {
+        if Path::new("/usr/share/alcard/keyboard/console").is_dir() {
+            Self::Cardputer
+        } else {
+            Self::Alpine
+        }
+    }
+
+    pub(crate) fn console(self, layout: &str) -> PathBuf {
+        match self {
+            Self::Alpine => Path::new("/usr/share/bkeymaps").join(layout),
+            Self::Cardputer => PathBuf::from("/usr/share/alcard/keyboard/console"),
+        }
+        .join(format!("{layout}.bmap.gz"))
+    }
+
+    fn xkb(self, layouts: &[&str]) -> (String, String) {
+        match self {
+            Self::Alpine => (layouts.join(","), String::new()),
+            Self::Cardputer => (vec!["alcard"; layouts.len()].join(","), layouts.join(",")),
+        }
+    }
+}
+
 pub(crate) fn set_layouts(layouts: &[&str]) -> io::Result<()> {
     // US is mandatory, first, and remains the console's boot layout.
     if layouts.first() != Some(&"us") {
         return Err(invalid("original_us_required"));
     }
-    let installed = Path::new("/usr/share/alcard/keyboard/console");
+    let maps = KeyboardMaps::installed();
     for layout in layouts {
-        if !installed.join(format!("{layout}.bmap.gz")).is_file() {
+        if !maps.console(layout).is_file() {
             return Err(invalid("selected_alcard_keymap_unavailable"));
         }
     }
-    let keymap = fs::read(installed.join("us.bmap.gz"))?;
+    let keymap = fs::read(maps.console("us"))?;
     fs::create_dir_all("/etc/keymap")?;
     atomic_write(Path::new("/etc/keymap/alcard.bmap.gz"), &keymap, 0o644)?;
     if !Path::new("/etc/init.d/loadkmap").is_file() {
@@ -97,10 +128,7 @@ pub(crate) fn set_layouts(layouts: &[&str]) -> io::Result<()> {
     // Generated env contains only strictly validated enum-derived identifiers.
     // The session script must opt in to reading this after graphical packaging.
     fs::create_dir_all("/etc/alcard")?;
-    let groups = std::iter::repeat_n("alcard", layouts.len())
-        .collect::<Vec<_>>()
-        .join(",");
-    let variants = layouts.join(",");
+    let (groups, variants) = maps.xkb(layouts);
     let options = if layouts.len() > 1 {
         "grp:alt_shift_toggle"
     } else {
@@ -134,3 +162,7 @@ pub(crate) fn ntp_service() -> io::Result<&'static str> {
         .find(|s| Path::new("/etc/init.d").join(s).is_file())
         .ok_or_else(|| invalid("ntp_service_required"))
 }
+
+#[cfg(test)]
+#[path = "unit_tests/keyboard_maps.rs"]
+mod keyboard_tests;

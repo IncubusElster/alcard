@@ -82,7 +82,7 @@ if [action.get("name") for action in rule.findall("action")] != ["MoveToOutput",
 # Both images must install the same explicit session roots, including the
 # graphical profiles. The package reader validates current exact recipe pins.
 if set(GROUPS["session-roots"]) != {
-        "alcard-hello", "alcard-keyboard-zero", "alcard-fonts-console",
+        "alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console",
         "alcard-desktop-minimal", "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"}:
     raise SystemExit("Full-image package group changed")
 for name in ("build-image-zero.sh", "build-qemu-hello-aarch64.sh"):
@@ -103,8 +103,10 @@ if set(match.group(1).split()) & {"greetd", "greetd-agreety", "labwc", "foot"}:
 keyboards = json.loads((root/"keyboard-zero/layouts.json").read_text())
 if set(keyboards["layouts"]) != {"us", "ru", "es", "de"}:
     raise SystemExit("Keyboard layout catalog mismatch")
-if catalog["alcard-keyboard-zero"].pin not in catalog["alcard-hello"].dependencies:
-    raise SystemExit("Hello must depend on Cardputer keyboard APK")
+if any(dep.startswith(("alcard-keyboard-zero", "alcard-setup-zero")) for dep in catalog["alcard-hello"].dependencies):
+    raise SystemExit("Cardputer packages belong to the image profile")
+if catalog["alcard-keyboard-zero"].pin not in catalog["alcard-setup-zero"].dependencies:
+    raise SystemExit("Cardputer setup requires the matching keyboard APK")
 # Shell owns its control clients; Graphics owns the user audio stack. Minimal
 # and Console must not acquire this stack solely for Shell controls.
 shell_recipe = (root/"packaging/apk/alcard-shell/APKBUILD").read_text()

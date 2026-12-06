@@ -4,7 +4,7 @@
 
 > Scope: current source tree · Updated: 2026-12-06
 
-Alcard uses Alpine APK for image construction and installed software. The 21 recipes comprise six hardware/BSP/board packages, eleven user/session packages, two Atomic deployment packages and the shared `alcard-keys` and `alcard-bootctl` packages. Each image selects one board profile. Alpine supplies additional dependencies.
+Alcard uses Alpine APK for image construction and installed software. The 22 recipes comprise six hardware/BSP/board packages, twelve user/session packages, two Atomic deployment packages and the shared `alcard-keys` and `alcard-bootctl` packages. Each image selects one board profile. Alpine supplies additional dependencies.
 
 ## Shared Rust sources
 
@@ -18,6 +18,10 @@ git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/Alcard
 ```
 
 A clean Alcard checkout includes the snapshot for offline builds. The standalone Camera repository pins the same library revision as a Git submodule.
+
+The standalone Settings and Hello repository builds `alcard-settings` and `alcard-setupd` against its pinned `alcairn-libs` submodule. In a prepared Alpine aarch64 builder, set `ALCARD_HELLO_SOURCE` to the absolute path of a recursive checkout when running `bash scripts/build-hello.sh build`. The Alcard checkout supplies the recipe and signing tools. Without the override the builder uses its included source snapshot.
+
+The `alcard-hello` APK uses Alpine console maps and standard XKB layouts on systems without a board keyboard. The Cardputer image installs `alcard-setup-zero` and its keyboard package. It retains the board maps, XKB variants and CAP access for the provisioned account.
 
 ## Current source versions
 
@@ -44,6 +48,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-bsp-zero` | Dependency-only hardware bundle |
 | `alcard-board-zero-v5` | Standard v5 active boot configuration |
 | `alcard-board-zero-v5-lite` | Alternative v5 Lite boot configuration |
+| `alcard-setup-zero` | Cardputer CAP group, udev rules and kernel module configuration; selects the board keyboard |
 | `alcard-keyboard-zero` | US/RU/ES/DE XKB and console layout data |
 | `alcard-fonts-console` | Regular/Bold PSF2 console fonts |
 | `alcard-fonts-gui` | Regular/Bold TTF fonts for applications such as Foot |

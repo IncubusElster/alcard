@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=alcard-setup-zero
+pkgver=0.1.0
+pkgrel=0
+pkgdesc="Cardputer Zero expansion access and keyboard integration for Hello"
+url="https://github.com/IncubusElster/alcard"
+arch="noarch"
+license="GPL-3.0-or-later"
+depends="acl alcard-keyboard-zero=0.1.0-r0"
+install_if="alcard-hello alcard-keyboard-zero"
+replaces="alcard-hello<0.1.0-r31"
+install="$pkgname.pre-install"
+options="!check"
+source="99-alcard-cap.rules alcard-cap.conf"
+
+package() {
+    install -Dm644 "$srcdir/99-alcard-cap.rules" "$pkgdir/usr/lib/udev/rules.d/99-alcard-cap.rules"
+    install -Dm644 "$srcdir/alcard-cap.conf" "$pkgdir/etc/modules-load.d/alcard-cap.conf"
+}
+sha512sums="
+8cbdad9416a379abc8daeae4fe6b1c177e9d4fbb1b258b3b0dac1f7e08f3a5f992be43239d0ee1210358a08a7652aa329e34c483b824f5325c23b1689b4bdfc3  99-alcard-cap.rules
+ed3e56c0e523898ab4ee0c97e041243aec152e9475bb8a36bc65b6e950921d0a3cc72565fb6050e9c78f381766b8913e5abe097fdc0c1cd1dd461d41226c4799  alcard-cap.conf
+"

@@ -22,7 +22,7 @@ def rejected(root, message):
 
 def main():
     current = Catalog()
-    assert len(GROUPS["user"]) == len(set(GROUPS["user"])) == 11
+    assert len(GROUPS["user"]) == len(set(GROUPS["user"])) == 12
     with tempfile.TemporaryDirectory(prefix="alcard-package-metadata-") as directory:
         root = Path(directory)
         shutil.copytree(ROOT / "packaging/apk", root / "packaging/apk")

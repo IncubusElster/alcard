@@ -16,10 +16,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
-    "base": ("alcard-hello", "alcard-keyboard-zero", "alcard-fonts-console"),
+    "base": ("alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console"),
     "graphical": ("alcard-fonts-gui", "alcard-desktop-minimal"),
     "shell": ("alcard-meshterm", "alcard-camera", "alcard-shell", "alcard-polkit-agent", "alcard-lock", "alcard-desktop-shell"),
-    "session-roots": ("alcard-hello", "alcard-keyboard-zero", "alcard-fonts-console",
+    "session-roots": ("alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console",
                       "alcard-desktop-minimal", "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"),
 }
 GROUPS["user"] = GROUPS["base"] + GROUPS["graphical"] + GROUPS["shell"]

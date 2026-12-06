@@ -18,7 +18,7 @@ podman exec --user 0 alcard-arm64 apk add --upgrade \
 ALCARD_DEV_ROOT=0 bash build.sh all-v5
 ```
 
-Use `all-v5-lite` instead of `all-v5` for Lite. These commands build the hardware and all eleven user/session APKs sequentially, create the selected full image, and run offline verification of that image. They reuse source and Cargo caches but rebuild the current packages; they do not reuse the historical CI APK set as proof of a fresh build. A missing prerequisite is an error to resolve using the setup below.
+Use `all-v5-lite` instead of `all-v5` for Lite. These commands build the hardware and all twelve user/session APKs sequentially, create the selected full image, and run offline verification of that image. They reuse source and Cargo caches but rebuild the current packages; they do not reuse the historical CI APK set as proof of a fresh build. A missing prerequisite is an error to resolve using the setup below.
 
 The standard output is `.alcard-local/images/alcard-zero-v5-0.1.0.img`; Lite uses `alcard-zero-v5-lite-0.1.0.img`. Keep the adjacent manifest and checksum. [Installation](installation.md) contains the whole-card write commands. After writing and booting, ROOT grows to the card's available space automatically.
 
@@ -168,7 +168,7 @@ For a QEMU-only userland exercise, the next section is sufficient; the Cardputer
 
 The standard v5 profile build needs native aarch64 GCC, binutils and `mkimage` from `u-boot-tools`. The signed profile depends on `u-boot-raspberrypi` and supplies the boot script and pre-Linux menu. The image builder stages the primary ext4 and recovery FAT payloads. See [boot and recovery](boot-updates.md).
 
-## Build all eleven user/session packages
+## Build all twelve user/session packages
 
 Run these commands from the repository root on the host, as the normal user:
 
@@ -189,7 +189,7 @@ bash build.sh shell-apks
 bash build.sh shell-install-verify
 ```
 
-The first five build commands produce keyboard, console fonts, GUI fonts, minimal desktop and Hello. `meshterm-apk` builds the pinned MeshTerm client and its SPI extension. `shell-apks` adds Shell, Camera, polkit-agent, locker and the primary desktop session. These eleven packages are all required by the current full image builders; choosing Console is a firstboot action, not a separate image-build toggle.
+The first five build commands produce the keyboard and Cardputer setup packages, console fonts, GUI fonts, minimal desktop and Hello. `meshterm-apk` builds the pinned MeshTerm client and its SPI extension. `shell-apks` adds Shell, Camera, polkit-agent, locker and the primary desktop session. These twelve packages are all required by the current full image builders; choosing Console is a firstboot action, not a separate image-build toggle.
 
 Output is `.alcard-local/packages/alcard/aarch64/`, including architecture-independent packages stored in the aarch64 repository. The metadata commands in [packaging](packaging.md) show expected revisions and filenames directly from APKBUILD. `shell-install-verify` verifies signatures and performs a real isolated installation into `.alcard-local/session-install/rootfs/`, checking package ownership, permissions, AArch64/musl ELF, libraries and authentication helpers. It uses container root, not host root.
 
@@ -265,7 +265,7 @@ apk-ostree compose build-chunked-oci "$COMPOSE/repo" releases/custom "oci:$OCI_L
 
 The shared builder retains the world written by APK, including the unversioned `alcard-keys` entry. Only the selected board package is unpinned after installation. Atomic compose verifies the installed key package after pruning each profile and checks the release keys in each signed profile. The deep image verifier checks the keys in Classic and in the active Atomic deployment.
 
-Build the hardware packages, `alcard-keys` and the eleven user/session packages before building the Classic image:
+Build the hardware packages, `alcard-keys` and the twelve user/session packages before building the Classic image:
 
 ```sh
 bash build.sh image-check-v5

@@ -5,6 +5,12 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
+SOURCE="${ALCARD_HELLO_SOURCE:-$ROOT}"
+LIBS="$ROOT/rust/crates"
+if [[ -n "${ALCARD_HELLO_SOURCE:-}" ]]; then
+    SOURCE="$(cd -- "$SOURCE" && pwd -P)"
+    LIBS="$SOURCE/vendor/alcairn-libs/rust/crates"
+fi
 PKG=alcard-hello
 VER="$(alcard_package pkgver "$PKG")"
 WORK="$LOCAL/work/aports/alcard/$PKG"
@@ -32,20 +38,18 @@ check() {
         command -v "$cmd" >/dev/null || fail "Missing $cmd"
     done
     apk info -e alpine-sdk >/dev/null 2>&1 || fail "Install alpine-sdk"
-    [[ -s "$ROOT/rust/Cargo.toml" && -s "$ROOT/rust/Cargo.lock" ]] ||
+    [[ -s "$SOURCE/rust/Cargo.toml" && -s "$SOURCE/rust/Cargo.lock" ]] ||
         fail "Missing Rust workspace or Cargo.lock"
 
-    if ! grep -qx 'name = "zeroize"' "$ROOT/rust/Cargo.lock"; then
+    if ! grep -qx 'name = "zeroize"' "$SOURCE/rust/Cargo.lock"; then
         fail "Cargo.lock is stale: regenerate and commit rust/Cargo.lock with the supported toolchain before building; APK builds use --locked"
     fi
-    [[ -s "$LOCAL/packages/alcard/aarch64/$(alcard_package filename alcard-keyboard-zero)" ]] ||
-        fail "Build alcard-keyboard-zero first: ./build.sh keyboard"
     [[ -s "$ROOT/packaging/apk/$PKG/APKBUILD" ]] ||
         fail "Missing APKBUILD"
     for name in battery-guard alcard-battery.initd tty1-dispatch firstboot-init start-session alcard-greetd.toml alcard-settings.desktop; do
-        [[ -s "$ROOT/scripts/hello/$name" ]] || fail "Missing Hello asset: $name"
+        [[ -s "$SOURCE/scripts/hello/$name" ]] || fail "Missing Hello asset: $name"
     done
-    [[ -s "$ROOT/scripts/pam/alcard-greetd.alpine" ]] || fail 'Missing Alcard login PAM profile'
+    [[ -s "$SOURCE/scripts/pam/alcard-greetd.alpine" ]] || fail 'Missing Alcard login PAM profile'
 
     echo "==> $PKG build prerequisites OK"
 }
@@ -60,16 +64,16 @@ build() {
     export CARGO_HOME="$LOCAL/cargo-home/hello-aarch64-musl"
     export CARGO_TARGET_DIR="$LOCAL/cargo-target/hello-aarch64-musl"
     (
-        cd "$ROOT/rust"
+        cd "$SOURCE/rust"
         /usr/bin/cargo build --release --locked --bins --message-format=json-render-diagnostics \
             -p alcard-settings -p alcard-setupd |
             python3 "$ROOT/tools/verify-production-build.py" build hello "$CARGO_TARGET_DIR"
     )
 
     mkdir -p "$WORK" "$REPO"
-    cp "$ROOT/packaging/apk/$PKG/APKBUILD" "$ROOT/packaging/apk/$PKG/$PKG".post-{install,upgrade} "$WORK/"
+    cp "$ROOT/packaging/apk/$PKG/APKBUILD" "$ROOT/packaging/apk/$PKG/$PKG.post-upgrade" "$WORK/"
 
-    python3 - "$ROOT" "$WORK/$PKG-$VER.tar.gz" "$PKG-$VER" "$CARGO_TARGET_DIR" <<'PY'
+    python3 - "$SOURCE" "$WORK/$PKG-$VER.tar.gz" "$PKG-$VER" "$CARGO_TARGET_DIR" "$LIBS" <<'PY'
 import gzip
 import io
 import pathlib
@@ -90,14 +94,13 @@ files = {
     "battery-guard": root / "scripts/hello/battery-guard",
     "alcard-battery.initd": root / "scripts/hello/alcard-battery.initd",
     "firstboot-init": root / "scripts/hello/firstboot-init",
-    "99-alcard-cap.rules": root / "scripts/hello/99-alcard-cap.rules",
-    "alcard-cap.conf": root / "scripts/hello/alcard-cap.conf",
     "alcard-user-dirs.sh": root / "scripts/hello/alcard-user-dirs.sh",
     "start-session": root / "scripts/hello/start-session",
     "alcard-greetd.toml": root / "scripts/hello/alcard-greetd.toml",
     "alcard-greetd.pamd": root / "scripts/pam/alcard-greetd.alpine",
 }
-for palette in (root / "rust/crates/alcard-settings-core/themes").glob("*.toml"):
+for name in ("classic", "emerald", "graphite"):
+    palette = pathlib.Path(sys.argv[5]) / "alcard-settings-core/themes" / f"{name}.toml"
     files[f"themes/{palette.name}"] = palette
 with output.open("wb") as target:
     with gzip.GzipFile(fileobj=target, mode="wb", filename="", mtime=0) as gz:

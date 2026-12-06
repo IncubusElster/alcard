@@ -333,7 +333,7 @@ def validate_packages(root, expected_manifest):
     for build in ("login-build", "hello-build"):
         receipt = root / f"ci-login/evidence/{build}/artifact-hashes.log"
         require(sorted(receipt.read_text().splitlines()) == expected_ok,
-                f"{build} did not verify the same eleven APKs")
+                f"{build} did not verify the same APK set")
     installed = read_json(packages / "shell-install-hashes.json")
     require(installed.get("status") == "PASS" and set(installed.get("files", {})) == set(SHELL_FILES),
             "Shell installation hashes are missing or incomplete")
@@ -551,7 +551,7 @@ def main():
             summary = prepare_local(metadata, args.archive, args.baseline_dir, args.input_dir, repo)
         github_output(artifact_id=metadata["artifact"]["id"], baseline_source_sha=metadata["source_sha"])
         print(f"PASS: baseline {metadata['run_id']} preserves original exit "
-              f"{summary['original_result']['exit_code']}; verified eleven APKs for Hello only")
+              f"{summary['original_result']['exit_code']}; verified the APK set for Hello only")
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         parser.exit(1, f"ERROR: {error}\n")
 

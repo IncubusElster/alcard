@@ -430,4 +430,4 @@ for _ in range(100):
     time.sleep(.1)
 assert not alive, f'Installed session left live test-user processes: {alive}'
 PY
-printf '%s\n' 'PASS: eleven signed runtime APKs, clean rootfs installation and installed-session smoke.' >> "$EVIDENCE/manifest.txt"
+printf '%s\n' 'PASS: signed runtime APKs, clean rootfs installation and installed-session smoke.' >> "$EVIDENCE/manifest.txt"
