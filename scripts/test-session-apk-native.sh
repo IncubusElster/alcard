@@ -159,7 +159,7 @@ files = {
     '/usr/bin/alcard-shell': (release / 'alcard-shell', 'alcard-shell', 0o755),
     '/usr/libexec/alcard/alcard-filechooser': (release / 'alcard-filechooser', 'alcard-filechooser', 0o755),
     '/usr/libexec/alcard/alcard-radio-helper': (release / 'alcard-radio-helper', 'alcard-radio-helper', 0o755),
-    '/usr/share/polkit-1/actions/org.alcard.radio.policy': (source / 'scripts/radios/org.alcard.radio.policy', 'org.alcard.radio.policy', 0o644),
+    '/usr/share/polkit-1/actions/org.alcard.radio.policy': (source / 'rust/apps/alcard-shell/data/org.alcard.radio.policy', 'org.alcard.radio.policy', 0o644),
     '/etc/dbus-1/system-services/org.bluez.service': (source / 'scripts/radios/org.bluez.service', 'org.bluez.service', 0o644),
     '/etc/alcard/bluetooth.conf': (source / 'scripts/radios/bluetooth.conf', 'bluetooth.conf', 0o644),
 }

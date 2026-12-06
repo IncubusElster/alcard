@@ -6,6 +6,7 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
 PROFILE="${2:-all}"
+SHELL_APP="${ALCARD_SHELL_SOURCE:-$ROOT/rust/apps/alcard-shell}"
 case "$PROFILE" in apk-ostree|shell|camera|polkit|lock|session|all) ;; *) echo 'Expected apk-ostree|shell|camera|polkit|lock|session|all' >&2; exit 2 ;; esac
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
@@ -47,9 +48,7 @@ check() {
         done
         grep -Fq 'dbus>=1.16.2' "$ROOT/packaging/apk/alcard-shell/APKBUILD" ||
             fail 'Shell requires D-Bus with /etc/dbus-1/system-services precedence'
-        for asset in org.alcard.radio.policy org.bluez.service bluetooth.conf; do
-            [[ -s "$ROOT/scripts/radios/$asset" ]] || fail "Missing radio asset: $asset"
-        done
+        [[ -s "$SHELL_APP/data/org.alcard.radio.policy" ]] || fail 'Missing Shell radio policy'
     fi
     if [[ "$PROFILE" == session || "$PROFILE" == all ]]; then
         for dependency in pipewire wireplumber pipewire-pulse pipewire-alsa flock kanshi; do
@@ -78,16 +77,22 @@ build_one() {
     [[ ! -L "$work" ]] || fail "Refusing symlinked package work directory: $work"
     mkdir -p "$work" "$LOCAL/packages/alcard/aarch64"
     local manifest="$ROOT/rust/apps/$package/Cargo.toml"
-    local -a binaries=(--bins)
+    local -a binaries=(--bins) stage_args=()
     case "$profile" in
         session) manifest="$ROOT/rust/apps/alcard-filechooser/Cargo.toml"; binaries=(--bin alcard-filechooser) ;;
-        shell) binaries=(--bin alcard-shell --bin alcard-radio-helper) ;;
+        shell)
+            manifest="$SHELL_APP/Cargo.toml"
+            binaries=(--bin alcard-shell --bin alcard-radio-helper)
+            if [[ -n "${ALCARD_SHELL_SOURCE:-}" ]]; then
+                stage_args=(--shell-source "$SHELL_APP")
+            fi
+            ;;
     esac
     /usr/bin/cargo build --release --locked "${binaries[@]}" --message-format=json-render-diagnostics \
         --manifest-path "$manifest" |
         python3 "$ROOT/tools/verify-production-build.py" build "$profile" "$CARGO_TARGET_DIR"
     cp "$ROOT/packaging/apk/$package/APKBUILD" "$work/APKBUILD"
-    python3 "$ROOT/tools/stage-shell-apk.py" --root "$ROOT" --profile "$profile" \
+    python3 "$ROOT/tools/stage-shell-apk.py" --root "$ROOT" --profile "$profile" "${stage_args[@]}" \
         --target "$CARGO_TARGET_DIR" --output "$work/$package-$version.tar.gz"
     (
         cd "$work"

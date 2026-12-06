@@ -21,6 +21,8 @@ git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/Alcard
 
 Поле workspace `workspace.metadata.alcard-settings.revision` фиксирует ревизию отдельного репозитория Settings и Hello. Из этого репозитория собираются `alcard-settings` и `alcard-setupd` с закреплённым подмодулем `alcairn-libs`. В подготовленном Alpine aarch64 укажите абсолютный путь к рекурсивному клону в `ALCARD_HELLO_SOURCE` при запуске `bash scripts/build-hello.sh build`. Рецепт и средства подписи находятся в Alcard. По умолчанию сборщик использует включённый снимок исходников.
 
+Из отдельного репозитория Shell собираются `alcard-shell` и `alcard-radio-helper`. Его ревизия записана в `workspace.metadata.alcard-shell.revision`. Для упаковки в подготовленном Alpine aarch64 укажите абсолютный путь к рекурсивному клону в `ALCARD_SHELL_SOURCE` и выполните `bash scripts/build-shell-apk.sh build shell`. Сборщик берёт политику для управления радиоустройствами из клона, а значки — из закреплённого подмодуля `alcairn-libs`. По умолчанию используются снимки из Alcard.
+
 На системах без клавиатуры платы APK `alcard-hello` использует консольные раскладки Alpine и стандартные раскладки XKB. Образ Cardputer устанавливает `alcard-setup-zero` вместе с пакетом клавиатуры и сохраняет карты платы, варианты XKB и доступ созданного пользователя к CAP.
 
 ## Текущие версии исходных рецептов
@@ -97,12 +99,12 @@ Boot APK зависит от OpenRC и нужных на устройстве и
 | `alcard-fonts-console` | `/usr/share/kbd/consolefonts/AlcardPixel-*.psf` |
 | `alcard-fonts-gui` | `/usr/share/fonts/alcard/AlcardPixel-*.ttf` |
 | `alcard-desktop-minimal` | `/usr/libexec/alcard/wayland-session`, файлы резервного labwc и конфигурация Foot |
-| `alcard-shell` | `/usr/bin/alcard-shell`, `/usr/libexec/alcard/alcard-radio-helper`, политика polkit для радиоустройств |
+| `alcard-shell` | `/usr/bin/alcard-shell`, `/usr/libexec/alcard/alcard-radio-helper`, политика polkit для радиоустройств и значки Shell |
 | `alcard-polkit-agent` | `/usr/bin/alcard-polkit-agent` |
 | `alcard-lock` | `/usr/bin/alcard-lock`, `/etc/pam.d/alcard-lock` |
 | `alcard-camera` | Исполняемый файл камеры, ярлык, средство захвата, фильтр временных меток, настройки libcamera и правило доступа к DMA для активного сеанса |
 | `alcard-meshterm` | `/usr/bin/meshterm`, `/usr/bin/alcard-meshterm`, `meshterm.desktop`, `/usr/lib/alcard/meshterm`, `/usr/share/alcard/meshterm` |
-| `alcard-desktop-shell` | Основной сеанс и клиент Shell, контроль звуковых процессов, основная конфигурация labwc и соответствующие зависимости исполнения |
+| `alcard-desktop-shell` | Скрипты запуска сеанса Shell и его процессов, супервизор аудио, основная конфигурация labwc, диалог выбора файлов, его портал и регистрация в D-Bus, зависимости для работы сеанса |
 
 Пакет `alcard-hello` отвечает за интеграцию NetworkManager и BlueZ, которая сохраняется в Console. В Classic мастер Hello удаляет графические пакеты и графический вход для Console, а в Graphics и Graphics Minimal сохраняет оба графических набора. В Atomic Hello выбирает подписанный базовый профиль, профиль с Foot или с Shell. [Установка](installation.md) · [Безопасность](security.md)
 

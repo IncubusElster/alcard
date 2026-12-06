@@ -107,7 +107,7 @@ def main():
     audio_owners = {name: [] for name in audio_helpers}
     radio_helper = "/usr/libexec/alcard/alcard-radio-helper"
     radio_assets = {
-        "/usr/share/polkit-1/actions/org.alcard.radio.policy": ("scripts/radios/org.alcard.radio.policy", 0o644),
+        "/usr/share/polkit-1/actions/org.alcard.radio.policy": ("rust/apps/alcard-shell/data/org.alcard.radio.policy", 0o644),
         "/etc/dbus-1/system-services/org.bluez.service": ("scripts/radios/org.bluez.service", 0o644),
         "/etc/alcard/bluetooth.conf": ("scripts/radios/bluetooth.conf", 0o644),
     }

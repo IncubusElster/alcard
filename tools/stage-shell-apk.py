@@ -27,6 +27,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=pathlib.Path, required=True)
     parser.add_argument("--profile", choices=("apk-ostree", "shell", "camera", "polkit", "lock", "session"), required=True)
+    parser.add_argument("--shell-source", type=pathlib.Path, help="Standalone Shell checkout with its shared library submodule")
     parser.add_argument("--target", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
     args = parser.parse_args()
@@ -54,12 +55,14 @@ def main():
             for name in ("alcard-camera.png", "capture-clock.c", "pipeline", "still.yaml", "video.yaml", "alcard-camera.desktop", "70-alcard-camera.rules"):
                 files[name] = (args.root / "rust/apps/alcard-camera/data" / name, 0o755 if name == "pipeline" else 0o644)
         if args.profile == "shell":
-            icons = args.root / "assets/icons"
+            app = args.shell_source or args.root / "rust/apps/alcard-shell"
+            artwork_root = args.shell_source / "vendor/alcairn-libs" if args.shell_source else args.root
+            icons = artwork_root / "assets/icons"
             for path in icon_paths():
                 files[f"icons/{path}"] = (icons / path, 0o644)
             files["alcard-radio-helper"] = native_binary(args.target / "release/alcard-radio-helper")
             policy = "org.alcard.radio.policy"
-            files[policy] = (args.root / "scripts/radios" / policy, 0o644)
+            files[policy] = (app / "data" / policy, 0o644)
         if args.profile == "lock":
             files["alcard-lock.pamd"] = (args.root / "scripts/pam/alcard-lock.alpine", 0o644)
     if args.output.is_symlink():

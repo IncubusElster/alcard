@@ -21,6 +21,8 @@ A clean Alcard checkout includes the snapshot for offline builds. The standalone
 
 The workspace field `workspace.metadata.alcard-settings.revision` records the standalone Settings and Hello revision. That repository builds `alcard-settings` and `alcard-setupd` against its pinned `alcairn-libs` submodule. In a prepared Alpine aarch64 builder, set `ALCARD_HELLO_SOURCE` to the absolute path of a recursive checkout when running `bash scripts/build-hello.sh build`. The Alcard checkout supplies the recipe and signing tools. Without the override the builder uses its included source snapshot.
 
+The standalone Shell repository builds both `alcard-shell` and `alcard-radio-helper`. Its revision is recorded in `workspace.metadata.alcard-shell.revision`. To package a recursive checkout in the Alpine aarch64 builder, set `ALCARD_SHELL_SOURCE` to its absolute path and run `bash scripts/build-shell-apk.sh build shell`. The builder takes the radio policy from that checkout and the icons from its pinned `alcairn-libs` submodule. With the variable unset it uses the snapshots in Alcard.
+
 The `alcard-hello` APK uses Alpine console maps and standard XKB layouts on systems without a board keyboard. The Cardputer image installs `alcard-setup-zero` and its keyboard package. It retains the board maps, XKB variants and CAP access for the provisioned account.
 
 ## Current source versions
@@ -97,12 +99,12 @@ The boot APK depends on OpenRC and the partition/filesystem tools needed on the 
 | `alcard-fonts-console` | `/usr/share/kbd/consolefonts/AlcardPixel-*.psf` |
 | `alcard-fonts-gui` | `/usr/share/fonts/alcard/AlcardPixel-*.ttf` |
 | `alcard-desktop-minimal` | `/usr/libexec/alcard/wayland-session`, fallback labwc assets and Foot configuration |
-| `alcard-shell` | `/usr/bin/alcard-shell`, `/usr/libexec/alcard/alcard-radio-helper`, radio polkit policy |
+| `alcard-shell` | `/usr/bin/alcard-shell`, `/usr/libexec/alcard/alcard-radio-helper`, radio polkit policy and Shell icons |
 | `alcard-polkit-agent` | `/usr/bin/alcard-polkit-agent` |
 | `alcard-lock` | `/usr/bin/alcard-lock`, `/etc/pam.d/alcard-lock` |
 | `alcard-camera` | Camera executable, desktop entry, capture helper, timestamp filter, libcamera settings and the seat-access rule for the DMA heap |
 | `alcard-meshterm` | `/usr/bin/meshterm`, `/usr/bin/alcard-meshterm`, `meshterm.desktop`, `/usr/lib/alcard/meshterm`, `/usr/share/alcard/meshterm` |
-| `alcard-desktop-shell` | Main Shell session/client, audio supervisor, primary labwc configuration and the corresponding runtime dependency closure |
+| `alcard-desktop-shell` | Main Shell session/client, audio supervisor, primary labwc configuration, file chooser executable and its desktop portal and D-Bus registration, session runtime dependencies |
 
 `alcard-hello` owns the NetworkManager and BlueZ integration retained in Console. Classic Hello removes the graphical and login packages for Console and retains both graphical sets for Graphics and Graphics Minimal. Atomic Hello selects a signed base, Foot or Shell profile. [Installation](installation.md) · [Security](security.md)
 

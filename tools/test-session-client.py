@@ -81,7 +81,8 @@ if scenario == 'restart' and role == 'agent':
         marker.touch()
         raise SystemExit(4)
 if scenario == 'session-lost' and role == 'agent':
-    time.sleep(.2)
+    while not (root / 'lose-session').exists():
+        time.sleep(.025)
     raise SystemExit(75)
 while True: signal.pause()
 '''
@@ -187,6 +188,7 @@ def check_case(shell: str, setpriv: str, source: str, scenario: str) -> None:
                     require(len(started("shell")) == len(started("agent")) == 1,
                             "Audio failure restarted the desktop services")
                 elif scenario == "session-lost":
+                    (root / "lose-session").touch()
                     require(process.wait(timeout=6) == 0, "Lost real login context did not end the session")
                     require(not live_session(process.pid), "Lost session retained owned services")
                     require(len(started("agent")) == 1, "Lost login context entered agent retry")
