@@ -225,6 +225,8 @@ def main():
     print("PASS: locked greeter is eligible for PAM account management")
 
     assets = {
+        **{f"/usr/share/alcard/themes/{name}.toml": (f"rust/crates/alcard-settings-core/themes/{name}.toml", 0o644)
+           for name in ("graphite", "classic", "emerald")},
         "/usr/libexec/alcard/wayland-session": ("scripts/wayland/wayland-session", 0o755),
         "/etc/alcard/foot.ini": ("scripts/wayland/foot.ini", 0o644),
         "/etc/greetd/alcard.toml": ("scripts/hello/alcard-greetd.toml", 0o644),

@@ -99,3 +99,17 @@ fn inline_permissions_keep_a_long_name_and_its_value_visible_in_40_columns() {
         assert!(text.contains("org.example") && text.ends_with(tr(lang, "ac.talk")));
     }
 }
+
+#[test]
+fn settings_uses_the_same_focus_marker_and_row_fill_as_hello() {
+    let browser = Browser::new();
+    let mut tty = Terminal::new(TestBackend::new(40, 21)).unwrap();
+    tty.draw(|f| browser.render(f)).unwrap();
+    let buf = tty.backend().buffer();
+    assert_eq!(buf[(0, 1)].symbol(), "▌");
+    assert_eq!(
+        buf[(0, 1)].fg,
+        browser.appearance.marker().style.fg.unwrap()
+    );
+    assert_eq!(buf[(39, 1)].bg, browser.appearance.focus().bg.unwrap());
+}

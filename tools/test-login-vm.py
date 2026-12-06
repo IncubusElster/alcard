@@ -29,15 +29,11 @@ RESOURCE_CONTEXT = dict(guest_ram_mib=1536, guest_vcpus=2, acceleration='tcg',
 
 
 class ShellFrames:
-    # Exact RGB footer from the real English/Classic 320x170 Shell in native
-    # run6 and three installed VM run5 Home captures. Clock/status are outside
-    # this region. Source glyphs also pin the header and the selected menu item.
-    HOME_FOOTER = 'efb346134a43405ac8a3c8925093fe59191ff43627bad6209abaf44a760b3aea'
     STATES = {'home', 'probe-menu', 'quick-menu', 'quick-lock', 'quick-logout'}
 
     def __init__(self, root):
-        palette = tomllib.loads((root / 'rust/crates/alcard-settings-core/themes/classic.toml').read_text())['palette']
-        self.colors = {name: tuple(bytes.fromhex(palette[name][1:])) for name in ('text', 'accent')}
+        palette = tomllib.loads((root / 'rust/crates/alcard-settings-core/themes/graphite.toml').read_text())['palette']
+        self.colors = {name: tuple(bytes.fromhex(palette[name][1:])) for name in ('text', 'accent', 'muted')}
         self.glyphs = {}
         for line in (root / 'fonts/alcard-pixel/source/AlcardPixel-Regular.hex').read_text().splitlines():
             if ':' in line:
@@ -54,8 +50,9 @@ class ShellFrames:
     def classify(self, image):
         if image.size != (320, 170):
             return 'unknown'
-        if (hashlib.sha256(image.crop((0, 154, 320, 170)).tobytes()).hexdigest() == self.HOME_FOOTER
-                and self.text_matches(image, 8, 5, 'ALCARD', 'accent')):
+        if (self.text_matches(image, 76, 158, 'Quick', 'text')
+                and self.text_matches(image, 144, 158, 'Menu', 'text')
+                and self.text_matches(image, 16, 124, 'Wi-Fi:', 'muted')):
             return 'home'
         if (self.text_matches(image, 8, 5, 'Applications', 'accent')
                 and self.text_matches(image, 8, 20, '000 CI Policy Probe', 'text')

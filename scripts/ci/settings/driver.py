@@ -301,11 +301,11 @@ class SettingsAcceptance:
         self.machine.capture('settings-emerald-home.png')
         self.key('enter')
         self.ui('appearance', dialog='choose')
-        self.choose_row(0, 'appearance', dialog='choose')
+        self.choose_row(2, 'appearance', dialog='choose')
         self.key('enter')
         self.authorize()
-        self.machine.frames.palette('classic')
-        self.machine.wait_shell_frame({'home'}, time.monotonic() + 20, 'live Classic palette restored')
+        self.machine.frames.palette('graphite')
+        self.machine.wait_shell_frame({'home'}, time.monotonic() + 20, 'live Graphite palette restored')
         self.choose_row(2, 'appearance')
         self.key('enter')
         self.ui('appearance', dialog='choose')
@@ -313,7 +313,7 @@ class SettingsAcceptance:
         self.key('enter')
         self.authorize()
         preferences = self.call('readback')['preferences']
-        assert preferences['theme'] == 'classic' and preferences['icon_style'] == 'outline'
+        assert preferences['theme'] == 'graphite' and preferences['icon_style'] == 'outline'
         self.record('appearance_preferences_and_live_shell_palette_roundtrip', preferences=preferences)
         self.home()
 

@@ -1,5 +1,6 @@
 //! Ratatui Settings and first-time Alpine setup.
 //! Privileged provisioning is confined to a separate root-only subprocess.
+mod appearance;
 mod firstboot;
 mod network;
 mod settings;
@@ -31,6 +32,7 @@ struct NetworkJob {
     kind: NetworkJobKind,
 }
 pub(crate) struct App {
+    appearance: appearance::Appearance,
     pub wizard: Wizard,
     pub should_exit: bool,
     network_job: Option<NetworkJob>,
@@ -49,6 +51,7 @@ impl App {
         );
         wizard.enable_firstboot();
         Self {
+            appearance: appearance::Appearance::new(),
             wizard,
             should_exit: false,
             network_job: None,
@@ -209,7 +212,11 @@ fn run(terminal: &mut ratatui::DefaultTerminal, mode: LaunchMode) -> io::Result<
     loop {
         app.poll_network();
         terminal.draw(|frame| ui::render(frame, &app))?;
-        if app.network_job.is_some() && !event::poll(std::time::Duration::from_millis(100))? {
+        let busy = app
+            .network_job
+            .as_ref()
+            .map(|_| std::time::Duration::from_millis(100));
+        if !app.appearance.wait_for_input(busy)? {
             continue;
         }
         match event::read()? {

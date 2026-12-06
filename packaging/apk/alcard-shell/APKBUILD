@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-shell
 pkgver=0.1.0
-pkgrel=21
+pkgrel=22
 pkgdesc="Alcard compact Wayland application shell"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
 license="GPL-3.0-or-later"
-depends="alcard-hello>=0.1.0-r7 libxkbcommon wireplumber pipewire-tools networkmanager-cli bluez dbus>=1.16.2 polkit-elogind"
+depends="alcard-hello>=0.1.0-r30 libxkbcommon wireplumber pipewire-tools networkmanager-cli bluez dbus>=1.16.2 polkit-elogind"
 options="!strip"
 source="$pkgname-$pkgver.tar.gz"
 builddir="$srcdir/$pkgname-$pkgver"

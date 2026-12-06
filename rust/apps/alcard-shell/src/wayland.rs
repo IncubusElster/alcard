@@ -20,8 +20,9 @@ use smithay_client_toolkit::{
     reexports::{
         calloop::{
             channel,
+            generic::Generic,
             signals::{Signal, Signals},
-            EventLoop,
+            EventLoop, Interest, Mode, PostAction,
         },
         calloop_wayland_source::WaylandSource,
     },
@@ -116,6 +117,21 @@ pub fn run(app: Application) -> Result<()> {
                 runtime.idle.reload();
             }
         })?;
+    if let Some(mut watch) = app
+        .preferences()
+        .and_then(|source| alcard_settings_core::theme_watch::ThemeWatch::new(source).ok())
+    {
+        let fd = watch.fd().try_clone()?;
+        event_loop.handle().insert_source(
+            Generic::new(fd, Interest::READ, Mode::Level),
+            move |_, _, runtime| {
+                if watch.changed() && runtime.app.reload_preferences() {
+                    runtime.idle.reload();
+                }
+                Ok(PostAction::Continue)
+            },
+        )?;
+    }
     WaylandSource::new(connection.clone(), queue).insert(event_loop.handle())?;
     let compositor = CompositorState::bind(&globals, &qh)?;
     let xdg = XdgShell::bind(&globals, &qh)?;

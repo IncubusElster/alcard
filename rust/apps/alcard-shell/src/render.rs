@@ -100,13 +100,6 @@ pub fn paint_notification(
     target.fill(Color::TRANSPARENT);
     chrome::shadow(target, (4, 4, 312, 31));
     chrome::panel(target, (4, 4, 312, 31), background, accent);
-    chrome::gradient(
-        target,
-        (5, 5, 310, 29),
-        1,
-        chrome::mix(background, foreground, 8),
-        background,
-    );
     crate::icon_cache::status_mask(target, "bell", 11, 11, accent, theme_id);
     font::text(target, 33, 16, &abbreviated(title, 34), foreground, 34);
 }
@@ -122,7 +115,6 @@ fn softkeys(canvas: &mut Pixmap, s: &Shell) {
     if s.is_text_editing() {
         // Digits and physical softkeys are text in this mode. Name the real
         // keyboard actions instead of implying that 4/8 apply or cancel.
-        chrome::rounded(canvas, (4, SOFTKEY_TOP + 2, 152, 12), 2, t.selected);
         for (center, label) in [
             (80, s.locale.search_apply_key()),
             (240, s.locale.search_cancel_key()),
@@ -137,17 +129,6 @@ fn softkeys(canvas: &mut Pixmap, s: &Shell) {
             continue;
         }
         let x = (i * 64) as i32;
-        let primary = if s.screen == Screen::Home && !s.modal_active() {
-            2
-        } else {
-            actions
-                .iter()
-                .position(|action| *action != Action::None)
-                .unwrap_or_default()
-        };
-        if i == primary {
-            chrome::rounded(canvas, (x + 4, SOFTKEY_TOP + 2, 56, 12), 2, t.selected);
-        }
         font::centered(
             canvas,
             x + 32,
@@ -160,13 +141,7 @@ fn softkeys(canvas: &mut Pixmap, s: &Shell) {
 }
 fn home(canvas: &mut Pixmap, s: &Shell, now: &str) {
     let t = &s.theme;
-    chrome::gradient(
-        canvas,
-        (0, 18, WIDTH as i32, 136),
-        0,
-        chrome::mix(t.background, t.surface, 55),
-        t.background,
-    );
+    rect(canvas, 0, 18, WIDTH as i32, 136, t.background);
     let clock_columns = now.chars().take(5).count() as i32;
     font::text_scaled(canvas, (160 - clock_columns * 12, 35), now, t.text, 5, 3);
     let date = chrono::Local::now().format("%d.%m.%Y").to_string();
@@ -295,7 +270,12 @@ fn menu(canvas: &mut Pixmap, s: &Shell) {
     {
         let (x, y) = tile_origin(index - start);
         if s.selected == index {
-            chrome::selection(canvas, (x, y, TILE_WIDTH, TILE_HEIGHT), t);
+            chrome::panel(
+                canvas,
+                (x, y, TILE_WIDTH, TILE_HEIGHT),
+                t.selected,
+                t.accent,
+            );
         }
         crate::icon_cache::draw_application(
             canvas,
@@ -675,13 +655,6 @@ fn modal_view(canvas: &mut Pixmap, s: &Shell, view: &View, scroll: usize) {
     dim(canvas, 0, 18, WIDTH as i32, SOFTKEY_TOP - 18);
     chrome::shadow(canvas, (12, top, 296, height));
     chrome::panel(canvas, (12, top, 296, height), t.surface, t.border);
-    chrome::gradient(
-        canvas,
-        (13, top + 1, 294, 20),
-        1,
-        chrome::mix(t.selected, t.text, 12),
-        t.selected,
-    );
     rect(canvas, 13, top + 21, 294, 1, t.border);
     let marker = if view.information {
         IconKind::Info

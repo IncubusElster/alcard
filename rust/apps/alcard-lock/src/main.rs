@@ -82,7 +82,9 @@ fn run(arguments: Vec<String>, notify: bool) -> Result<(), Box<dyn Error>> {
                         "--help cannot be combined with the lifecycle notification protocol".into(),
                     );
                 }
-                println!("Usage: alcard-lock [--notify] [--locale auto|en|ru|es] [--theme classic|emerald|PATH]");
+                println!(
+                    "Usage: alcard-lock [--notify] [--locale auto|en|ru|es] [--theme ID|PATH]"
+                );
                 println!("Locks all outputs through ext-session-lock-v1. Enter submits a masked PAM response; Escape clears or cancels authentication, never the lock.");
                 return Ok(());
             }

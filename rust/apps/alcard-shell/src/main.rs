@@ -31,7 +31,7 @@ use model::Shell;
 use std::error::Error;
 
 fn usage() {
-    println!("Usage: alcard-shell [--home | --locale auto|en|ru|es --theme classic|emerald|PATH --icon-style solid|outline --accent '#RRGGBB']");
+    println!("Usage: alcard-shell [--home | --locale auto|en|ru|es --theme ID|PATH --icon-style solid|outline --accent '#RRGGBB']");
     println!(
         "Keys: 4/Enter primary, 5/Space options/select, 6/Tab special, 7/F3 extra, 8/Esc back."
     );

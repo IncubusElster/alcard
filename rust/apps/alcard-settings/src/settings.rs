@@ -17,7 +17,7 @@ use crossterm::{
 };
 use ratatui::{
     layout::{Constraint, Layout},
-    style::{Color, Style},
+    style::Style,
     widgets::{List, ListItem, ListState, Paragraph, Wrap},
     DefaultTerminal, Frame,
 };
@@ -67,6 +67,7 @@ enum ResultEvent {
     Updated(io::Result<&'static str>),
 }
 struct Browser {
+    appearance: crate::appearance::Appearance,
     trail: Vec<(Page, usize)>,
     rows: Vec<Row>,
     dialog: Dialog,
@@ -216,6 +217,7 @@ fn worker(f: impl FnOnce() -> ResultEvent + Send + 'static) -> Receiver<ResultEv
 impl Browser {
     fn new() -> Self {
         Self {
+            appearance: crate::appearance::Appearance::new(),
             trail: vec![(Page::Home, 0)],
             rows: settings::rows(&Page::Home).expect("static home menu"),
             dialog: Dialog::List,
@@ -593,6 +595,15 @@ impl Browser {
                                 secret: true,
                             },
                             Action::Select(operation, values) => {
+                                let values =
+                                    if matches!(operation, Operation::Preference(None, "theme")) {
+                                        preferences::ConfigSource::from_environment(
+                                            Default::default(),
+                                        )
+                                        .theme_names()
+                                    } else {
+                                        values
+                                    };
                                 let index = values.iter().position(|v| v == &r.value).unwrap_or(0);
                                 Dialog::Choose {
                                     prompt,
@@ -672,9 +683,12 @@ impl Browser {
         Ok(false)
     }
     fn render(&self, frame: &mut Frame<'_>) {
+        let style = &self.appearance;
+        let palette = &style.theme;
+        let area = frame.area();
+        frame.buffer_mut().set_style(area, style.base());
         let t = |k| tr(self.locale, k);
         let (page, index) = self.trail.last().unwrap();
-        let area = frame.area();
         let [title, body, status, footer] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Min(1),
@@ -687,7 +701,7 @@ impl Browser {
                 Page::Access(install, _) => format!("{} · {}", t(page.title()), install.app_id()),
                 _ => t(page.title()).into(),
             })
-            .style(Style::default().fg(Color::Cyan)),
+            .style(Style::default().fg(style.color(palette.text))),
             title,
         );
         if self.updating {
@@ -699,7 +713,7 @@ impl Browser {
             );
             frame.render_widget(
                 Paragraph::new(update_bar(bar.width as usize, self.update_percent))
-                    .style(Style::default().fg(Color::Cyan)),
+                    .style(Style::default().fg(style.color(palette.accent))),
                 bar,
             );
             frame.render_widget(
@@ -708,7 +722,7 @@ impl Browser {
                 } else {
                     "s.update_active"
                 }))
-                .style(Style::default().fg(Color::Cyan)),
+                .style(Style::default().fg(style.color(palette.muted))),
                 footer,
             );
             return;
@@ -728,8 +742,8 @@ impl Browser {
                 });
                 frame.render_stateful_widget(
                     List::new(items)
-                        .highlight_symbol("› ")
-                        .highlight_style(Style::default().fg(Color::Yellow)),
+                        .highlight_symbol(style.marker())
+                        .highlight_style(style.focus()),
                     body,
                     &mut ListState::default().with_selected(Some(*index)),
                 );
@@ -776,8 +790,8 @@ impl Browser {
                 frame.render_widget(Paragraph::new(prompt.as_str()), heading);
                 frame.render_stateful_widget(
                     List::new(values.iter().map(|s| value(self.locale, s)))
-                        .highlight_symbol("› ")
-                        .highlight_style(Style::default().fg(Color::Yellow)),
+                        .highlight_symbol(style.marker())
+                        .highlight_style(style.focus()),
                     list,
                     &mut ListState::default().with_selected(Some(*index)),
                 );
@@ -849,12 +863,12 @@ impl Browser {
         }
         frame.render_widget(
             Paragraph::new(status_text)
-                .style(Style::default().fg(Color::Yellow))
+                .style(Style::default().fg(style.color(palette.muted)))
                 .wrap(Wrap { trim: false }),
             status,
         );
         frame.render_widget(
-            Paragraph::new(hint).style(Style::default().fg(Color::Cyan)),
+            Paragraph::new(hint).style(Style::default().fg(style.color(palette.muted))),
             footer,
         );
     }
@@ -909,8 +923,10 @@ pub fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
     loop {
         browser.poll();
         terminal.draw(|f| browser.render(f))?;
-        if (browser.job.is_some() || browser.pairing.is_some())
-            && !event::poll(Duration::from_millis(120))?
+        let busy = browser.job.is_some() || browser.pairing.is_some();
+        if !browser
+            .appearance
+            .wait_for_input(busy.then_some(Duration::from_millis(120)))?
         {
             continue;
         }

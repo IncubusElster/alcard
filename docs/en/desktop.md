@@ -114,23 +114,33 @@ If the service disconnects, old history remains readable but its external action
 
 Home's battery status distinguishes absent, unavailable and a valid 0%. Device-scope batteries are excluded; multiple batteries are not combined into an invented energy-weighted total. Wi-Fi and Ethernet are separate physical-interface indicators. Network states distinguish unavailable/absent, disabled, disconnected, connecting, link only, addressed and routed. “Routed” does not prove Internet access, DNS resolution or portal completion. Wi-Fi strength maps valid negative dBm readings to four levels; a failed read is not zero signal.
 
-Classic is blue with coloured semantic icons; Emerald provides the second palette and geometry. Both use the shared Alcard Pixel UI, including dialogs, notifications, the locker and polkit agent. The working Settings TUI can edit appearance. There is no F2 theme toggle and no separate graphical Settings application yet.
+Graphite is the default theme for Shell, Hello and Settings. A cyan stripe marks the selected list row on the graphite background. An outline marks the selected app in the grid. On a Linux text console the selection uses a contrasting fill from the terminal palette. Classic and Emerald are also available. An existing explicit theme selection takes precedence over the default.
 
-The common preference file is `$XDG_CONFIG_HOME/alcard/shell.toml`, normally `$HOME/.config/alcard/shell.toml`; base directories must be absolute. A minimal example is:
+Choose a theme in **Settings → Appearance → Theme**. Palettes are plain TOML files. For a given name the first match wins in `$XDG_CONFIG_HOME/alcard/themes` (normally `~/.config/alcard/themes`), `/etc/alcard/themes`, then `/usr/share/alcard/themes`. The `alcard-hello` package installs the last directory. To customise Graphite before first-user creation, place a copy of `graphite.toml` in `/etc/alcard/themes`.
+
+To add a theme, copy a palette under a new name:
+
+```sh
+themes="${XDG_CONFIG_HOME:-$HOME/.config}/alcard/themes"
+mkdir -p "$themes"
+cp /usr/share/alcard/themes/graphite.toml "$themes/night.toml"
+```
+
+In `night.toml`, set `id = "night"` and a display `name` in `[theme]`, then edit the `#RRGGBB` colours in `[palette]`. Open the theme list and select `night`. To override an existing theme, keep its original filename.
+
+A minimal `~/.config/alcard/shell.toml` is:
 
 ```toml
 schema_version = 1
-theme = "classic"
-icon_style = "solid"
-accent = "#75DCEB"
+theme = "graphite"
 locale = "auto"
 ```
 
-All selection fields are optional. Theme is `classic`, `emerald` or a local TOML path; icon style is `solid`/`outline`; accent is `#RRGGBB`. The legacy per-user locale accepts `auto`/`en`/`ru`/`es`, but the configured **system language takes precedence**. An explicit CLI `--locale` is still a diagnostic override; see [Settings](settings.md) for the complete language policy.
+The `theme` field accepts a name or a local TOML path. Explicit `accent` (`#RRGGBB`) and `icon_style` (`solid`/`outline`) settings override palette values. The per-user `locale` accepts `auto`/`en`/`ru`/`es`. A configured system language takes precedence. See [Settings](settings.md).
 
 CLI `--theme`, `--icon-style`, `--accent` and `--locale` override corresponding values without writing a file. A relative theme path in the file is resolved from its directory; a CLI path is resolved from the current directory. Config and theme files are limited to 16 KiB each. Unknown fields, incompatible schema, invalid types or values reject the complete candidate. Missing configuration uses defaults and explicit CLI values; invalid startup configuration is diagnosed with a safe default presentation.
 
-Send SIGHUP to the specific Shell PID to reload. The entire candidate is validated before replacement; a failure retains the last valid presentation and emits a deduplicated diagnostic notification. Successful reload preserves navigation/selection/dialog targets and clears the icon cache; deleting the file restores defaults plus CLI overrides. There is no background file watcher. Settings performs a validated atomic save and requests this reload automatically. New authentication forms read preferences; an already active password form keeps its presentation stable.
+Shell, Hello and Settings watch the preferences file and the selected palette. Saving a valid edit updates the open screen and preserves the current selection. Invalid edits leave the last valid palette in place. Shell also accepts SIGHUP to reload preferences and clear the icon cache. An active locker or polkit password prompt keeps its presentation until it closes.
 
 Shell loads its 69 PNG assets from `/usr/share/alcard/icons`. The source files are in `assets/icons`. Coloured icons use `solid/16x16`, `solid/24x24`, `outline/16x16` and `outline/24x24`; status icons use alpha masks in `status`. Theme colours tint the masks; the battery fill, counts and state markers follow live data. Override individual files under `$XDG_DATA_HOME/alcard/themes/<theme-id>/` or, for all themes, `$XDG_DATA_HOME/alcard/icons/`, keeping the same relative paths. The default data home is `~/.local/share`. Missing, unreadable or incorrectly sized overrides fall back to the next matching file. Send SIGHUP to Shell after saving a PNG. Other desktop icons use local PNG resolution with semantic/generic fallback. The resolver limits files to 256 KiB, dimensions to 1–256, chunks to 256 and decoder allocation to 1 MiB; rejects APNG, invalid chunk structure and data after IEND; and resolves local PNG symlinks to a regular file before opening it for reading. FIFO and device targets are rejected. It considers at most five XDG data roots plus `$HOME/.icons` and 96 candidate paths; names/paths are bounded to 128/1,024 bytes. Network URLs, SVG and recursive scans are absent. The LRU holds at most 64 positive/negative entries and 512 KiB of scaled pixels, with draw sizes 1–64. These are cache bounds, not a total process-RAM measurement.
 

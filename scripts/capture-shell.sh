@@ -9,14 +9,14 @@ BIN="${ALCARD_SHELL_BIN:-$ROOT/rust/apps/alcard-shell/target/debug/alcard-shell}
 POINTER_BIN="${ALCARD_POINTER_BIN:-$(dirname -- "$BIN")/examples/park-pointer}"
 OUT="${ALCARD_SCREENSHOT_DIR:-$ROOT/.alcard-local/screenshots}"
 CAPTURE_LOCALE="${ALCARD_SCREENSHOT_LOCALE:-ru}"
-CAPTURE_THEME="${ALCARD_SCREENSHOT_THEME:-classic}"
+CAPTURE_THEME="${ALCARD_SCREENSHOT_THEME:-graphite}"
 case "$CAPTURE_LOCALE" in
   ru|en|es) ;;
   *) echo 'ALCARD_SCREENSHOT_LOCALE must be ru, en or es' >&2; exit 1 ;;
 esac
 case "$CAPTURE_THEME" in
-  classic|emerald) ;;
-  *) echo 'ALCARD_SCREENSHOT_THEME must be classic or emerald' >&2; exit 1 ;;
+  graphite|classic|emerald) ;;
+  *) echo 'ALCARD_SCREENSHOT_THEME must be graphite, classic or emerald' >&2; exit 1 ;;
 esac
 [[ -x "$BIN" ]] || { echo 'Build alcard-shell before capture' >&2; exit 1; }
 [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]] ||

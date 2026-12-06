@@ -301,7 +301,7 @@ class Acceptance:
         footer = lines[-1]
         body = '\n'.join(lines[1:-4])
         status = '\n'.join(lines[-4:-1])
-        selected = [i for i, row in enumerate(lines[1:-4]) if row.startswith('› ')]
+        selected = [i for i, row in enumerate(lines[1:-4]) if row.startswith('▌ ')]
         dialog = ('choose' if any(value in footer for value in PICKER) else
                   'edit' if '▏' in body else
                   'confirm' if any(value in body for value in CONFIRM) else 'list')

@@ -56,7 +56,7 @@ fn wifi_focus_and_password_remain_visible_at_cardputer_size() {
         assert!((2..18).any(|y| (0..40)
             .map(|x| buffer[(x, y)].symbol())
             .collect::<String>()
-            .contains(&format!("> network-{i:02}"))));
+            .contains(&format!("▌ network-{i:02}"))));
         if i < 49 {
             app.wizard.handle(Intent::Down);
         }
@@ -69,4 +69,15 @@ fn wifi_focus_and_password_remain_visible_at_cardputer_size() {
         .flat_map(|y| (0..40).map(move |x| buffer[(x, y)].symbol()))
         .collect();
     assert!(text.contains("network-49") && text.contains("*_"));
+}
+
+#[test]
+fn focused_hello_row_keeps_its_marker_and_fill_to_the_right_edge() {
+    let mut tty = Terminal::new(TestBackend::new(40, 21)).unwrap();
+    let app = App::new_firstboot();
+    tty.draw(|f| render(f, &app)).unwrap();
+    let buf = tty.backend().buffer();
+    let y = (3..18).find(|y| buf[(0, *y)].symbol() == "▌").unwrap();
+    assert_eq!(buf[(0, y)].fg, app.appearance.marker().style.fg.unwrap());
+    assert_eq!(buf[(39, y)].bg, app.appearance.focus().bg.unwrap());
 }

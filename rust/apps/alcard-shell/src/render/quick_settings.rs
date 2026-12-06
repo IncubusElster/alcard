@@ -99,8 +99,6 @@ pub(super) fn quick_menu(canvas: &mut Pixmap, s: &Shell, selected: usize) {
         let y = 36 + (index - first) as i32 * 27;
         if index == selected {
             chrome::selection(canvas, (8, y, 300, 25), t);
-        } else {
-            chrome::rounded(canvas, (8, y, 300, 25), 2, t.surface);
         }
         match action {
             QuickAction::Control(control) => quick_control(canvas, s, control, y),

@@ -77,7 +77,7 @@ def hello_state():
         'keyboards' if title in {
             'Choose keyboard layouts', 'Выбор раскладок', 'Elegir teclados'} else 'main')
     # All supported main/picker pages place their first selectable row at y=6.
-    selected = [index for index, row in enumerate(rows[6:15]) if row.startswith('> ')]
+    selected = [index for index, row in enumerate(rows[6:15]) if row.startswith('▌ ')]
     if len(selected) == 1:
         result['focus'] = selected[0]
         result['editing'] = rows[6 + selected[0]].rstrip().endswith('_')

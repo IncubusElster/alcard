@@ -3,7 +3,7 @@ use crate::App;
 use alcard_l10n::tr;
 use ratatui::{
     layout::{Constraint, Layout, Rect},
-    style::{Color, Style},
+    style::Style,
     text::{Line, Span},
     widgets::Paragraph,
     Frame,
@@ -26,6 +26,9 @@ fn clipped(text: &str, max_columns: usize) -> String {
 
 pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
     let area = frame.area();
+    let style = &app.appearance;
+    let palette = &style.theme;
+    frame.buffer_mut().set_style(area, style.base());
     let locale = app.wizard.locale;
     let t = |key| tr(locale, key);
     if area.width < 40 || area.height < 21 {
@@ -34,7 +37,7 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
                 Line::from(t("app.too_small")),
                 Line::from(t("app.resize")),
             ])
-            .style(Style::default().fg(Color::Yellow)),
+            .style(Style::default().fg(style.color(palette.warning))),
             area,
         );
         return;
@@ -52,7 +55,7 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
 
     let title = t("app.hello");
     frame.render_widget(
-        Paragraph::new(title).style(Style::default().fg(Color::Cyan)),
+        Paragraph::new(title).style(Style::default().fg(style.color(palette.text))),
         sections[0],
     );
     {
@@ -62,13 +65,13 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
             alcard_setup_core::Step::ALL.len()
         );
         frame.render_widget(
-            Paragraph::new(progress).style(Style::default().fg(Color::Gray)),
+            Paragraph::new(progress).style(Style::default().fg(style.color(palette.muted))),
             Rect::new(area.x + 36, sections[0].y, 4, 1),
         );
     }
     frame.render_widget(
         Paragraph::new("────────────────────────────────────────")
-            .style(Style::default().fg(Color::DarkGray)),
+            .style(Style::default().fg(style.color(palette.border))),
         sections[1],
     );
 
@@ -80,37 +83,38 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
         let mut lines = vec![
             Line::styled(
                 clipped(app.wizard.title(), 40),
-                Style::default().fg(Color::Cyan),
+                Style::default().fg(style.color(palette.text)),
             ),
             Line::from(""),
         ];
-        for row in rows.into_iter().skip(offset).take(height) {
-            let prefix = if row.selected { "> " } else { "  " };
-            let color = if row.selected {
-                Color::Yellow
-            } else {
-                Color::White
-            };
+        for (index, row) in rows.into_iter().skip(offset).take(height).enumerate() {
+            let mut spans = vec![
+                if row.selected {
+                    style.marker()
+                } else {
+                    Span::raw("  ")
+                },
+                Span::raw(clipped(&row.text, 38)),
+            ];
             if let Some((secret, editing)) = app.wizard.revealed_secret(&row) {
-                // Borrow plaintext only for the explicitly revealed terminal frame.
-                // It is never copied into the public Row.text or setup JSON.
-                let mut spans = vec![
-                    Span::styled(
-                        format!("{prefix}{}", clipped(&row.text, 38)),
-                        Style::default().fg(color),
-                    ),
-                    Span::styled(secret, Style::default().fg(color)),
-                ];
+                // Keep the revealed value borrowed for this frame only.
+                spans.push(Span::raw(secret));
                 if editing {
-                    spans.push(Span::styled("_", Style::default().fg(color)));
+                    spans.push(Span::raw("_"));
                 }
-                lines.push(Line::from(spans));
-            } else {
-                lines.push(Line::styled(
-                    format!("{prefix}{}", clipped(&row.text, 38)),
-                    Style::default().fg(color),
-                ));
             }
+            if row.selected {
+                frame.buffer_mut().set_style(
+                    Rect::new(
+                        sections[2].x,
+                        sections[2].y + index as u16 + 2,
+                        sections[2].width,
+                        1,
+                    ),
+                    style.focus(),
+                );
+            }
+            lines.push(Line::from(spans));
         }
         lines
     };
@@ -122,12 +126,12 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
         app.wizard.status()
     };
     frame.render_widget(
-        Paragraph::new(clipped(status, 40)).style(Style::default().fg(Color::Gray)),
+        Paragraph::new(clipped(status, 40)).style(Style::default().fg(style.color(palette.muted))),
         sections[3],
     );
     frame.render_widget(
         Paragraph::new("────────────────────────────────────────")
-            .style(Style::default().fg(Color::DarkGray)),
+            .style(Style::default().fg(style.color(palette.border))),
         sections[4],
     );
 
@@ -142,9 +146,9 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
         };
         frame.render_widget(
             Paragraph::new(clipped(&label, 8)).style(Style::default().fg(if enabled {
-                Color::Cyan
+                style.color(palette.text)
             } else {
-                Color::DarkGray
+                style.color(palette.border)
             })),
             Rect::new(area.x + i as u16 * 8, sections[5].y, 8, 1),
         );

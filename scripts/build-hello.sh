@@ -97,6 +97,8 @@ files = {
     "alcard-greetd.toml": root / "scripts/hello/alcard-greetd.toml",
     "alcard-greetd.pamd": root / "scripts/pam/alcard-greetd.alpine",
 }
+for palette in (root / "rust/crates/alcard-settings-core/themes").glob("*.toml"):
+    files[f"themes/{palette.name}"] = palette
 with output.open("wb") as target:
     with gzip.GzipFile(fileobj=target, mode="wb", filename="", mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode="w|", format=tarfile.USTAR_FORMAT) as tar:

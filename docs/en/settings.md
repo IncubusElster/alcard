@@ -62,7 +62,7 @@ Inventory reads and most service actions run outside the render loop. A pending 
 | Bluetooth | Adapter power, discovery, device details, pairing, connection/disconnection and removal |
 | Display and power | Available brightness control and battery percentage; Shell idle and battery-policy preferences when Shell is installed |
 | Sound | Current default output volume and mute; choose an available PipeWire audio sink |
-| Appearance | Classic/Emerald, accent colour and solid/outline icons when Shell is installed |
+| Appearance | Shared theme (Graphite by default), local TOML palettes and accent colour. Shell also offers solid/outline icons |
 | Flatpak apps | Installed applications and sandbox permissions when Flatpak is present |
 
 There is no “Alcard version” row. Account creation/password administration belong to first boot; installed-mode switching, factory reset and a package manager are not current Settings features.

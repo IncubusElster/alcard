@@ -35,8 +35,8 @@ class HelloFrames(LOGIN.ShellFrames):
     """Observe the same production glyphs in Hello's selected language.
 
     The ordinary login guest is English. This persistent guest starts in RU
-    and exercises live EN/ES/RU changes, so an English-only footer hash cannot
-    establish readiness here. Fixed positions and source glyphs remain exact.
+    and exercises live EN/ES/RU changes. Match the source glyphs for each
+    language at the fixed screen positions.
     """
     LABELS = {
         'en': ('Quick', 'Menu', 'Applications', 'Open', 'Quick settings', 'Select',
@@ -53,10 +53,10 @@ class HelloFrames(LOGIN.ShellFrames):
         self.last_locale = None
 
     def palette(self, name):
-        assert name in ('classic', 'emerald')
+        assert name in ('classic', 'emerald', 'graphite')
         palette = tomllib.loads((self.root / 'rust/crates/alcard-settings-core/themes' /
                                 (name + '.toml')).read_text())['palette']
-        self.colors = {key: tuple(bytes.fromhex(palette[key][1:])) for key in ('text', 'accent')}
+        self.colors = {key: tuple(bytes.fromhex(palette[key][1:])) for key in ('text', 'accent', 'muted')}
 
     def centered(self, image, center, label):
         return self.text_matches(image, center - len(label) * 4, 158, label, 'text')
@@ -67,7 +67,7 @@ class HelloFrames(LOGIN.ShellFrames):
         for locale, labels in self.LABELS.items():
             quick, menu, applications, open_label, quick_title, select_label, lock, logout = labels
             result = None
-            if (self.text_matches(image, 8, 5, 'ALCARD', 'accent') and
+            if (self.text_matches(image, 16, 124, 'Wi-Fi:', 'muted') and
                     self.centered(image, 96, quick) and self.centered(image, 160, menu)):
                 result = 'home'
             elif (self.text_matches(image, 8, 5, applications, 'accent') and

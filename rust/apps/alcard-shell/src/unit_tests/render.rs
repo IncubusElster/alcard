@@ -108,7 +108,7 @@ fn controls_fixture(locale: Locale, theme: Theme, case: &str) -> Shell {
 #[test]
 fn inline_controls_and_scrolled_quick_menu_preserve_status_and_footer() {
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             let mut home = image();
             paint(&mut home, &Shell::new(locale, theme.clone()), "12:34", None);
             let mut previous = Vec::<Vec<u8>>::new();
@@ -266,7 +266,7 @@ fn radio_fixture(locale: Locale, theme: Theme, case: &str) -> Shell {
 #[test]
 fn radio_lists_details_and_failures_preserve_status_footer_and_distinct_states() {
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             let mut home = image();
             paint(&mut home, &Shell::new(locale, theme.clone()), "12:34", None);
             let mut previous = Vec::<Vec<u8>>::new();
@@ -362,7 +362,7 @@ fn export_controls_render_fixtures() {
     std::fs::create_dir_all(&directory).unwrap();
     let mut count = 0;
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             let fixtures = CONTROLS_FIXTURES
                 .into_iter()
                 .map(|case| (case, controls_fixture(locale, theme.clone(), case)))
@@ -467,7 +467,7 @@ fn suspend_fixture(locale: Locale, theme: Theme, case: &str) -> Shell {
 #[test]
 fn suspend_views_keep_all_copy_status_and_actions_inside_the_native_layout() {
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             let mut home = image();
             paint(&mut home, &Shell::new(locale, theme.clone()), "12:34", None);
             let mut previous = Vec::<Vec<u8>>::new();
@@ -509,7 +509,7 @@ fn export_suspend_render_fixtures() {
     std::fs::create_dir_all(&directory).unwrap();
     let mut count = 0;
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             for case in SUSPEND_FIXTURES {
                 let filename = format!("{}-{}-{case}.png", theme.id, locale.code());
                 let shell = suspend_fixture(locale, theme.clone(), case);
@@ -546,7 +546,7 @@ fn compact_softkeys_are_bottom_aligned() {
 #[test]
 fn short_confirmations_keep_actions_in_the_bottom_row() {
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             let mut shell = Shell::new(locale, theme);
             shell.live_windows = vec![crate::model::WindowInfo {
                 id: 7,
@@ -573,7 +573,8 @@ fn short_confirmations_keep_actions_in_the_bottom_row() {
                         | u32::from(pixel.blue()))
                         != shell.theme.text
                 })));
-                assert!(has_rgb(&rendered, shell.theme.selected));
+                assert!(has_rgb(&footer, shell.theme.text));
+                assert!(!has_rgb(&footer, shell.theme.selected));
             }
         }
     }
@@ -628,7 +629,7 @@ fn long_unicode_search_keeps_its_viewport_and_caret_inside_the_input() {
     use alcard_ui::dialog::TextInput;
     let query = "Начало aplicación con palabras distintas и длинный русский конец";
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             let mut shell = Shell::new(locale, theme);
             shell.enter(Screen::Menu);
             shell.search_input = Some(TextInput::new(query, 96));
@@ -698,7 +699,7 @@ fn quick_actions_and_system_dialogs_preserve_status_and_only_use_bottom_controls
     use crate::model::{SystemPhase, SystemRequest};
     use crate::system::Failure;
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             let mut shell = Shell::new(locale, theme);
             shell.system_snapshot.capabilities = [
                 Capability::Allowed,
@@ -825,9 +826,9 @@ fn overlay_notification_is_premultiplied_and_fully_bounded() {
     );
 }
 #[test]
-fn every_screen_renders_in_both_themes_and_all_locales() {
+fn every_screen_renders_in_bundled_themes_and_all_locales() {
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             let mut shell = Shell::new(locale, theme);
             shell.applications = (0..12)
                 .map(|index| crate::model::MenuApp {
@@ -884,7 +885,7 @@ fn application_navigation_and_long_cards_fit_native_screen_in_all_locales() {
         AppTarget, ApplicationOption, ApplicationView, LaunchStatus, MenuApp, WindowInfo,
     };
     for locale in [Locale::En, Locale::Ru, Locale::Es] {
-        for theme in [Theme::classic(), Theme::emerald()] {
+        for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
             let mut shell = Shell::new(locale, theme);
             shell.set_applications(vec![MenuApp {
                 desktop_id: "org.example.Editor.desktop".into(),
@@ -1057,7 +1058,7 @@ fn unknown_battery_is_not_rendered_as_empty_and_states_stay_in_the_status_bar() 
 
 #[test]
 fn every_critical_percentage_has_a_visible_danger_outline_in_both_themes() {
-    for theme in [Theme::classic(), Theme::emerald()] {
+    for theme in [Theme::graphite(), Theme::classic(), Theme::emerald()] {
         let danger = (
             (theme.error >> 16) as u8,
             (theme.error >> 8) as u8,

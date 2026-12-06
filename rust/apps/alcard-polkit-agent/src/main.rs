@@ -47,9 +47,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => {
-                println!(
-                    "Usage: alcard-polkit-agent [--locale auto|en|ru|es] [--theme classic|emerald|PATH]"
-                );
+                println!("Usage: alcard-polkit-agent [--locale auto|en|ru|es] [--theme ID|PATH]");
                 println!("Run as a logged-in user in a Wayland/layer-shell session. Enter submits; Escape cancels; F1 shows full action details.");
                 return Ok(());
             }

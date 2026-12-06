@@ -278,7 +278,11 @@ impl Application {
         }
     }
 
-    /// Called by the runtime's explicit SIGHUP source, never by a polling timer.
+    pub fn preferences(&self) -> Option<&ConfigSource> {
+        self.preferences.as_ref()
+    }
+
+    /// A local palette/configuration change or explicit SIGHUP wakes the runtime.
     /// Parsing and theme resolution finish before any live preference changes.
     pub fn reload_preferences(&mut self) -> bool {
         let Some(source) = &self.preferences else {

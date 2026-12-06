@@ -44,7 +44,7 @@ class ObserverTests(unittest.TestCase):
         for width in (1, 2, 3, 17, 65536):
             with self.subTest(chunk_bytes=width):
                 screen = module.Screen()
-                data = self.frame('ALCARD / НАСТРОЙКИ', '  Система\r\n› Язык и клавиатура',
+                data = self.frame('ALCARD / НАСТРОЙКИ', '  Система\r\n▌ Язык и клавиатура',
                                   '↑↓  4 Открыть  6 Обновить  8 Назад')
                 for start in range(0, len(data), width):
                     screen.feed(data[start:start + width])
@@ -55,7 +55,7 @@ class ObserverTests(unittest.TestCase):
 
     def test_picker_and_confirmation_use_visible_content(self):
         self.acceptance.screen.feed(self.frame(
-            'Idioma y teclado', 'Idioma del sistema\r\n\r\n  Inglés\r\n  Ruso\r\n› Español',
+            'Idioma y teclado', 'Idioma del sistema\r\n\r\n  Inglés\r\n  Ruso\r\n▌ Español',
             '↑↓ Elegir   Enter Aplicar   Esc Volver'))
         state = self.acceptance.state()
         self.assertEqual((state['page'], state['locale'], state['selected'], state['dialog']),
