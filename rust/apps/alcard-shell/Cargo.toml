@@ -13,7 +13,6 @@ publish = false
 resolver = "2"
 
 [dependencies]
-alcard-input = { path = "../../crates/alcard-input" }
 alcard-l10n = { path = "../../crates/alcard-l10n" }
 alcard-settings-core = { path = "../../crates/alcard-settings-core" }
 smithay-client-toolkit = { version = "=0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }

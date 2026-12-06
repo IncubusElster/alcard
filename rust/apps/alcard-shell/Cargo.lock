@@ -9,10 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "alcard-input"
-version = "0.1.0"
-
-[[package]]
 name = "alcard-l10n"
 version = "0.1.0"
 dependencies = [
@@ -44,7 +40,6 @@ dependencies = [
 name = "alcard-shell"
 version = "0.1.0"
 dependencies = [
- "alcard-input",
  "alcard-l10n",
  "alcard-lock-state",
  "alcard-settings-core",
