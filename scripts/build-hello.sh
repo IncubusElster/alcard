@@ -99,8 +99,11 @@ files = {
     "alcard-greetd.toml": root / "scripts/hello/alcard-greetd.toml",
     "alcard-greetd.pamd": root / "scripts/pam/alcard-greetd.alpine",
 }
-for name in ("classic", "emerald", "graphite"):
-    palette = pathlib.Path(sys.argv[5]) / "alcard-settings-core/themes" / f"{name}.toml"
+theme_dir = pathlib.Path(sys.argv[5]) / "alcard-settings-core/themes"
+palettes = sorted(theme_dir.glob("*.toml"))
+if not palettes:
+    raise SystemExit(f"No bundled themes in {theme_dir}")
+for palette in palettes:
     files[f"themes/{palette.name}"] = palette
 with output.open("wb") as target:
     with gzip.GzipFile(fileobj=target, mode="wb", filename="", mtime=0) as gz:
