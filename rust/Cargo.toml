@@ -31,3 +31,6 @@ revision = "5ff536ba256f0caa3ab322f2412596bde4f28fee"
 
 [workspace.metadata.alcard-lock]
 revision = "23853b5626ed2316cf6224d5d148dfd5de0928b1"
+
+[workspace.metadata.alcard-polkit-agent]
+revision = "50c748f7c81699bc78892bae361e8ec4df3b2a08"

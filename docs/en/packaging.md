@@ -27,6 +27,8 @@ The `alcard-hello` APK uses Alpine console maps and standard XKB layouts on syst
 
 The Locker revision is recorded in `workspace.metadata.alcard-lock.revision`. To build its APK from a recursive checkout, set `ALCARD_LOCK_SOURCE` to the absolute checkout path and run `bash scripts/build-shell-apk.sh build lock` in the Alpine aarch64 builder. By default the builder uses the included Locker snapshot. The package installs the executable beside Shell at `/usr/bin/alcard-lock` and the Alpine policy from `data/alcard-lock.alpine` at `/etc/pam.d/alcard-lock`. The Ubuntu integration fixture uses `data/alcard-lock.ubuntu`.
 
+The graphical polkit agent revision is pinned in `workspace.metadata.alcard-polkit-agent.revision`. To package a recursive checkout, set `ALCARD_POLKIT_SOURCE` to its absolute path and run `bash scripts/build-shell-apk.sh build polkit` in the Alpine aarch64 builder. The default source is the snapshot in Alcard. The agent APK installs `/usr/bin/alcard-polkit-agent`. The session supervisor starts it as the logged-in user. The Alpine `polkit-elogind` package supplies the authority and authentication helper.
+
 ## Current source versions
 
 The [APKBUILD files](../../packaging/apk/) are the authority for `pkgver`, `pkgrel`, dependencies and file ownership. [package_metadata.py](../../tools/package_metadata.py) reads declarations without executing the recipes; builders and verifiers use this shared reader. The package inventory below describes source responsibilities. A source recipe version alone does not establish an accepted binary release.
