@@ -138,10 +138,7 @@ impl Settings {
             )?;
             let init = work.join("init");
             let patch_path = work.join("init.patch");
-            fs::write(
-                &patch_path,
-                include_bytes!("../data/initramfs-init.patch"),
-            )?;
+            fs::write(&patch_path, include_bytes!("../data/initramfs-init.patch"))?;
             let patch = Command::new("/usr/bin/patch")
                 .args(["--batch", "--fuzz=0", "-o"])
                 .arg(&init)
