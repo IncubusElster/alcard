@@ -19,7 +19,7 @@ git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/Alcard
 
 A clean Alcard checkout includes the snapshot for offline builds. The standalone Camera repository pins the same library revision as a Git submodule.
 
-The standalone Settings and Hello repository builds `alcard-settings` and `alcard-setupd` against its pinned `alcairn-libs` submodule. In a prepared Alpine aarch64 builder, set `ALCARD_HELLO_SOURCE` to the absolute path of a recursive checkout when running `bash scripts/build-hello.sh build`. The Alcard checkout supplies the recipe and signing tools. Without the override the builder uses its included source snapshot.
+The workspace field `workspace.metadata.alcard-settings.revision` records the standalone Settings and Hello revision. That repository builds `alcard-settings` and `alcard-setupd` against its pinned `alcairn-libs` submodule. In a prepared Alpine aarch64 builder, set `ALCARD_HELLO_SOURCE` to the absolute path of a recursive checkout when running `bash scripts/build-hello.sh build`. The Alcard checkout supplies the recipe and signing tools. Without the override the builder uses its included source snapshot.
 
 The `alcard-hello` APK uses Alpine console maps and standard XKB layouts on systems without a board keyboard. The Cardputer image installs `alcard-setup-zero` and its keyboard package. It retains the board maps, XKB variants and CAP access for the provisioned account.
 

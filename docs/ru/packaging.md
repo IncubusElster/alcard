@@ -19,7 +19,7 @@ git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/Alcard
 
 Чистый клон Alcard содержит снимок для офлайн-сборки. Самостоятельный репозиторий Camera закрепляет ту же ревизию библиотек через подмодуль Git.
 
-Отдельный репозиторий Settings и Hello собирает `alcard-settings` и `alcard-setupd` с закреплённым подмодулем `alcairn-libs`. В подготовленном Alpine aarch64 укажите абсолютный путь к рекурсивному клону в `ALCARD_HELLO_SOURCE` при запуске `bash scripts/build-hello.sh build`. Рецепт и средства подписи находятся в Alcard. По умолчанию сборщик использует включённый снимок исходников.
+Поле workspace `workspace.metadata.alcard-settings.revision` фиксирует ревизию отдельного репозитория Settings и Hello. Из этого репозитория собираются `alcard-settings` и `alcard-setupd` с закреплённым подмодулем `alcairn-libs`. В подготовленном Alpine aarch64 укажите абсолютный путь к рекурсивному клону в `ALCARD_HELLO_SOURCE` при запуске `bash scripts/build-hello.sh build`. Рецепт и средства подписи находятся в Alcard. По умолчанию сборщик использует включённый снимок исходников.
 
 На системах без клавиатуры платы APK `alcard-hello` использует консольные раскладки Alpine и стандартные раскладки XKB. Образ Cardputer устанавливает `alcard-setup-zero` вместе с пакетом клавиатуры и сохраняет карты платы, варианты XKB и доступ созданного пользователя к CAP.
 
