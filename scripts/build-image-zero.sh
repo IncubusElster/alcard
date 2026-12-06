@@ -38,6 +38,7 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
         -e "ALCARD_DEV_ROOT=${ALCARD_DEV_ROOT:-0}" \
         -e "ALCARD_DEV_SSH_KEY=${ALCARD_DEV_SSH_KEY:-}" \
         -e "ALCARD_ALPINE_REPOSITORY_BASE=${ALCARD_ALPINE_REPOSITORY_BASE:-}" \
+        -e "ALCARD_APK_OSTREE_SOURCE=${ALCARD_APK_OSTREE_SOURCE:-}" \
         -e "ALCARD_PREVIOUS_RELEASE=${ALCARD_PREVIOUS_RELEASE:-}" \
         -e "ALCARD_ATOMIC_SIGNING_KEY=${ALCARD_ATOMIC_SIGNING_KEY:-}" \
         -e "ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-r1}" \
@@ -49,6 +50,8 @@ fi
 [[ "$(id -u)" == 0 && "$(apk --print-arch)" == aarch64 ]] ||
     die 'Requires root within Alpine aarch64 rootless Podman container'
 if "$atomic_tree"; then
+    init_patch="${ALCARD_APK_OSTREE_SOURCE:-$ROOT}/rust/apps/apk-ostree/data/initramfs-init.patch"
+    [[ -s "$init_patch" ]] || die "Missing OSTree mkinitfs patch: $init_patch"
     export ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-r1} ALCARD_RESERVE_RELEASE=${ALCARD_RESERVE_RELEASE:-rc2}
     format_tools=(ostree patch)
     if [[ "$1" == atomic ]]; then
@@ -282,7 +285,7 @@ if "$atomic_tree"; then
     # The initramfs mounts the physical root and prepare-root supplies the deployment mounts.
     printf '# OSTree deployment mounts are prepared by the initramfs.\n' > "$SYSROOT/etc/fstab"
     patch --fuzz=0 -o "$WORK/ostree-init" "$SYSROOT/usr/share/mkinitfs/initramfs-init" \
-        < "$ROOT/rust/apps/apk-ostree/data/initramfs-init.patch"
+        < "$init_patch"
     features="$SYSROOT/etc/mkinitfs/features.d"
     [[ -s "$features/ostree.files" ]] || die 'Target lacks the Alpine ostree-mkinitfs feature'
     cp "$SYSROOT/etc/mkinitfs/mkinitfs.conf" "$WORK/mkinitfs.conf"
