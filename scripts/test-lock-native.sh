@@ -12,7 +12,7 @@ apt-get install -y -qq --no-install-recommends libpam0g libpam-modules libpam-mo
 for tool in dbus-daemon gdbus timeout; do
   command -v "$tool" >/dev/null || { echo "Missing private-bus fixture tool: $tool" >&2; exit 1; }
 done
-install -m 644 /work/scripts/pam/alcard-lock.ubuntu /etc/pam.d/alcard-lock
+install -m 644 /work/rust/apps/alcard-lock/data/alcard-lock.ubuntu /etc/pam.d/alcard-lock
 for account in alcard-lock-test alcard-lock-other; do
   useradd -m -s /bin/bash "$account"
   secret="45678$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')"

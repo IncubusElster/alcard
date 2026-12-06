@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-lock
 pkgver=0.1.0
-pkgrel=7
+pkgrel=8
 pkgdesc="Alcard compositor session locker with current-user PAM authentication"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"

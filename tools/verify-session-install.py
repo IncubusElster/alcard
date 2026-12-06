@@ -302,7 +302,7 @@ def main():
             "/etc/alcard/labwc-shell/rc.xml": ("scripts/wayland/rc.xml", 0o644),
             "/etc/alcard/labwc-shell/environment": ("scripts/wayland/environment", 0o644),
             "/etc/alcard/labwc-shell/autostart": ("scripts/wayland/autostart", 0o755),
-            "/etc/pam.d/alcard-lock": ("scripts/pam/alcard-lock.alpine", 0o644),
+            "/etc/pam.d/alcard-lock": ("rust/apps/alcard-lock/data/alcard-lock.alpine", 0o644),
         })
         from shell_artwork import icon_paths
         assets.update({f"/usr/share/alcard/icons/{path}": (f"assets/icons/{path}", 0o644)

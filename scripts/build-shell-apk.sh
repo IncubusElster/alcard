@@ -7,6 +7,7 @@ source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
 PROFILE="${2:-all}"
 SHELL_APP="${ALCARD_SHELL_SOURCE:-$ROOT/rust/apps/alcard-shell}"
+LOCK_APP="${ALCARD_LOCK_SOURCE:-$ROOT/rust/apps/alcard-lock}"
 case "$PROFILE" in apk-ostree|shell|camera|polkit|lock|session|all) ;; *) echo 'Expected apk-ostree|shell|camera|polkit|lock|session|all' >&2; exit 2 ;; esac
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
@@ -35,6 +36,7 @@ check() {
     fi
     if [[ "$PROFILE" == lock || "$PROFILE" == all ]]; then
         apk info -e linux-pam-dev >/dev/null || fail 'Install linux-pam-dev'
+        [[ -s "$LOCK_APP/data/alcard-lock.alpine" ]] || fail 'Missing Locker PAM policy'
     fi
     [[ -s "$ROOT/tools/stage-shell-apk.py" ]] || fail 'Missing package staging tool'
     # Audio clients are target runtime helpers, not Cargo build dependencies.
@@ -80,6 +82,10 @@ build_one() {
     local -a binaries=(--bins) stage_args=()
     case "$profile" in
         session) manifest="$ROOT/rust/apps/alcard-filechooser/Cargo.toml"; binaries=(--bin alcard-filechooser) ;;
+        lock)
+            manifest="$LOCK_APP/Cargo.toml"
+            stage_args=(--lock-source "$LOCK_APP")
+            ;;
         shell)
             manifest="$SHELL_APP/Cargo.toml"
             binaries=(--bin alcard-shell --bin alcard-radio-helper)

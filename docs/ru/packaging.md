@@ -25,6 +25,8 @@ git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/Alcard
 
 На системах без клавиатуры платы APK `alcard-hello` использует консольные раскладки Alpine и стандартные раскладки XKB. Образ Cardputer устанавливает `alcard-setup-zero` вместе с пакетом клавиатуры и сохраняет карты платы, варианты XKB и доступ созданного пользователя к CAP.
 
+Ревизия Locker закреплена в `workspace.metadata.alcard-lock.revision`. Для сборки APK из рекурсивного клона укажите абсолютный путь к нему в `ALCARD_LOCK_SOURCE` и выполните `bash scripts/build-shell-apk.sh build lock` в сборочной среде Alpine aarch64. По умолчанию используется снимок Locker из Alcard. Пакет устанавливает исполняемый файл рядом с Shell в `/usr/bin/alcard-lock`, а политику Alpine из `data/alcard-lock.alpine` — в `/etc/pam.d/alcard-lock`. Для интеграционной проверки в Ubuntu используется `data/alcard-lock.ubuntu`.
+
 ## Текущие версии исходных рецептов
 
 [Файлы APKBUILD](../../packaging/apk/) определяют `pkgver`, `pkgrel`, зависимости и владение файлами. [package_metadata.py](../../tools/package_metadata.py) читает объявления без выполнения рецептов; сборщики и верификаторы используют этот общий инструмент. Перечень ниже описывает ответственность исходных пакетов. Версия рецепта сама по себе не подтверждает принятый бинарный релиз.

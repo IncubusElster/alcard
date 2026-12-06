@@ -28,6 +28,7 @@ def main():
     parser.add_argument("--root", type=pathlib.Path, required=True)
     parser.add_argument("--profile", choices=("apk-ostree", "shell", "camera", "polkit", "lock", "session"), required=True)
     parser.add_argument("--shell-source", type=pathlib.Path, help="Standalone Shell checkout with its shared library submodule")
+    parser.add_argument("--lock-source", type=pathlib.Path, help="Locker source directory containing the Alpine PAM policy")
     parser.add_argument("--target", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
     args = parser.parse_args()
@@ -64,7 +65,8 @@ def main():
             policy = "org.alcard.radio.policy"
             files[policy] = (app / "data" / policy, 0o644)
         if args.profile == "lock":
-            files["alcard-lock.pamd"] = (args.root / "scripts/pam/alcard-lock.alpine", 0o644)
+            app = args.lock_source or args.root / "rust/apps/alcard-lock"
+            files["alcard-lock.pamd"] = (app / "data/alcard-lock.alpine", 0o644)
     if args.output.is_symlink():
         raise SystemExit(f"Refusing symlinked archive: {args.output}")
     args.output.parent.mkdir(parents=True, exist_ok=True)

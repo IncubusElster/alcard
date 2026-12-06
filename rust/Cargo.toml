@@ -28,3 +28,6 @@ revision = "ad8366b84b71fb9742ad6be8271a0695acc545b0"
 
 [workspace.metadata.alcard-shell]
 revision = "5ff536ba256f0caa3ab322f2412596bde4f28fee"
+
+[workspace.metadata.alcard-lock]
+revision = "23853b5626ed2316cf6224d5d148dfd5de0928b1"
