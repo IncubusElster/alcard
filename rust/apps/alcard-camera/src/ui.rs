@@ -2,7 +2,7 @@ use super::media::{gallery, save_photo, Frame, Media, Space, Task};
 use super::still::{Photo, Settings};
 use super::thumbnails::{Thumbnails, COLUMNS, ROWS, VISIBLE};
 use alcard_l10n::Locale;
-use alcard_shell::icon_cache::status_mask;
+use alcard_ui::artwork::status_mask;
 use alcard_ui::{chrome, font, theme::Theme};
 use std::{
     fs,

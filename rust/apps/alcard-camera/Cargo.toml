@@ -1,0 +1,25 @@
+[package]
+name = "alcard-camera"
+description = "Cardputer camera and gallery"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.96"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+resolver = "2"
+
+[dependencies]
+alcard-input = { path = "../../crates/alcard-input" }
+alcard-l10n = { path = "../../crates/alcard-l10n" }
+smithay-client-toolkit = { version = "=0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
+tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "simd"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+alcard-ui = { path = "../../crates/alcard-ui", features = ["artwork"] }
+wayland-client = "0.31.15"
+nix = { version = "0.32.0", default-features = false, features = ["signal", "fs"] }
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"

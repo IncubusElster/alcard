@@ -88,7 +88,7 @@ case "${1:-run}" in
         # unfiltered Cargo metadata offline, including non-native cfg entries.
         # Compilation below remains explicitly native; no lockfile update.
         for project in rust rust/crates/alcard-ui rust/apps/alcard-shell \
-            rust/apps/alcard-polkit-agent rust/apps/alcard-lock; do
+            rust/apps/alcard-polkit-agent rust/apps/alcard-lock rust/apps/alcard-camera; do
             name=$(printf '%s' "$project" | tr / -)
             /usr/bin/cargo fetch --locked \
                 --manifest-path "$project/Cargo.toml" \

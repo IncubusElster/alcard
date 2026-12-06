@@ -8,7 +8,7 @@
 #     bash scripts/check-alpine-source.sh source [new-evidence-directory]
 #
 # Both modes use the distribution's /usr/bin Rust tools. Source mode is
-# --offline/--locked and requires the five committed manifests' dependencies
+# --offline/--locked and requires the committed manifests' dependencies
 # to have been fetched already, for example by the existing Alpine builders.
 # Its PASS covers source/build checks only; installed APK, Wayland/PAM,
 # PipeWire, suspend/resume and Cardputer acceptance remain separate gates.
@@ -38,7 +38,7 @@ if mode not in {"preflight", "source"} or len(args) > (2 if mode == "source" els
     raise SystemExit("Usage: check-alpine-source.sh preflight | source [new-evidence-directory]")
 
 projects = ["rust", "rust/crates/alcard-ui", "rust/apps/alcard-shell",
-            "rust/apps/alcard-polkit-agent", "rust/apps/alcard-lock"]
+            "rust/apps/alcard-polkit-agent", "rust/apps/alcard-lock", "rust/apps/alcard-camera"]
 env = dict(os.environ)
 for name in ("RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET",
              "CARGO_ENCODED_RUSTFLAGS", "RUSTFLAGS", "PKG_CONFIG_PATH",
@@ -176,6 +176,8 @@ try:
         for operation in ("test", "clippy", "build"):
             command = ["/usr/bin/cargo", operation, "--offline", "--locked", "--target", native_target,
                        "--manifest-path", manifest]
+            if project == "rust/crates/alcard-ui":
+                command += ["--all-features"]
             if operation != "build":
                 command += ["--all-targets"]
             if operation == "clippy":

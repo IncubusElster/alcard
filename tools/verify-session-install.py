@@ -274,16 +274,16 @@ def main():
         owned("/bin/setpriv", 0o755)
         owned("/usr/lib/gstreamer-1.0/libgstalcardcamera.so", 0o755)
         assets.update({
-            "/usr/libexec/alcard/camera-pipeline": ("scripts/camera/pipeline", 0o755),
-            "/usr/share/alcard/camera/video.yaml": ("scripts/camera/video.yaml", 0o644),
-            "/usr/share/alcard/camera/still.yaml": ("scripts/camera/still.yaml", 0o644),
+            "/usr/libexec/alcard/camera-pipeline": ("rust/apps/alcard-camera/data/pipeline", 0o755),
+            "/usr/share/alcard/camera/video.yaml": ("rust/apps/alcard-camera/data/video.yaml", 0o644),
+            "/usr/share/alcard/camera/still.yaml": ("rust/apps/alcard-camera/data/still.yaml", 0o644),
             "/usr/share/applications/meshterm.desktop": ("scripts/meshterm/meshterm.desktop", 0o644),
             "/usr/bin/meshterm": ("scripts/meshterm/cli", 0o755),
             "/usr/bin/alcard-meshterm": ("scripts/meshterm/launch", 0o755),
             "/usr/share/alcard/meshterm/fonts.conf": ("scripts/meshterm/fonts.conf", 0o644),
             "/usr/share/alcard/meshterm/foot.ini": ("scripts/meshterm/foot.ini", 0o644),
-            "/usr/share/applications/alcard-camera.desktop": ("scripts/camera/alcard-camera.desktop", 0o644),
-            "/usr/lib/udev/rules.d/70-alcard-camera.rules": ("scripts/camera/70-alcard-camera.rules", 0o644),
+            "/usr/share/applications/alcard-camera.desktop": ("rust/apps/alcard-camera/data/alcard-camera.desktop", 0o644),
+            "/usr/lib/udev/rules.d/70-alcard-camera.rules": ("rust/apps/alcard-camera/data/70-alcard-camera.rules", 0o644),
             "/etc/alcard/kanshi.conf": ("scripts/wayland/kanshi.conf", 0o644),
             "/usr/libexec/alcard/restore-pointer": ("scripts/wayland/restore-pointer", 0o755),
             **{f"/usr/share/alcard/startup-pointer/cursors/{arrow}": ("scripts/wayland/startup.xcursor", 0o644)

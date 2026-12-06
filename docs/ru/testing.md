@@ -124,7 +124,7 @@ bash tools/test-flatpak-access.sh "$SETTINGS_CORE_TEST_BINARY"
 
 ## Границы превью камеры и кнопка снимка
 
-В графическом окружении сборки выполните `cargo test --locked --manifest-path rust/apps/alcard-shell/Cargo.toml --bin alcard-camera`. Для обоих разрешений сенсора и форматов синтетический тест проверяет четыре угла превью 192×144 или 256×144, кадрирование плоскостей яркости и цвета на входе кодировщика JPEG и обработку неполного кадра.
+В графическом окружении сборки выполните `cargo test --locked --manifest-path rust/apps/alcard-camera/Cargo.toml --bin alcard-camera`. Для обоих разрешений сенсора и форматов синтетический тест проверяет четыре угла превью 192×144 или 256×144, кадрирование плоскостей яркости и цвета на входе кодировщика JPEG и обработку неполного кадра.
 
 Тесты ISP используют синтетические источники GStreamer. Они проверяют отказ от пары с разными временными метками и чтение выбранного снимка после появления контрастного кадра и остановки потока. На v5 с камерой закройте приложение и запустите тот же тестовый бинарник с `--ignored --exact isp::tests::measure_cardputer_isp_preview --nocapture` и `LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/still.yaml`. Замер использует настоящий конвейер ISP в обоих форматах и отбрасывает кадры без записи фотографий. Частоту вывода на экран измеряйте отдельно.
 
@@ -161,13 +161,14 @@ python3 tools/test-bsp-keyboard.py "$ALCARD_PATCHED_M5"
 
 ## Проверки Rust-исходников
 
-Проверять нужно пять независимых manifests/lockfiles:
+Проверять нужно шесть независимых manifests/lockfiles:
 
 | Manifest | Область |
 | --- | --- |
 | [`rust/Cargo.toml`](../../rust/Cargo.toml) | Консольные Settings/Hello, setup backend и общие неграфические crates |
 | [`rust/crates/alcard-ui/Cargo.toml`](../../rust/crates/alcard-ui/Cargo.toml) | Общее графическое представление |
 | [`rust/apps/alcard-shell/Cargo.toml`](../../rust/apps/alcard-shell/Cargo.toml) | Shell и radio helper |
+| [`rust/apps/alcard-camera/Cargo.toml`](../../rust/apps/alcard-camera/Cargo.toml) | Camera и её нативный ISP-конвейер |
 | [`rust/apps/alcard-polkit-agent/Cargo.toml`](../../rust/apps/alcard-polkit-agent/Cargo.toml) | Графический polkit-agent |
 | [`rust/apps/alcard-lock/Cargo.toml`](../../rust/apps/alcard-lock/Cargo.toml) | Независимый session locker |
 
@@ -176,12 +177,13 @@ python3 tools/test-bsp-keyboard.py "$ALCARD_PATCHED_M5"
 Полный проход исходников в уже подготовленной native-среде:
 
 ```sh
-for project in rust rust/crates/alcard-ui rust/apps/alcard-shell rust/apps/alcard-polkit-agent rust/apps/alcard-lock; do
+for project in rust rust/crates/alcard-ui rust/apps/alcard-shell rust/apps/alcard-polkit-agent rust/apps/alcard-lock rust/apps/alcard-camera; do
   cargo fmt --manifest-path "$project/Cargo.toml" --all --check
   cargo test --manifest-path "$project/Cargo.toml" --locked --all-targets
   cargo clippy --manifest-path "$project/Cargo.toml" --locked --all-targets -- -D warnings
   cargo build --manifest-path "$project/Cargo.toml" --locked
 done
+cargo test --manifest-path rust/crates/alcard-ui/Cargo.toml --locked --features artwork
 python3 tools/audit-shell.py
 ```
 
@@ -206,7 +208,7 @@ bash scripts/check-alpine-source.sh preflight
 bash scripts/check-alpine-source.sh source
 ```
 
-Сначала наполните его native Cargo-кэш либо укажите в `ALCARD_CARGO_HOME` существующий совместимый кэш с зависимостями всех пяти проектов. Source-режим использует `--offline --locked` и не устанавливает недостающие prerequisites скрытно. Preflight проверяет инструменты, native-библиотеки, PAM development files, кэш и доступность AF_UNIX sockets. Код завершения 2 означает блокирующие prerequisites, а не упавший тест приложения. Source-режим создаёт новый каталог evidence и фиксирует входные файлы до и после прогона.
+Сначала наполните его native Cargo-кэш либо укажите в `ALCARD_CARGO_HOME` существующий совместимый кэш с зависимостями всех шести проектов. Source-режим использует `--offline --locked` и не устанавливает недостающие prerequisites скрытно. Preflight проверяет инструменты, native-библиотеки, PAM development files, кэш и доступность AF_UNIX sockets. Код завершения 2 означает блокирующие prerequisites, а не упавший тест приложения. Source-режим создаёт новый каталог evidence и фиксирует входные файлы до и после прогона.
 
 Успех aarch64 не подтверждает x86_64. Каждую действительно исполненную архитектуру нужно записывать отдельно.
 
@@ -240,7 +242,7 @@ bash build.sh shell-install-verify
 | --- | --- |
 | Push или pull request только с документацией/лицензиями | Статический аудит исходников, проверка документации/ссылок и недорогие fixtures CI/метаданных |
 | Изменение кода, входных данных сборки или workflow | Та же предварительная проверка и native-проверки исходников в Alpine |
-| Ручной `source` (по умолчанию) | Предварительная проверка и все пять native Alpine workspace |
+| Ручной `source` (по умолчанию) | Предварительная проверка и все шесть native Alpine workspace |
 | Ручной `acceptance` | Предварительная проверка, однократные проверки исходников, сценарии приватной D-Bus, свежие текущие APK, установленный runtime, три режима входа, интерактивный Hello и установленные Settings |
 | Ручной `hello` с `baseline_run` | Проверка свидетельств APK/runtime/входа из прежнего прогона и неизменности production-входов, затем новый постоянный гость Hello/Settings с теми же подписанными APK |
 
@@ -252,7 +254,7 @@ bash build.sh shell-install-verify
 
 ### Режим source
 
-Source gate выполняет статическую предварительную проверку, форматирование, тесты, Clippy и компиляцию всех пяти workspace, затем аудит архитектуры зависимостей и fixtures диспетчера сессии/звука/tty. Native source helper использует подготовленный Alpine toolchain и зафиксированные зависимости. Указывайте фактическую архитектуру; успех ARM64 не означает прогон x86_64.
+Source gate выполняет статическую предварительную проверку, форматирование, тесты, Clippy и компиляцию всех шести workspace, затем аудит архитектуры зависимостей и fixtures диспетчера сессии/звука/tty. Native source helper использует подготовленный Alpine toolchain и зафиксированные зависимости. Указывайте фактическую архитектуру; успех ARM64 не означает прогон x86_64.
 
 Недорогие fixtures оркестрации можно выполнить локально:
 

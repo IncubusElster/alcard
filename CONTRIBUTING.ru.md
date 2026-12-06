@@ -11,12 +11,13 @@
 | Workspace `rust/` | Ratatui Settings/Hello, setup backend, клиент и служба apk-ostree, общие crates без GUI |
 | `rust/crates/alcard-ui` | Общая графическая отрисовка; самостоятельный workspace |
 | `rust/apps/alcard-shell` | Управляемая клавиатурой Shell и ограниченный radio helper; самостоятельный workspace |
+| `rust/apps/alcard-camera` | Camera, ISP-конвейер и ресурсы приложения |
 | `rust/apps/alcard-polkit-agent` | Графическая polkit-авторизация; самостоятельный workspace |
 | `rust/apps/alcard-lock` | Native session lock и PAM conversation; самостоятельный workspace |
 | `packaging/apk`, `scripts`, `tools` | Входные данные пакетов, сборка и проверки |
 | `board`, `patches`, `keyboard-zero`, `fonts` | Аппаратные исходники, раскладки/шрифты и адаптации upstream |
 
-Сохраняйте все пять Cargo lockfiles. Console не должен получать Wayland или GLib через общий crate. Новые системные операции настроек относятся к общей функциональности; авторизация и отрисовка конкретного UI остаются ответственностью frontend. Существующий контракт первого запуска `--hello` и три режима установки выбраны намеренно.
+Сохраняйте все шесть Cargo lockfiles. Console не должен получать Wayland или GLib через общий crate. Новые системные операции настроек относятся к общей функциональности; авторизация и отрисовка конкретного UI остаются ответственностью frontend. Существующий контракт первого запуска `--hello` и три режима установки выбраны намеренно.
 
 ## Проверки по характеру изменения
 

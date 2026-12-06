@@ -88,6 +88,8 @@ The boot APK depends on OpenRC and the partition/filesystem tools needed on the 
 
 `alcard-hello` owns the NetworkManager and BlueZ integration retained in Console. Classic Hello removes the graphical and login packages for Console and retains both graphical sets for Graphics and Graphics Minimal. Atomic Hello selects a signed base, Foot or Shell profile. [Installation](installation.md) · [Security](security.md)
 
+Camera builds from the independently locked [Camera workspace](../../rust/apps/alcard-camera/Cargo.toml). Its ISP and GStreamer capture helper live with the application. Shell and Camera use the same themed artwork from Alcard UI.
+
 The full image installs Camera separately from the Shell session. Camera updates use the `alcard-camera` package. The main session depends on Shell, its polkit agent, the locker and the minimal profile. Its PipeWire/WirePlumber/Pulse/ALSA compatibility stack is session-owned. The minimal profile does not acquire that stack solely for Shell controls. Runtime clients such as `wpctl`, `pw-dump`, `nmcli`, BlueZ and polkit are target dependencies; their presence in a developer's host PATH is not proof of the target dependency closure.
 
 ## How builders produce signed APKs

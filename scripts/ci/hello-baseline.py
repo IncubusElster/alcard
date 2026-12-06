@@ -37,7 +37,7 @@ SOURCE_CHECKS = (
     "static-audit",
     *(f"{index}-{workspace}-{check}"
       for index, workspace in enumerate(
-          ("rust", "alcard-ui", "alcard-shell", "alcard-polkit-agent", "alcard-lock"), 1)
+          ("rust", "alcard-ui", "alcard-shell", "alcard-polkit-agent", "alcard-lock", "alcard-camera"), 1)
       for check in ("fmt", "test", "clippy", "build")),
     "architecture-audit", "test-session-client", "test-audio-session", "test-tty1-dispatch",
 )

@@ -12,19 +12,18 @@ app = root / 'rust/apps/alcard-shell'
 errors = []
 
 
-def production_source(directory, *, exclude=None):
+def production_source(directory):
     """Inspect nested implementation modules as well as crate-root modules."""
     return '\n'.join(
         path.read_text()
         for path in sorted(directory.rglob('*.rs'))
-        if exclude not in path.parents
         if 'unit_tests' not in path.parts and path.name != 'integration.rs'
     )
 
 
-camera_dir = app / 'src/bin/alcard-camera'
-shell_source = production_source(app / 'src', exclude=camera_dir)
-camera_source = production_source(camera_dir)
+camera = root / 'rust/apps/alcard-camera'
+shell_source = production_source(app / 'src')
+camera_source = production_source(camera / 'src')
 source = shell_source + '\n' + camera_source
 for pattern in (r'\bwinit\b', r'\bsoftbuffer\b', r'\bstruct\s+Canvas\b',
                 r'\bdraw_scaled\b', r'\bEventLoopProxy\b', r'\bmemfd_create\b', r'\bnix::poll\b'):
@@ -43,10 +42,13 @@ def resolve(project):
         cargo, 'metadata', '--locked', '--format-version=1',
         '--manifest-path', str(project / 'Cargo.toml')], text=True))
 
+camera_names = {p["name"] for p in resolve(camera)["packages"]}
+if "alcard-shell" in camera_names:
+    errors.append("Camera must build independently of Shell")
 metadata = resolve(app)
 names = {p['name'] for p in metadata['packages']}
 for name in ('winit', 'softbuffer', 'raw-window-handle', 'wgpu', 'iced', 'gtk4', 'slint'):
-    if name in names:
+    if name in names | camera_names:
         errors.append(f'legacy/unapproved graphical dependency: {name}')
 for name in ('smithay-client-toolkit', 'tiny-skia', 'alcard-ui'):
     if name not in names:

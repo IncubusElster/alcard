@@ -11,12 +11,13 @@ Start with the [overview](docs/en/overview.md), [active roadmap](docs/en/roadmap
 | `rust/` workspace | Ratatui Settings/Hello, setup backend, apk-ostree client and daemon, and GUI-free shared crates |
 | `rust/crates/alcard-ui` | Shared graphical presentation; independent workspace |
 | `rust/apps/alcard-shell` | Keyboard-driven Shell and constrained radio helper; independent workspace |
+| `rust/apps/alcard-camera` | Camera, ISP pipeline and application assets |
 | `rust/apps/alcard-polkit-agent` | Graphical polkit authentication; independent workspace |
 | `rust/apps/alcard-lock` | Native session lock and PAM conversation; independent workspace |
 | `packaging/apk`, `scripts`, `tools` | Package inputs, orchestration and verification |
 | `board`, `patches`, `keyboard-zero`, `fonts` | Hardware-specific source, layout/font data and upstream adaptations |
 
-Keep all five Cargo lockfiles. Console must not acquire Wayland or GLib dependencies through a shared crate. New settings operations belong in common functionality; UI-specific authentication and rendering remain frontend responsibilities. The existing `--hello` first-run contract and three installation modes are intentional.
+Keep all six Cargo lockfiles. Console must not acquire Wayland or GLib dependencies through a shared crate. New settings operations belong in common functionality; UI-specific authentication and rendering remain frontend responsibilities. The existing `--hello` first-run contract and three installation modes are intentional.
 
 ## Checks appropriate to a change
 

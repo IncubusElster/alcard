@@ -24,10 +24,8 @@ check() {
     if [[ "$PROFILE" != apk-ostree ]]; then
         pkg-config --exists xkbcommon || fail 'Install libxkbcommon-dev'
     fi
-    if [[ "$PROFILE" == shell || "$PROFILE" == camera || "$PROFILE" == all ]]; then
-        pkg-config --exists gstreamer-app-1.0 gstreamer-video-1.0 || fail 'Install gst-plugins-base-dev for the graphical workspace'
-    fi
     if [[ "$PROFILE" == camera || "$PROFILE" == all ]]; then
+        pkg-config --exists gstreamer-app-1.0 gstreamer-video-1.0 || fail 'Install gst-plugins-base-dev for Camera'
         pkg-config --exists gstreamer-base-1.0 || fail 'Install gstreamer-dev for Camera'
     fi
     if [[ "$PROFILE" == polkit || "$PROFILE" == all ]]; then
@@ -84,7 +82,6 @@ build_one() {
     case "$profile" in
         session) manifest="$ROOT/rust/apps/alcard-filechooser/Cargo.toml"; binaries=(--bin alcard-filechooser) ;;
         shell) binaries=(--bin alcard-shell --bin alcard-radio-helper) ;;
-        camera) manifest="$ROOT/rust/apps/alcard-shell/Cargo.toml"; binaries=(--bin alcard-camera) ;;
     esac
     /usr/bin/cargo build --release --locked "${binaries[@]}" --message-format=json-render-diagnostics \
         --manifest-path "$manifest" |

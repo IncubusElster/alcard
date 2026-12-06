@@ -124,7 +124,7 @@ The battery fixture runs with `sh tools/test-battery-guard.sh`. It uses syntheti
 
 ## Camera framing and shutter
 
-Run `cargo test --locked --manifest-path rust/apps/alcard-shell/Cargo.toml --bin alcard-camera` in the graphical build environment. For both sensor sizes and aspect ratios the synthetic test checks the four corners of the 192×144 or 256×144 preview, the packed luma/chroma crop passed to the JPEG encoder and the handling of short frames.
+Run `cargo test --locked --manifest-path rust/apps/alcard-camera/Cargo.toml --bin alcard-camera` in the graphical build environment. For both sensor sizes and aspect ratios the synthetic test checks the four corners of the 192×144 or 256×144 preview, the packed luma/chroma crop passed to the JPEG encoder and the handling of short frames.
 
 The ISP tests use synthetic GStreamer video sources. They check that different timestamps cannot be paired and that the shutter can still read the selected frame after a contrasting frame and stream shutdown. On a camera-equipped v5 with Camera closed, run the same test binary with `--ignored --exact isp::tests::measure_cardputer_isp_preview --nocapture` and `LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/still.yaml`. This measures preparation in both aspect ratios using the actual ISP pipeline, discarding frames without saving photos. Measure displayed cadence separately.
 
@@ -161,13 +161,14 @@ Use `bash build.sh all-v5` or `all-v5-lite` to rebuild the complete current pack
 
 ## Rust source checks
 
-There are five independent manifests/lockfiles to check:
+There are six independent manifests/lockfiles to check:
 
 | Manifest | Scope |
 | --- | --- |
 | [`rust/Cargo.toml`](../../rust/Cargo.toml) | Console Settings/Hello, setup backend and shared non-GUI crates |
 | [`rust/crates/alcard-ui/Cargo.toml`](../../rust/crates/alcard-ui/Cargo.toml) | Shared graphical presentation |
 | [`rust/apps/alcard-shell/Cargo.toml`](../../rust/apps/alcard-shell/Cargo.toml) | Shell and radio helper |
+| [`rust/apps/alcard-camera/Cargo.toml`](../../rust/apps/alcard-camera/Cargo.toml) | Camera and its native ISP pipeline |
 | [`rust/apps/alcard-polkit-agent/Cargo.toml`](../../rust/apps/alcard-polkit-agent/Cargo.toml) | Graphical polkit agent |
 | [`rust/apps/alcard-lock/Cargo.toml`](../../rust/apps/alcard-lock/Cargo.toml) | Independent session locker |
 
@@ -176,12 +177,13 @@ Use the native dependencies from [building](building.md). The native source pref
 A full source pass in an already prepared native environment is:
 
 ```sh
-for project in rust rust/crates/alcard-ui rust/apps/alcard-shell rust/apps/alcard-polkit-agent rust/apps/alcard-lock; do
+for project in rust rust/crates/alcard-ui rust/apps/alcard-shell rust/apps/alcard-polkit-agent rust/apps/alcard-lock rust/apps/alcard-camera; do
   cargo fmt --manifest-path "$project/Cargo.toml" --all --check
   cargo test --manifest-path "$project/Cargo.toml" --locked --all-targets
   cargo clippy --manifest-path "$project/Cargo.toml" --locked --all-targets -- -D warnings
   cargo build --manifest-path "$project/Cargo.toml" --locked
 done
+cargo test --manifest-path rust/crates/alcard-ui/Cargo.toml --locked --features artwork
 python3 tools/audit-shell.py
 ```
 
@@ -206,7 +208,7 @@ bash scripts/check-alpine-source.sh preflight
 bash scripts/check-alpine-source.sh source
 ```
 
-Populate its native Cargo cache first, or point `ALCARD_CARGO_HOME` at an existing compatible cache with all five projects' dependencies. Source mode uses `--offline --locked`; it does not silently install missing prerequisites. Preflight checks tools, native libraries, PAM development files, the cache and AF_UNIX socket availability. Exit status 2 means blocked prerequisites, not a failed application test. Source mode creates a new evidence directory and fingerprints inputs before/after the run.
+Populate its native Cargo cache first, or point `ALCARD_CARGO_HOME` at an existing compatible cache with all six projects' dependencies. Source mode uses `--offline --locked`; it does not silently install missing prerequisites. Preflight checks tools, native libraries, PAM development files, the cache and AF_UNIX socket availability. Exit status 2 means blocked prerequisites, not a failed application test. Source mode creates a new evidence directory and fingerprints inputs before/after the run.
 
 An aarch64 success does not establish x86_64 acceptance. Record each actually executed architecture separately.
 
@@ -240,7 +242,7 @@ It uses a disposable rootfs under `.alcard-local/`. Read [packaging](packaging.m
 | --- | --- |
 | Documentation/license-only push or pull request | Static source audit, documentation/link checks and inexpensive CI/metadata fixtures |
 | Code, build input or workflow change | The same preflight plus native Alpine source checks |
-| Manual `source` (default) | Preflight and all five native Alpine workspace checks |
+| Manual `source` (default) | Preflight and all six native Alpine workspace checks |
 | Manual `acceptance` | Preflight, source checks once, private D-Bus cases, fresh current APKs, installed runtime, three login modes, interactive Hello and installed Settings |
 | Manual `hello` with `baseline_run` | Verify an earlier run's APK/runtime/login evidence and unchanged production inputs, then run a fresh persistent Hello/Settings guest with those exact signed APKs |
 
@@ -252,7 +254,7 @@ Source mode has a 25-minute internal budget and a 35-minute workflow limit. Acce
 
 ### Source mode
 
-The source gate runs static preflight, formatting, tests, Clippy and compilation across all five workspaces, then the dependency architecture audit and session/audio/tty dispatcher fixtures. The native source helper uses the prepared Alpine toolchain and locked dependencies. Report the actual architecture; ARM64 success does not imply an x86_64 run.
+The source gate runs static preflight, formatting, tests, Clippy and compilation across all six workspaces, then the dependency architecture audit and session/audio/tty dispatcher fixtures. The native source helper uses the prepared Alpine toolchain and locked dependencies. Report the actual architecture; ARM64 success does not imply an x86_64 run.
 
 The inexpensive orchestration fixtures can also run locally:
 

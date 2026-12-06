@@ -14,7 +14,7 @@ for script in scripts/hello/tty1-dispatch scripts/hello/firstboot-init \
   scripts/hello/battery-guard scripts/hello/alcard-battery.initd scripts/wayland/battery-notice scripts/hello/start-session scripts/wayland/autostart \
   scripts/wayland/wayland-session scripts/wayland/shell-session \
   scripts/boot/alcard-ostree-storage scripts/boot/alcard-growroot scripts/boot/alcard-growroot.initd scripts/boot/alcard-swapfile scripts/boot/alcard-swap.initd scripts/boot/alcard-diag \
-  scripts/wayland/session-client scripts/wayland/audio-session scripts/camera/pipeline scripts/test-session-apk-native.sh; do
+  scripts/wayland/session-client scripts/wayland/audio-session rust/apps/alcard-camera/data/pipeline scripts/test-session-apk-native.sh; do
   sh -n "$script" || fail "POSIX syntax: $script"
 done
 echo "==> Checking APKBUILD syntax"
