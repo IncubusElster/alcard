@@ -140,7 +140,7 @@ impl Settings {
             let patch_path = work.join("init.patch");
             fs::write(
                 &patch_path,
-                include_bytes!("../../../../board/cardputer-zero/ostree/initramfs-init.patch"),
+                include_bytes!("../data/initramfs-init.patch"),
             )?;
             let patch = Command::new("/usr/bin/patch")
                 .args(["--batch", "--fuzz=0", "-o"])

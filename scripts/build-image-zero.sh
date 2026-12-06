@@ -282,7 +282,7 @@ if "$atomic_tree"; then
     # The initramfs mounts the physical root and prepare-root supplies the deployment mounts.
     printf '# OSTree deployment mounts are prepared by the initramfs.\n' > "$SYSROOT/etc/fstab"
     patch --fuzz=0 -o "$WORK/ostree-init" "$SYSROOT/usr/share/mkinitfs/initramfs-init" \
-        < "$ROOT/board/cardputer-zero/ostree/initramfs-init.patch"
+        < "$ROOT/rust/apps/apk-ostree/data/initramfs-init.patch"
     features="$SYSROOT/etc/mkinitfs/features.d"
     [[ -s "$features/ostree.files" ]] || die 'Target lacks the Alpine ostree-mkinitfs feature'
     cp "$SYSROOT/etc/mkinitfs/mkinitfs.conf" "$WORK/mkinitfs.conf"

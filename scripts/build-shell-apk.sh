@@ -82,6 +82,12 @@ build_one() {
     local -a binaries=(--bins) stage_args=()
     case "$profile" in
         session) manifest="$ROOT/rust/apps/alcard-filechooser/Cargo.toml"; binaries=(--bin alcard-filechooser) ;;
+        apk-ostree)
+            local source_root="${ALCARD_APK_OSTREE_SOURCE:-$ROOT}"
+            manifest="$source_root/rust/apps/apk-ostree/Cargo.toml"
+            binaries=(--bin apk-ostree)
+            stage_args=(--apk-ostree-source "$source_root")
+            ;;
         polkit) manifest="${ALCARD_POLKIT_SOURCE:-$ROOT/rust/apps/alcard-polkit-agent}/Cargo.toml" ;;
         lock)
             manifest="$LOCK_APP/Cargo.toml"

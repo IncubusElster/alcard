@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=apk-ostree-oci
 pkgver=1.16.11
-pkgrel=3
+pkgrel=4
 pkgdesc="OSTree native container transport for apk-ostree"
 url="https://github.com/bootc-dev/bootc"
 arch="aarch64"

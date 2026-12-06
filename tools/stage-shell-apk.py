@@ -27,6 +27,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=pathlib.Path, required=True)
     parser.add_argument("--profile", choices=("apk-ostree", "shell", "camera", "polkit", "lock", "session"), required=True)
+    parser.add_argument("--apk-ostree-source", type=pathlib.Path, help="Checkout providing apk-ostree runtime files")
     parser.add_argument("--shell-source", type=pathlib.Path, help="Standalone Shell checkout with its shared library submodule")
     parser.add_argument("--lock-source", type=pathlib.Path, help="Locker source directory containing the Alpine PAM policy")
     parser.add_argument("--target", type=pathlib.Path, required=True)
@@ -50,8 +51,9 @@ def main():
         binary = args.target / "release" / package
         files[package] = native_binary(binary)
         if args.profile == "apk-ostree":
+            runtime = (args.apk_ostree_source or args.root) / "packaging/apk/apk-ostree"
             for name in ("alcard-enroll-rc", "apk-ostree-finalize", "apk-ostreed", "apk-ostree-automatic", "apk-wrapper","org.alcard.ApkOstree1.service", "org.alcard.ApkOstree1.conf"):
-                files[name] = (args.root / "packaging/apk/apk-ostree" / name, 0o644 if name.endswith((".conf",".service")) else 0o755)
+                files[name] = (runtime / name, 0o644 if name.endswith((".conf",".service")) else 0o755)
         if args.profile == "camera":
             for name in ("alcard-camera.png", "capture-clock.c", "pipeline", "still.yaml", "video.yaml", "alcard-camera.desktop", "70-alcard-camera.rules"):
                 files[name] = (args.root / "rust/apps/alcard-camera/data" / name, 0o755 if name == "pipeline" else 0o644)

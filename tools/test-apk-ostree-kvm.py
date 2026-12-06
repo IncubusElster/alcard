@@ -49,7 +49,7 @@ def atomic_root(work, binary, transport):
     (tree / "etc/fstab").write_text("")
     init = work / "init"
     run("patch", "--fuzz=0", "-o", init, tree / "usr/share/mkinitfs/initramfs-init",
-        src / "board/cardputer-zero/ostree/initramfs-init.patch")
+        src / "rust/apps/apk-ostree/data/initramfs-init.patch")
     abi, = (tree / "usr/lib/modules").iterdir()
     run("mkinitfs", "-F", "base ext4 virtio ostree", "-P", tree / "etc/mkinitfs/features.d",
         "-i", init, "-b", tree, "-o", tree / "boot/initramfs-virt", abi.name)
@@ -80,7 +80,7 @@ def install_kernel(tree, package, work):
     init = work / "kernel-init"
     init.unlink(missing_ok=True)
     run("patch", "--fuzz=0", "-o", init, tree / "usr/share/mkinitfs/initramfs-init",
-        src / "board/cardputer-zero/ostree/initramfs-init.patch")
+        src / "rust/apps/apk-ostree/data/initramfs-init.patch")
     run("mkinitfs", "-F", "base ext4 virtio ostree", "-P", tree / "etc/mkinitfs/features.d",
         "-i", init, "-b", tree, "-o", tree / "boot/initramfs-virt", abi.name)
     (abi / "vmlinuz").unlink(missing_ok=True)
