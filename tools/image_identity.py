@@ -213,8 +213,7 @@ def identity(root, sysroot, boot, repo, profile, variant, dev_ssh, aports_repo=N
             packages[fields["P"]] = fields["V"]
     names = ("alcard-keys", "alcard-bootctl", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
              "alcard-bsp-zero", "alcard-board-zero-" + profile, *GROUPS["user"])
-    if "apk-ostree" in packages:
-        names += ("apk-ostree", "apk-ostree-oci")
+    names += ("apk-ostree", "apk-ostree-oci")
     local = {}
     for name in names:
         package = catalog[name]
@@ -252,32 +251,25 @@ def main():
     manifest = commands.add_parser("manifest")
     for name in ("root", "sysroot", "boot", "repo", "output"):
         manifest.add_argument("--" + name, required=True, type=Path)
-    manifest.add_argument("--profile", choices=("v5", "v5-lite"), required=True)
-    manifest.add_argument("--variant", choices=("normal", "developer"), required=True)
-    manifest.add_argument("--dev-ssh", action="store_true")
-    manifest.add_argument("--aports-repo", type=Path, help="Signed Atomic APK directory for this architecture")
-    manifest.add_argument("--roles", type=Path, help="Atomic deployment inventory from compose")
+    manifest.add_argument("--profile", choices=("v5",), required=True)
+    manifest.add_argument("--variant", choices=("normal",), required=True)
+    manifest.add_argument("--aports-repo", type=Path, required=True, help="Signed Atomic APK directory for this architecture")
+    manifest.add_argument("--roles", type=Path, required=True, help="Atomic deployment inventory from compose")
     args = parser.parse_args()
     if args.command == "credentials":
         provision(args.root, args.variant, args.password_file, args.ssh_key_file)
     else:
-        result = identity(args.root, args.sysroot, args.boot, args.repo, args.profile, args.variant, args.dev_ssh, args.aports_repo)
-        if args.roles:
-            with args.roles.open() as stream:
-                result["deployments"] = list(csv.DictReader(stream, delimiter="\t"))
-            with args.roles.with_name("profiles.tsv").open() as stream:
-                result["profiles"] = {row["profile"]: row["commit"] for row in csv.DictReader(stream, delimiter="\t")}
-            result["factory_key_sha256"] = checksum(args.roles.with_name("factory.pub"))
-            result["edition"] = "atomic"
-            result["alcairn_base_revision"] = alcairn_base.load(args.root)["revision"]
-            result["boot_sha256"]["cmdline-recovery.txt"] = checksum(args.boot / "cmdline-recovery.txt")
+        result = identity(args.root, args.sysroot, args.boot, args.repo, args.profile, args.variant, False, args.aports_repo)
+        with args.roles.open() as stream:
+            result["deployments"] = list(csv.DictReader(stream, delimiter="\t"))
+        with args.roles.with_name("profiles.tsv").open() as stream:
+            result["profiles"] = {row["profile"]: row["commit"] for row in csv.DictReader(stream, delimiter="\t")}
+        result["factory_key_sha256"] = checksum(args.roles.with_name("factory.pub"))
+        result["edition"] = "atomic"
+        result["alcairn_base_revision"] = alcairn_base.load(args.root)["revision"]
+        result["boot_sha256"]["cmdline-recovery.txt"] = checksum(args.boot / "cmdline-recovery.txt")
         payload = json.dumps(result, indent=2, sort_keys=True) + "\n"
         args.output.write_text(payload)
-        if args.roles:
-            return
-        target = args.sysroot / "etc/alcard/image.json"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(payload)
 
 
 if __name__ == "__main__":

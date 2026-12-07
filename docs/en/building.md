@@ -15,12 +15,12 @@ ALCARD_KERNEL_VERSION="$(python3 tools/package_metadata.py kernel-version)"
 podman exec --user 0 alcard-arm64 apk update
 podman exec --user 0 alcard-arm64 apk add --upgrade \
   "linux-rpi=$ALCARD_KERNEL_VERSION" "linux-rpi-dev=$ALCARD_KERNEL_VERSION"
-ALCARD_DEV_ROOT=0 bash build.sh all-v5
+bash build.sh all-v5
 ```
 
-Use `all-v5-lite` instead of `all-v5` for Lite. These commands build the hardware and all twelve user/session APKs sequentially, create the selected full image, and run offline verification of that image. They reuse source and Cargo caches but rebuild the current packages; they do not reuse the historical CI APK set as proof of a fresh build. A missing prerequisite is an error to resolve using the setup below.
+The command rebuilds the hardware, session and deployment APKs, then assembles and verifies the Atomic v5 card. The v5 Lite board APK is available. Atomic card assembly for Lite is pending.
 
-The standard output is `.alcard-local/images/alcard-zero-v5-0.1.0.img`; Lite uses `alcard-zero-v5-lite-0.1.0.img`. Keep the adjacent manifest and checksum. [Installation](installation.md) contains the whole-card write commands. After writing and booting, ROOT grows to the card's available space automatically.
+Keep the image, its JSON manifest and SHA-256 file together. [Installation](installation.md)
 
 ## Build environment
 
@@ -264,29 +264,15 @@ apk-ostree compose build-chunked-oci "$COMPOSE/repo" releases/custom "oci:$OCI_L
 
 ## Build and verify Cardputer images
 
-The shared builder retains the world written by APK, including the unversioned `alcard-keys` entry. Only the selected board package is unpinned after installation. Atomic compose verifies the installed key package after pruning each profile and checks the release keys in each signed profile. The deep image verifier checks the keys in Classic and in the active Atomic deployment.
+The shared builder retains the world written by APK, including the unversioned `alcard-keys` entry. Only the selected board package is unpinned after installation. Atomic compose verifies the installed key package after pruning each profile and checks the release keys in each signed profile. The deep image verifier checks the keys in the active Atomic deployment.
 
-Build the hardware packages, `alcard-keys` and the twelve user/session packages before building the Classic image:
+With the signed v5 APK repositories prepared, check the build prerequisites. The check verifies package signatures and the tools used to compose, pack and inspect the image.
 
 ```sh
 bash build.sh image-check-v5
-bash build.sh image-v5
-bash build.sh image-verify-v5
-bash build.sh image-check-lite
-bash build.sh image-v5-lite
-bash build.sh image-verify-lite
 ```
 
-The outputs are:
-
-| Profile | Image | Sidecars |
-| --- | --- | --- |
-| Standard v5 | `.alcard-local/images/alcard-zero-v5-0.1.0.img` | Matching `.json` manifest and `.img.sha256` |
-| v5 Lite | `.alcard-local/images/alcard-zero-v5-lite-0.1.0.img` | Matching `.json` manifest and `.img.sha256` |
-
-The worker creates a temporary staging directory under `.alcard-local/` for each build, installs Alpine with package scripts/triggers, runs `mkinitfs`, and builds one FAT partition plus one persistent ext4 ROOT. It uses regular files rather than loop devices or physical disks. A later build of the same profile replaces that profile's output. Default partition sizes and known release limitations are in [boot and updates](boot-updates.md).
-
-Offline verification checks SHA-256, MBR/partitions, FAT content, ext4 with `e2fsck -fn`, UUID/PARTUUID, package database/world, profiles, module indexes, firmware, service configuration and gzip/cpio initramfs. It does not prove physical boot, LCD orientation, keyboard input or recovery.
+The v5 Lite board APK is available. Atomic card assembly for Lite is pending.
 
 ## Alcard Atomic for standard v5
 
@@ -299,7 +285,7 @@ bash build.sh bootctl
 bash build.sh image-atomic-v5
 ```
 
-The separate Atomic worker writes a normal image named `alcard-atomic-zero-v5-<Alpine>-<revision>.img` under `.alcard-local/images/` with a SHA-256 file and JSON manifest. The manifest records both deployments. The builder checks the finished ext4, U-Boot entries and factory recovery before publishing the file locally. It also prints the matching archive repository under `.alcard-local/ostree-v5/publish-*/repo`. Keep it for release publication. The classic v5 command remains `bash build.sh image-v5`.
+The separate Atomic worker writes a normal image named `alcard-atomic-zero-v5-<Alpine>-<revision>.img` under `.alcard-local/images/` with a SHA-256 file and JSON manifest. The manifest records both deployments. The builder checks the finished ext4, U-Boot entries and factory recovery before publishing the file locally. It also prints the matching archive repository under `.alcard-local/ostree-v5/publish-*/repo`. Keep it for release publication. Verify it again with `bash build.sh image-verify-v5 <release>`, using the full release ID from the image filename.
 
 The factory repository contains `releases/v5/alcard-base`, `releases/v5/alcard-console` and `releases/v5/alcard-shell`. The builder signs all three and includes the archive, verified public key and cached refs on the card. By default it creates a disposable Ed25519 key for this build. For a release build set `ALCARD_ATOMIC_SIGNING_KEY` to the absolute path of a private OSTree Ed25519 key file accessible inside the builder (base64 of the 32-byte seed followed by its 32-byte public key). The private key stays outside the image and publication directory. For server publication retain a stable signing key across releases. See [package and Atomic hosting](packaging.md).
 
@@ -323,8 +309,8 @@ The builder writes `.alcard-local/qemu-aarch64/`, uses `linux-virt` and generate
 | Missing signed APK or index | Complete the preceding build group; check trusted public key and the actual recipe revision |
 | kmods provider/undefined-symbol failure | Exact kernel/dev pair, `.config`, `Module.symvers`, selected vendor family and patch |
 | Image lacks `debugfs` or `cpio` verification tools | Install `e2fsprogs-extra` and `cpio` in the builder container |
-| Image rootfs exceeds its capacity allowance | Increase `ALCARD_ROOT_MIB` consciously; the worker limits staged usage to 75% of the requested partition |
+| Image rootfs exceeds its capacity allowance | Increase `ALCARD_ROOT_MIB` consciously; allow space for both deployments and the factory archive |
 
 Do not bypass a signature, ABI or package-conflict check to obtain an image. Keep the source commit, Cargo locks, toolchain versions, resolved APK inventory, image manifest and output hashes together for acceptance. The current `alpine:3.25` tag and branch repositories can change, and disk IDs/UUIDs are generated afresh; the builder does not promise bit-for-bit identical full images.
 
-Normal images leave root locked for Hello. The explicit developer-root path is documented in [boot and updates](boot-updates.md); it uses a separate `-dev.img` filename and an explicit developer-mode manifest. Card writing is a separate host action described in [installation](installation.md).
+Atomic cards start with root locked for Hello. See [installation](installation.md) for writing the card.

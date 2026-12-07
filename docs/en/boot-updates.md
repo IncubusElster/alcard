@@ -4,7 +4,7 @@
 
 > Scope: current source tree · Updated: 2026-12-05
 
-The MBR contains two partitions. BOOT (p1, FAT32, label `ALCARDBOOT`) holds the firmware, kernel, device tree and initramfs. ROOT (p2, ext4, label `ALCARDROOT`) holds the Alpine installation and user data. The defaults are 128 MiB and 2048 MiB, set by `ALCARD_BOOT_MIB` and `ALCARD_ROOT_MIB`. The builder reserves 25% of the initial ROOT capacity. To move from a four-partition image, back up the card and flash the new disk image. There is no in-place layout conversion.
+The MBR contains two partitions. BOOT (p1, FAT32, label `ALCARDBOOT`) holds the firmware, kernel, device tree and initramfs. ROOT (p2, ext4, label `ALCARDROOT`) holds the Alpine installation and user data. The defaults are 128 MiB and 3072 MiB, set by `ALCARD_BOOT_MIB` and `ALCARD_ROOT_MIB`. To move from a four-partition image, back up the card and flash the new disk image. There is no in-place layout conversion.
 
 ## Automatic ROOT expansion
 
@@ -153,42 +153,23 @@ An enrolled standard v5 upgraded from rc5 to rc6 over the public channel and boo
 
 ## Image creation, identity, and verification
 
-Use the full [build guide](building.md) to prepare the build environment, signing keys, hardware APKs, and all twelve user/session APKs. With those prerequisites present, the profile-specific image commands are:
+Prepare the signed repositories using the [build guide](building.md). The following commands build and verify standard v5. Substitute the full ID printed by your build for the example release.
 
 ```sh
 bash build.sh image-check-v5
-bash build.sh image-v5
-bash build.sh image-verify-v5
-
-bash build.sh image-check-lite
-bash build.sh image-v5-lite
-bash build.sh image-verify-lite
+bash build.sh image-atomic-v5
+bash build.sh image-verify-v5 3.25.0-r1
 ```
 
-The standard image is `.alcard-local/images/alcard-zero-v5-0.1.0.img`; the Lite image is `.alcard-local/images/alcard-zero-v5-lite-0.1.0.img`. Each has a `.img.sha256` sidecar and a JSON manifest with the same basename and `.json` extension.
-
-The `Alcard-image-v3` JSON manifest records the partition layout, MBR disk ID, root PARTUUID/UUID. Its nested `identity` is also installed as `/etc/alcard/image.json`: profile, `normal`/`developer` variant, developer SSH flag, build time, source commit/dirty state/tree hash, Alpine version, kernel package/ABI, M5Stack module revision and separate `firmware_revision`, installed package versions, local APK filenames/revisions/SHA-256, tracked patch hashes and boot-file hashes. The verifier compares the on-image identity with the sidecar. These records do not freeze all upstream Alpine APK bytes or capture the build container/toolchain; retaining those release inputs remains separate work. Keep it with the exact image and checksum; it identifies a build but does not certify physical hardware or create an APK update channel. Disk IDs and root UUIDs are generated for each build, so the current workflow does not promise byte-identical images from two invocations.
+The image, `.img.sha256` and JSON manifest are in `.alcard-local/images/`. The manifest records the disk layout, source revision, APK versions and digests, boot files, Alcairn base revision and OSTree commits. Its identity is stored on ROOT at `/boot/alcard-image.json`.
 
 [verify-image-zero.sh](../../scripts/verify-image-zero.sh) checks the checksum and runs structural and deep verification. [verify-image-deep-zero.py](../../tools/verify-image-deep-zero.py) examines the final image, including FAT contents, profile selection, ext4 consistency, installed packages and services, permissions, module ABI/indexes, firmware, and the initramfs archive. This is stronger evidence than inspecting only the staging directory. It remains offline evidence and must be associated with the exact image that passed it.
 
 The current complete Cardputer image needs its own acceptance. BSP image checks and QEMU userland checks on `linux-virt` do not establish physical Raspberry Pi boot, LCD operation, power management or recovery.
 
-## Normal first boot and explicit developer root
+## First boot
 
-The default is `ALCARD_DEV_ROOT=0`. A normal image keeps root locked for initial setup and uses the single `tty1` dispatcher to choose Hello or the configured login/session path. A stale local password-hash file is ignored unless the build explicitly enables developer root. See [installation](installation.md) and [security](security.md) for the setup and account contracts.
-
-Setting `ALCARD_DEV_ROOT=1` enables the existing local development path. It requires `.alcard-local/dev-root-password.hash` to be a nonsymlink regular file with mode `0600` and a single SHA-512 crypt hash beginning with `$6$`. The builder installs that hash into root's shadow entry. This unlocks root and prevents automatic Hello on first boot; it is not the normal onboarding image. No default plaintext developer password is defined by this path.
-
-Developer images use the separate `-dev.img` filename, with matching checksum/manifest names and an explicit developer mode in the manifest. Normal images keep the ordinary filename. Offline verification rejects a missing or empty root password field and requires a locked root in normal mode; developer mode is accepted only when the manifest and the intended developer-root state agree. Developer verification is not normal-image acceptance.
-
-For an explicit developer image, SSH is a separate opt-in. Supply `ALCARD_DEV_SSH_KEY` as an absolute path to one regular, nonsymlink OpenSSH public-key file accessible inside the builder. The private key stays on the host. The existing developer password-hash prerequisite still applies. For example, with the public key already saved at the following local path:
-
-```sh
-ALCARD_DEV_ROOT=1 ALCARD_DEV_SSH_KEY="$PWD/.alcard-local/dev-root.pub" bash build.sh image-v5
-ALCARD_DEV_ROOT=1 bash build.sh image-verify-v5
-```
-
-OpenSSH is installed in both editions. Normal images start with sshd disabled; the Hello network checkbox enables it for ordinary logins. On an explicit developer image, supplying `ALCARD_DEV_SSH_KEY` enables sshd at build time and restricts remote login to root with the supplied public key. Password and keyboard-interactive SSH authentication are disabled in that developer configuration. Configure the network before connecting.
+Atomic starts with root locked and sshd disabled. The tty1 dispatcher starts Hello for initial setup. The network screen can enable SSH for the configured account. [Installation](installation.md) · [Security](security.md)
 
 ## Recovery and a blank display
 

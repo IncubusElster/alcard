@@ -39,7 +39,7 @@ def load(root=ROOT):
     return validate(json.loads((root / "packaging/alcairn-base.lock.json").read_text()))
 
 
-def configure(target, boot_services, system_only):
+def configure(target, boot_services):
     root = target.resolve(strict=True)
     if root == Path("/") or any((root / p).is_symlink() for p in ("etc", "etc/init.d", "etc/runlevels")):
         raise ValueError("Expected an offline Alpine root with ordinary OpenRC directories")
@@ -50,8 +50,7 @@ def configure(target, boot_services, system_only):
     required = profile["runlevels"]
     required["boot"] = names(required["boot"] + boot_services)
     levels_to_apply = [(True, required), (False, profile["optional_runlevels"])]
-    if not system_only:
-        levels_to_apply.append((True, profile["deployment_runlevels"]))
+    levels_to_apply.append((True, profile["deployment_runlevels"]))
     for mandatory, levels in levels_to_apply:
         for level, services in levels.items():
             directory = root / "etc/runlevels" / level
@@ -80,12 +79,11 @@ if __name__ == "__main__":
     lock.add_argument("commit", help="Full Alcairn commit ID")
     setup = commands.add_parser("configure")
     setup.add_argument("target", type=Path)
-    setup.add_argument("--system-only", action="store_true", help="Omit deployment services on mutable roots")
     setup.add_argument("--boot-service", action="append", default=[])
     args = parser.parse_args()
     try:
         if args.command == "configure":
-            configure(args.target, args.boot_service, args.system_only)
+            configure(args.target, args.boot_service)
         else:
             if not re.fullmatch(r"[0-9a-f]{40}", args.commit):
                 raise ValueError("Expected a full Alcairn commit")

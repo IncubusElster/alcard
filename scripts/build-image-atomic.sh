@@ -75,5 +75,6 @@ mv -T "$result" "$publish"
 for suffix in json img.sha256 img; do
     mv -T "$work/$name.$suffix" "$dest/$name.$suffix"
 done
+(cd "$dest" && sha256sum -c "$name.img.sha256")
 echo "==> Matching archive repository and roles: $publish"
 echo "==> Verified Alcard Atomic image: $dest/$name.img"

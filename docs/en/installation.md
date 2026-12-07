@@ -4,24 +4,24 @@
 
 > Scope: current source tree · Updated: 2026-12-03
 
-Alcard targets Alpine 3.25 aarch64 on Cardputer Zero. Standard v5 supports Classic and Atomic; the v5 Lite builder produces Classic. Boot, the built-in display, keyboard selection and a signed Atomic update have been exercised on standard v5. Fresh installation of the current recipe remains a separate hardware test. See [Building](building.md) and [Boot and updates](boot-updates.md).
+Alcard targets Alpine 3.25 aarch64 on Cardputer Zero. The image builder targets Atomic on standard v5. The v5 Lite board APK is available. Atomic card assembly for Lite is pending. Boot, the built-in display, keyboard selection and a signed Atomic update have been exercised on standard v5. Fresh installation of the current recipe remains a separate hardware test. See [Building](building.md) and [Boot and updates](boot-updates.md).
 
 ## Write the image to microSD
 
-Keep the original factory card available for comparison and use a separate card for the first Alcard boot. Build and verify the required profile using [Building](building.md); the QEMU image is not a Cardputer image. A standard v5 image is used below. For Lite, substitute `alcard-zero-v5-lite-0.1.0` in both filenames. For Alcard Atomic on standard v5, use the matching `alcard-atomic-zero-v5-3.25.0-r1` image and checksum in both steps.
+Keep the factory card and use a separate microSD for the first boot. Build and verify the Atomic v5 card using the [build guide](building.md). The commands below use release `3.25.0-r1` as an example. Substitute the release printed by your build.
 
 On the Linux host, inspect the card and verify the built image:
 
 ```sh
 lsblk -o NAME,SIZE,MODEL,TRAN,MOUNTPOINTS
-(cd .alcard-local/images && sha256sum -c alcard-zero-v5-0.1.0.img.sha256)
+(cd .alcard-local/images && sha256sum -c alcard-atomic-zero-v5-3.25.0-r1.img.sha256)
 ```
 
 Unmount any mounted partitions belonging to the selected card before continuing. Set `ALCARD_SD` to the **whole card**, for example `/dev/sdX` or `/dev/mmcblkN`, not `/dev/sdX1` or `/dev/mmcblkNp1`. Writing the image replaces the card's partition table and contents.
 
 ```sh
 ALCARD_SD=/dev/sdX
-ALCARD_IMAGE=.alcard-local/images/alcard-zero-v5-0.1.0.img
+ALCARD_IMAGE=.alcard-local/images/alcard-atomic-zero-v5-3.25.0-r1.img
 sudo dd if="$ALCARD_IMAGE" of="$ALCARD_SD" bs=4M iflag=fullblock conv=fsync status=progress
 sudo cmp -n "$(stat -c %s "$ALCARD_IMAGE")" "$ALCARD_IMAGE" "$ALCARD_SD"
 sync

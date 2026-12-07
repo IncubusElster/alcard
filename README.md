@@ -6,7 +6,7 @@ Alcard is a compact **Alpine Linux distribution for M5Stack Cardputer Zero**, bu
 
 **Development status: experimental, hardware bring-up.** The historical software baseline on commit `164878f` passed full Alpine aarch64 acceptance of source, signed APKs, installed services, login modes, Hello and Settings ([CI evidence](https://github.com/IncubusElster/alcard/actions/runs/45096681285)). On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Full peripheral acceptance and a fresh-card test of each new image remain open. Standard v5 images target Alpine 3.25. The signed Atomic channels are `stable`, `dev` and the series-pinned `3.25`. [Release channels](docs/en/packaging.md#hosting-apk-and-atomic-releases)
 
-Standard v5 has two card editions. Build classic Alcard with `bash build.sh image-v5` and Alcard Atomic with `bash build.sh image-atomic-v5`. Atomic ships three signed profiles for offline selection and later switching. [Image build guide](docs/en/building.md)
+Build the Atomic card for standard v5 with `bash build.sh image-atomic-v5`. The v5 Lite board APK is available. Atomic card assembly for Lite is pending. [Image build guide](docs/en/building.md)
 
 ## What is implemented
 
@@ -18,7 +18,7 @@ Standard v5 has two card editions. Build classic Alcard with `bash build.sh imag
 - **PipeWire / WirePlumber** audio in the main Graphics session, brightness and volume controls, idle/display handling, suspend coordination and battery policy.
 - **Camera and MeshTerm** in the graphical image. Camera takes 4:3 or 16:9 photos up to 3280×2464 and records video with sound. MeshTerm opens in Foot with a dedicated Terminus profile for the LoRa-1262 Cap.
 - Cardputer Zero board profiles, keyboard data, Alcard Pixel fonts and signed APK/image build tooling.
-- Automatic growth of the persistent ROOT partition/filesystem to the card size, a 4 GiB swap file after expansion, separate developer-image identity and an installed hardware diagnostics command.
+- Automatic growth of the persistent ROOT partition/filesystem to the card size, a 4 GiB swap file after expansion and an installed hardware diagnostics command.
 
 The user interface currently supports English, Russian and Spanish. MeshTerm 1.0.2 uses English. This documentation has an English primary edition and a maintained Russian translation. The standalone graphical Settings application remains planned; the desktop Settings entry currently opens the same TUI in a terminal.
 

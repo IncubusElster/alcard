@@ -118,15 +118,13 @@ def pack(args):
             raise ValueError(f"Missing or unsafe staging directory: {stage}")
 
     identity = json.loads(Path(args.identity).read_text())
-    if identity.get("profile") != args.profile or identity.get("variant") not in ("normal", "developer"):
-        raise ValueError("Image identity has the wrong profile or variant")
-    deployed = stages[1]
-    identity_file = deployed / "etc/alcard/image.json"
-    if identity.get("edition") == "atomic":
-        identity_file = deployed / "boot/alcard-image.json"
-        deployed = (deployed / "ostree/alcard-factory").resolve(strict=True)
-        if deployed.parent != stages[1] / "ostree/deploy/alcard/deploy":
-            raise ValueError("Recovery link must select an installed Alcard deployment")
+    if (identity.get("edition"), identity.get("profile"), identity.get("variant")) != ("atomic", args.profile, "normal"):
+        raise ValueError("Expected a normal Atomic image identity")
+    sysroot = stages[1]
+    identity_file = sysroot / "boot/alcard-image.json"
+    deployed = (sysroot / "ostree/alcard-factory").resolve(strict=True)
+    if deployed.parent != sysroot / "ostree/deploy/alcard/deploy":
+        raise ValueError("Recovery link must select an installed Alcard deployment")
     if json.loads(identity_file.read_text()) != identity:
         raise ValueError("Rootfs image identity differs from manifest input")
     validate_root((deployed / "etc/shadow").read_text(), identity["variant"])
@@ -276,9 +274,9 @@ def main():
     p.add_argument("--disk-id", required=True)
     p.add_argument("--root-uuid", required=True)
     p.add_argument("--identity", required=True, type=Path)
-    p.add_argument("--profile", choices=("v5", "v5-lite"), required=True)
+    p.add_argument("--profile", choices=("v5",), required=True)
     p.add_argument("--boot-mib", type=int, default=128)
-    p.add_argument("--root-mib", type=int, default=2048)
+    p.add_argument("--root-mib", type=int, default=3072)
     v = commands.add_parser("verify")
     v.add_argument("image", type=Path)
     staging = commands.add_parser("stage-boot")

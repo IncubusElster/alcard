@@ -8,11 +8,10 @@ BOX_NAME="${ALCARD_BUILD_BOX:-alcard-arm64}"
 
 usage() {
   cat <<'HELP'
-Usage: ./build.sh <command>
+Usage: ./build.sh <command> [release]
 
 Commands:
-  all-v5            Rebuild all v5 APKs, build the image, then verify it
-  all-v5-lite       Rebuild all v5 Lite APKs, build the image, then verify it
+  all-v5            Rebuild v5 APKs and build the verified Atomic card
   audit             Static check of scripts, APKBUILD and full-image package graph
   doctor            Check ARM64 Distrobox/kernel-module build environment
   kmods             Build alcard-kmods-rpi in persistent Distrobox
@@ -20,7 +19,7 @@ Commands:
   firmware          Build alcard-firmware-zero in persistent Distrobox
   boot-check        Check ARM64 Distrobox/Device Tree build environment
   boot              Build alcard-boot-zero board overlays APK
-  bootctl           Build signed alcard-bootctl for Classic and Atomic
+  bootctl           Build the signed Cardputer boot control package
   board-v5-check    Check standard v5 profile package prerequisites
   board-v5          Build alcard-board-zero-v5 package
   board-lite-check  Check v5 Lite profile package prerequisites
@@ -56,29 +55,27 @@ Commands:
   apk-ostree-oci    Build the signed OSTree native container transport APK
   apk-ostree        Build the signed apk-ostree client APK
   ostree-compose-v5 Compose and verify active (0) and reserve (1) v5 trees
-  image-check-v5    Check full v5 image prerequisites
-  image-check-lite  Check v5 Lite image prerequisites
+  image-check-v5    Check Atomic v5 image prerequisites
   image-atomic-v5   Build and verify the Alcard Atomic v5 raw microSD image
-  image-v5          Build the classic Alcard v5 raw microSD image
-  image-v5-lite     Build complete v5 Lite raw microSD image
-  image-verify-v5   Verify full v5 image offline
-  image-verify-lite Verify v5 Lite image offline
+  image-verify-v5 <release>  Verify a local Atomic v5 card by release ID
   help              Show this help
 
 Prepare the container and install needed Alpine packages once beforehand.
 Set ALCARD_BUILD_BOX to override the default container name (alcard-arm64).
-Set ALCARD_DEV_ROOT=1 for an image with the local developer root password hash.
+Atomic v5 Lite image support is pending. Its board APK can be built with board-v5-lite.
 Sources, intermediate files and APK outputs remain in .alcard-local/.
 HELP
 }
 
+if [[ ${1:-} == image-verify-v5 && $# -eq 2 ]]; then
+  exec bash "$PROJECT_ROOT/scripts/verify-image-zero.sh" "$2"
+fi
 [[ $# -eq 1 ]] || { usage >&2; exit 2; }
 profile=
 case "$1" in
   help|-h|--help) usage; exit 0 ;;
   audit)          exec bash "$PROJECT_ROOT/scripts/audit-build.sh" ;;
   all-v5)         exec bash "$PROJECT_ROOT/scripts/build-all-zero.sh" v5 ;;
-  all-v5-lite)    exec bash "$PROJECT_ROOT/scripts/build-all-zero.sh" v5-lite ;;
   doctor)         worker='build-kmods-rpi.sh'; stage='check' ;;
   kmods)          worker='build-kmods-rpi.sh'; stage='build' ;;
   firmware-check) worker='build-firmware-zero.sh'; stage='check' ;;
@@ -122,12 +119,10 @@ case "$1" in
   apk-ostree) worker='build-shell-apk.sh'; stage='build'; profile='apk-ostree' ;;
   ostree-compose-v5) worker='build-image-zero.sh'; stage='compose'; profile='v5' ;;
   image-check-v5) worker='build-image-zero.sh'; stage='check'; profile='v5' ;;
-  image-check-lite) worker='build-image-zero.sh'; stage='check'; profile='v5-lite' ;;
+  image-atomic-v5-lite|all-v5-lite)
+    echo 'Atomic v5 Lite card assembly is pending. Use board-v5-lite to build the board APK.' >&2
+    exit 2 ;;
   image-atomic-v5) worker='build-image-atomic.sh'; stage='build' ;;
-  image-v5) worker='build-image-zero.sh'; stage='build'; profile='v5' ;;
-  image-v5-lite) worker='build-image-zero.sh'; stage='build'; profile='v5-lite' ;;
-  image-verify-v5) worker='verify-image-zero.sh'; stage='v5' ;;
-  image-verify-lite) worker='verify-image-zero.sh'; stage='v5-lite' ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -136,7 +131,7 @@ if [[ -n $profile ]]; then
   args+=("$profile")
 fi
 case "$worker" in
-  build-image-atomic.sh|build-image-zero.sh|verify-image-zero.sh|build-qemu-hello-aarch64.sh|verify-session-install.sh)
+  build-image-atomic.sh|build-image-zero.sh|build-qemu-hello-aarch64.sh|verify-session-install.sh)
     exec bash "$PROJECT_ROOT/scripts/$worker" "${args[@]}" ;;
 esac
 command -v distrobox >/dev/null 2>&1 || {

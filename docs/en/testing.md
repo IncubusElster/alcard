@@ -157,7 +157,7 @@ python3 tools/test-bsp-keyboard.py "$ALCARD_PATCHED_M5"
 
 This checks tap/chord/hold/double-tap ordering, the 300 ms boundary and independent modifier state. It does not load a kernel module or exercise TCA8418 IRQs and physical LEDs. The module builder does not run this harness automatically.
 
-Use `bash build.sh all-v5` or `all-v5-lite` to rebuild the complete current package/image inputs and run deep offline image verification. Retain the resulting image, checksum and manifest. Historical acceptance of the nine user/session APKs does not accept a changed kernel, BSP, ROOT expansion helper or full Cardputer image.
+Use `bash build.sh all-v5` to rebuild the complete current package/image inputs and run deep offline image verification. Retain the resulting image, checksum and manifest. Historical acceptance of the nine user/session APKs does not accept a changed kernel, BSP, ROOT expansion helper or full Cardputer image.
 
 ## Rust source checks
 

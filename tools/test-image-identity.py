@@ -17,7 +17,7 @@ import tempfile
 import unittest
 import uuid
 
-from image_identity import BOOT_FILES, boot_files, checksum, identity, provision, public_key, source_identity, validate_root
+from image_identity import boot_files, checksum, identity, provision, public_key, source_identity, validate_root
 from package_metadata import Catalog, GROUPS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -111,7 +111,7 @@ class Credentials(unittest.TestCase):
             (sysroot / "etc/alpine-release").write_text("3.24.4\n")
             repo.mkdir()
             names = ("alcard-keys", "alcard-bootctl", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
-                     "alcard-bsp-zero", "alcard-board-zero-v5", *GROUPS["user"])
+                     "alcard-bsp-zero", "alcard-board-zero-v5", "apk-ostree", "apk-ostree-oci", *GROUPS["user"])
             installed = catalog.versions(names)
             installed["linux-rpi"] = catalog.kernel_version
             (sysroot / "lib/apk/db/installed").write_text("\n\n".join(
@@ -197,38 +197,47 @@ class ImageFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="image-contract-", dir=local) as directory:
             work = Path(directory)
             root = work / "rootfs"
-            (root / "etc/alcard").mkdir(parents=True)
+            deployed = root / "ostree/deploy/alcard/deploy" / ("1" * 64 + ".0")
+            (deployed / "etc").mkdir(parents=True)
+            (root / "ostree/alcard-factory").symlink_to(deployed.relative_to(root / "ostree"))
             (root / "boot").mkdir()
-            (root / "etc/shadow").write_text(shadow("!"))
+            (deployed / "etc/shadow").write_text(shadow("!"))
             profile = "dtoverlay=alcard-zero-v5\ndtoverlay=alcard-bq27220-v5\n"
             (root / "boot/alcard.cfg").write_text(profile)
             root_uuid = str(uuid.uuid4())
             stage = work / "boot"
-            for file in BOOT_FILES:
+            for file in boot_files("v5"):
                 target = stage / file
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(b"fixture payload\n")
             (stage / "config.txt").write_text("[all]\ninclude alcard.cfg\n")
             (stage / "cmdline.txt").write_text(f"root=UUID={root_uuid} rootfstype=ext4 rootwait rw\n")
             (stage / "alcard.cfg").write_text(profile)
-            identity = {"profile": "v5-lite", "variant": "normal",
-                        "boot_sha256": {name: checksum(stage / name) for name in BOOT_FILES}}
+            identity = {"edition": "atomic", "profile": "v5", "variant": "normal",
+                        "boot_sha256": {name: checksum(stage / name) for name in boot_files("v5")}}
             identity_file = work / "identity.json"
             identity_file.write_text(json.dumps(identity))
-            (root / "etc/alcard/image.json").write_text(json.dumps(identity))
+            (root / "boot/alcard-image.json").write_text(json.dumps(identity))
             image = work / "test.img"
             command = [sys.executable, str(ROOT / "tools/image-zero.py"), "pack",
-                       "--work", str(work), "--output", str(image), "--profile", "v5-lite",
+                       "--work", str(work), "--output", str(image), "--profile", "v5",
                        "--disk-id", "1234abcd", "--root-uuid", root_uuid,
                        "--identity", str(identity_file),
                        "--boot-mib", "32", "--root-mib", "256"]
+            classic = dict(identity)
+            del classic["edition"]
+            identity_file.write_text(json.dumps(classic))
+            denied = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(denied.returncode, 0)
+            self.assertIn("Atomic image identity", denied.stderr)
+            identity_file.write_text(json.dumps(identity))
             # An unlocked normal root must fail before creating a disk.
-            (root / "etc/shadow").write_text(shadow(HASH))
+            (deployed / "etc/shadow").write_text(shadow(HASH))
             denied = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(denied.returncode, 0)
             self.assertIn("locked root", denied.stderr)
             self.assertFalse(image.exists())
-            (root / "etc/shadow").write_text(shadow("!"))
+            (deployed / "etc/shadow").write_text(shadow("!"))
             built = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr)
             manifest = json.loads(image.with_suffix(".json").read_text())
@@ -236,19 +245,20 @@ class ImageFiles(unittest.TestCase):
             ext4 = work / "inspect.ext4"
             DEEP.extract_partition(image, *parts[1], ext4)
             DEEP.fsck(ext4)
-            DEEP.root_metadata(ext4, manifest, disk_id, "v5-lite", parts)
+            DEEP.root_metadata(ext4, manifest, disk_id, "v5", parts)
             fs = DEEP.Ext4(ext4)
-            self.assertEqual(json.loads(fs.text("/etc/alcard/image.json")), identity)
-            DEEP.check_boot(image, parts, "v5-lite", fs, work, identity, root_uuid)
+            self.assertEqual(json.loads(fs.text("/boot/alcard-image.json")), identity)
+            self.assertEqual(IMAGE.fat_file(image, manifest["partitions"][0], "vmlinuz-rpi"),
+                             (stage / "vmlinuz-rpi").read_bytes())
             manifest["partitions"][1]["sectors"] -= 1
             with self.assertRaisesRegex(DEEP.VerificationError, "partition bounds"):
-                DEEP.root_metadata(ext4, manifest, disk_id, "v5-lite", parts)
+                DEEP.root_metadata(ext4, manifest, disk_id, "v5", parts)
             replacement = work / "replacement"
             replacement.write_bytes(b"wrong kernel\n")
             subprocess.run(["mcopy", "-o", "-i", f"{image}@@{parts[0][0]}",
                             str(replacement), "::/vmlinuz-rpi"], check=True)
             with self.assertRaisesRegex(DEEP.VerificationError, "BOOT: payload differs"):
-                DEEP.check_boot(image, parts, "v5-lite", fs, work, identity, root_uuid)
+                DEEP.check_boot(image, parts, "v5", fs, work, identity, root_uuid)
 
 
 if __name__ == "__main__":

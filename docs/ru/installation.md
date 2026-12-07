@@ -4,24 +4,24 @@
 
 > Область: текущее дерево исходников · Обновлено: 2026-12-03
 
-Alcard основан на Alpine 3.25 aarch64 для Cardputer Zero. Для стандартной v5 предусмотрены Classic и Atomic, для v5 Lite сборщик выпускает Classic. На стандартной v5 проверены загрузка, встроенный экран, выбор с клавиатуры и подписанное обновление Atomic. Чистую установку из текущего рецепта ещё предстоит проверить на плате. См. [сборку](building.md) и [загрузку и обновления](boot-updates.md).
+Alcard основан на Alpine 3.25 aarch64 для Cardputer Zero. Сборщик выпускает Atomic для стандартной v5. Для v5 Lite доступен пакет платы. Сборка карты Atomic для Lite ещё не реализована. На стандартной v5 проверены загрузка, встроенный экран, выбор с клавиатуры и подписанное обновление Atomic. Чистую установку из текущего рецепта ещё предстоит проверить на плате. См. [сборку](building.md) и [загрузку и обновления](boot-updates.md).
 
 ## Запись образа на microSD
 
-Сохраните заводскую карту для сравнения, а первую загрузку Alcard выполняйте с отдельной карты. Соберите и проверьте нужный профиль по [руководству по сборке](building.md); образ QEMU не предназначен для Cardputer. Ниже используется обычный v5. Для Lite замените `alcard-zero-v5-0.1.0` на `alcard-zero-v5-lite-0.1.0` в обоих именах файлов. Для Alcard Atomic на стандартном v5 используйте образ и контрольную сумму `alcard-atomic-zero-v5-3.25.0-r1` в обоих шагах.
+Сохраните заводскую карту и используйте отдельную microSD для первой загрузки. Соберите и проверьте Atomic v5 по [руководству по сборке](building.md). В примере используется выпуск `3.25.0-r1`. Подставьте идентификатор своей сборки.
 
 На Linux-хосте найдите карту и проверьте собранный образ:
 
 ```sh
 lsblk -o NAME,SIZE,MODEL,TRAN,MOUNTPOINTS
-(cd .alcard-local/images && sha256sum -c alcard-zero-v5-0.1.0.img.sha256)
+(cd .alcard-local/images && sha256sum -c alcard-atomic-zero-v5-3.25.0-r1.img.sha256)
 ```
 
 Перед продолжением размонтируйте все смонтированные разделы выбранной карты. В `ALCARD_SD` укажите **всю карту**, например `/dev/sdX` или `/dev/mmcblkN`, а не `/dev/sdX1` или `/dev/mmcblkNp1`. Запись образа заменяет таблицу разделов и содержимое карты.
 
 ```sh
 ALCARD_SD=/dev/sdX
-ALCARD_IMAGE=.alcard-local/images/alcard-zero-v5-0.1.0.img
+ALCARD_IMAGE=.alcard-local/images/alcard-atomic-zero-v5-3.25.0-r1.img
 sudo dd if="$ALCARD_IMAGE" of="$ALCARD_SD" bs=4M iflag=fullblock conv=fsync status=progress
 sudo cmp -n "$(stat -c %s "$ALCARD_IMAGE")" "$ALCARD_IMAGE" "$ALCARD_SD"
 sync
