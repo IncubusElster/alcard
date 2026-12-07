@@ -159,7 +159,7 @@ def main():
                          "libcamera-ipa", "libcamera-gstreamer", "gstreamer-tools",
                          "gst-plugins-base", "gst-plugins-good", "gst-plugins-bad"},
         "alcard-shell": {"wireplumber", "pipewire-tools", "networkmanager-cli", "bluez", "dbus", "polkit-elogind"},
-        "alcard-desktop-shell": {"xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"},
+        "alcard-desktop-shell": {"xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock", "pipewire-spa-bluez"},
     }.items():
         declared = {re.split(r"[<>=~]", dep, maxsplit=1)[0] for dep in dependencies.get(owner, [])}
         ensure(required <= declared, f"Installed {owner} misses runtime dependencies: {sorted(required - declared)}")

@@ -1,5 +1,5 @@
 {
-  "revision": "81e9fcb574ffc526f07385e822aa4390c4d71f00",
+  "revision": "483397ffceb2e765330266c2d223192be3cf68cf",
   "packages": {
     "alcairn-atomic-init": {
       "pkgver": "0.1.0",
@@ -15,8 +15,8 @@
     },
     "alcard-desktop-shell": {
       "pkgver": "0.1.0",
-      "pkgrel": "43",
-      "depends": "xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r27 alcard-polkit-agent=0.1.0-r11 alcard-lock=0.1.0-r10 mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa",
+      "pkgrel": "44",
+      "depends": "xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r27 alcard-polkit-agent=0.1.0-r11 alcard-lock=0.1.0-r10 mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-spa-bluez",
       "makedepends": "cargo pkgconf"
     },
     "alcard-hello": {
