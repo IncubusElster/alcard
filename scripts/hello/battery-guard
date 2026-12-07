@@ -1,6 +1,28 @@
-#!/bin/sh
+#!/bin/ash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Only this OpenRC process decides whether to power off. The desktop reads its notice.
+# Wait inside ash instead of creating a sleep process on every poll. Opening
+# both ends keeps the private FIFO unreadable until the timeout, even at EOF
+# on stdin. Once open, the descriptor needs no filesystem name.
+init_timer() {
+    timer_ready=0
+    timer_dir=$(mktemp -d) || return 0
+    if mkfifo -m 600 "$timer_dir/wait"; then
+        exec 8<>"$timer_dir/wait"
+        timer_ready=1
+        rm -f "$timer_dir/wait"
+    fi
+    rmdir "$timer_dir"
+}
+
+wait_tick() {
+    if [ "$timer_ready" = 1 ]; then
+        IFS= read -r -t "$1" unused <&8 || :
+    else
+        sleep "$1"
+    fi
+}
+
 battery_sample() {
     battery=
     level=
@@ -98,11 +120,12 @@ case "${1:-}" in
         dir=/run/alcard-battery
         remaining= source= notice= last=0
         publish idle || exit 1
+        init_timer
         while :; do
             if ! battery_sample /sys/class/power_supply; then level=; fi
             read -r uptime _ < /proc/uptime || exit 1
             now=${uptime%.*}
             step || exit 1
-            case "$notice" in [1-5]|cancel) sleep 1 ;; *) sleep 2 ;; esac
+            case "$notice" in [1-5]|cancel) wait_tick 1 ;; *) wait_tick 2 ;; esac
         done ;;
 esac

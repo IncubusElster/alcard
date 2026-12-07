@@ -24,7 +24,7 @@ version = "0.1.0"
 revision = "69713e828d8e6ac236a9bd2077a660e531917f55"
 
 [workspace.metadata.alcard-settings]
-revision = "6016c36df93eeb947747b5fe1fbda2eb34cdc30e"
+revision = "12ce1c337feb354001c2dd9d633671f00de39905"
 
 [workspace.metadata.alcard-shell]
 revision = "5ff536ba256f0caa3ab322f2412596bde4f28fee"
@@ -39,4 +39,4 @@ revision = "50c748f7c81699bc78892bae361e8ec4df3b2a08"
 revision = "73892c90b9c821c159a42adad82c9924f361d254"
 
 [workspace.metadata.alcard-session]
-revision = "511b5d95c8597587dc01296b74dcc1b0866c279a"
+revision = "295fa9c97c6797dcf136a4d0f2bb9c7b24666b4e"

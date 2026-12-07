@@ -1,9 +1,35 @@
-#!/bin/sh
+#!/bin/ash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This unprivileged session consumer can display notices only.
+# Wait inside ash instead of creating a sleep process on every poll. Opening
+# both ends keeps the private FIFO unreadable until the timeout, even at EOF
+# on stdin. Once open, the descriptor needs no filesystem name.
+init_timer() {
+    timer_ready=0
+    timer_dir=$(mktemp -d) || return 0
+    if mkfifo -m 600 "$timer_dir/wait"; then
+        exec 8<>"$timer_dir/wait"
+        timer_ready=1
+        rm -f "$timer_dir/wait"
+    fi
+    rmdir "$timer_dir"
+}
+
+wait_tick() {
+    if [ "$timer_ready" = 1 ]; then
+        IFS= read -r -t "$1" unused <&8 || :
+    else
+        sleep "$1"
+    fi
+}
+
 state=/run/alcard-battery/notice
 text=/usr/libexec/alcard/battery-guard
 read_notice() { current=idle; if [ -r "$state" ]; then IFS= read -r current < "$state" || current=idle; fi; }
+if [ "${1:-}" != --terminal ]; then
+    case "${LABWC_PID:-}" in ''|*[!0-9]*) exit 0 ;; esac
+fi
+init_timer
 if [ "${1:-}" = --terminal ]; then
     previous=
     # A standalone Foot window in Graphics Minimal, also used if the Shell bus is unavailable.
@@ -12,16 +38,15 @@ if [ "${1:-}" = --terminal ]; then
         case "$current" in
             low|cancel) printf '\033[H\033[2J%s\n' "$("$text" --text "$current")"
                 previous=$current
-                for tick in 1 2 3 4 5 6; do sleep 1; read_notice; [ "$current" = "$previous" ] || break; done
+                for tick in 1 2 3 4 5 6; do wait_tick 1; read_notice; [ "$current" = "$previous" ] || break; done
                 [ "$current" != "$previous" ] || exit 0 ;;
             [1-5]|off) if [ "$current" != "$previous" ]; then printf '\033[H\033[2J%s\n' "$("$text" --text "$current")"; fi
-                previous=$current; sleep 0.2 ;;
+                previous=$current; wait_tick 0.2 ;;
             *) exit 0 ;;
         esac
     done
 fi
 
-case "${LABWC_PID:-}" in ''|*[!0-9]*) exit 0 ;; esac
 # labwc starts autostart once per compositor. Stop when that login ends.
 previous= id=0 terminal=
 notify() {
@@ -48,5 +73,5 @@ while kill -0 "$LABWC_PID" 2>/dev/null; do
         esac
         previous=$current
     fi
-    case "$current" in [1-5]|cancel) sleep 0.2 ;; *) sleep 1 ;; esac
+    case "$current" in [1-5]|cancel) wait_tick 0.2 ;; *) wait_tick 1 ;; esac
 done
