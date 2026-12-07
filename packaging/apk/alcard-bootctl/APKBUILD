@@ -1,25 +1,83 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-bootctl
 pkgver=0.1.0
-pkgrel=5
+pkgrel=6
 pkgdesc="Cardputer Zero boot inventory, firmware trial and confirmation"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
 license="GPL-3.0-or-later"
 depends="blkid findmnt mount umount raspberrypi-utils-vcmailbox"
-makedepends="alcard-board-zero-v5=0.1.0-r21 u-boot-tools"
-options="!strip"
-source="alcard-bootctl dispatch.scr bundle"
-sha512sums=""
+makedepends="cargo u-boot-tools alcard-board-zero-v5=0.1.0-r21 u-boot-raspberrypi=2026.10-r3"
+options="!strip net"
+_commit=49787e33fea89be3e645212a2c19fb5a7a676884
+source="$pkgname-$_commit.tar"
+builddir="$srcdir/$pkgname"
+sha512sums="
+f60807d54de3ba8a9ab66ad9ac6673ff1d1dd751940492e422de57eea6e845bbd27cf012021b650776b53ea793084052da35036df594d8b90ad541789f9388d8  alcard-bootctl-49787e33fea89be3e645212a2c19fb5a7a676884.tar
+"
+
+# Each signed archive is private to this build. Validate its actual metadata
+# before deriving any firmware hashes, even when the filename matches the pin.
+unpack_boot_apk() {
+    local pin="$1" dest="$2" supplied="$3" file="${1%=*}-${1#*=}.apk" archive
+    mkdir -p "$dest"
+    archive="$dest/$file"
+    if [ -n "$supplied" ]; then
+        cp "$supplied" "$archive" || return 1
+    else
+        apk fetch --output "$dest" "$pin" || return 1
+    fi
+    apk verify "$archive" || return 1
+    apk index -q --no-warnings -o "$dest/index.tar.gz" "$archive" || return 1
+    tar -xOzf "$dest/index.tar.gz" APKINDEX > "$dest/index" || return 1
+    grep -Fxq "P:${pin%=*}" "$dest/index" && grep -Fxq "V:${pin#*=}" "$dest/index" &&
+        grep -Fxq "A:aarch64" "$dest/index" || die "Unexpected signed APK identity for $pin"
+    sha256sum "$archive"
+    apk extract --no-chown --destination "$dest" "$archive"
+}
+
+build() {
+    local board= uboot= cached= pin hashes version digest
+    for pin in $makedepends; do
+        case "$pin" in
+            alcard-board-zero-v5=*) board=$pin ;;
+            u-boot-raspberrypi=*) uboot=$pin ;;
+        esac
+    done
+    [ -n "$board" ] && [ -n "$uboot" ] || die "Missing boot input pins"
+    if [ -n "${ALCARD_BOOTCTL_UBOOT_CACHE:-}" ]; then
+        cached="$ALCARD_BOOTCTL_UBOOT_CACHE/${uboot%=*}-${uboot#*=}.apk"
+        [ -f "$cached" ] || cached=
+    fi
+    unpack_boot_apk "$board" "$builddir/board-input" "${ALCARD_BOOTCTL_BOARD_APK:-}" || return 1
+    unpack_boot_apk "$uboot" "$builddir/uboot-input" "$cached" || return 1
+    sed -n 's/^D://p' board-input/index | tr ' ' '\n' | grep -Fxq "$uboot" ||
+        die "The signed board package requires a different U-Boot"
+    SOURCE_DATE_EPOCH=0 mkimage -A arm64 -O linux -T script -C none -n 'Alcard slot dispatcher v1' \
+        -d board/cardputer-zero/boot/dispatch.cmd dispatch.scr
+    sha256sum uboot-input/usr/share/u-boot/rpi_arm64/u-boot.bin \
+        board-input/usr/share/alcard/boot/boot.scr board-input/usr/share/alcard/boot/menu.img \
+        dispatch.scr > hashes || return 1
+    hashes=$(cut -d' ' -f1 hashes)
+    version="$uboot $board"
+    digest=$(printf '%s\n' "$version" "$hashes" | sha256sum | cut -d' ' -f1)
+    printf '%s\n' "$version" "$digest" "$hashes" > bundle
+    export ALCARD_BOOTCTL_MANIFEST="$(cat bundle)"
+    unset CARGO_PROFILE_RELEASE_OPT_LEVEL CARGO_PROFILE_RELEASE_PANIC CARGO_PROFILE_RELEASE_CODEGEN_UNITS
+    unset CARGO_PROFILE_RELEASE_LTO RUSTFLAGS
+    cargo build --locked --release --target-dir "$builddir/target" --manifest-path rust/Cargo.toml --bin alcard-bootctl
+}
 
 check() {
-    "$srcdir/alcard-bootctl" --help >/dev/null
+    export ALCARD_BOOTCTL_MANIFEST="$(cat bundle)"
+    cargo test --locked --target-dir "$builddir/target" --manifest-path rust/Cargo.toml -p alcard-bootctl
+    target/release/alcard-bootctl --help >/dev/null
 }
 
 package() {
-    install -Dm644 "$srcdir/bundle" "$pkgdir/usr/share/alcard/bootctl/bundle"
-    install -Dm755 "$srcdir/alcard-bootctl" "$pkgdir/usr/bin/alcard-bootctl"
-    install -Dm644 "$srcdir/dispatch.scr" "$pkgdir/usr/share/alcard/bootctl/dispatch.scr"
+    install -Dm644 "$builddir/bundle" "$pkgdir/usr/share/alcard/bootctl/bundle"
+    install -Dm755 "$builddir/target/release/alcard-bootctl" "$pkgdir/usr/bin/alcard-bootctl"
+    install -Dm644 "$builddir/dispatch.scr" "$pkgdir/usr/share/alcard/bootctl/dispatch.scr"
     install -d "$pkgdir/etc/doas.d"
     echo 'permit nopass :wheel as root cmd /usr/bin/alcard-bootctl args status --json' > "$pkgdir/etc/doas.d/98-alcard-bootctl.conf"
     chmod 600 "$pkgdir/etc/doas.d/98-alcard-bootctl.conf"
