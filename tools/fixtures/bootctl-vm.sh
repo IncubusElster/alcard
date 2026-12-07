@@ -3,10 +3,11 @@
 # Only injected into a disposable QEMU guest by test-bootctl-vm.py.
 set -eu
 trap 'rc=$?; echo "BOOTCTL_VM_EXIT $rc"; sync; poweroff -f' EXIT
-mount -o remount,rw /
+test -f /run/ostree-booted
 case " $(cat /proc/cmdline) " in
     *' bootprobe=stage '*)
-        apk --no-network --repositories-file /dev/null add /bootctl-test/*.apk
+        apk info --exists alcard-bootctl alcard-board-zero-v5
+        /usr/libexec/apk-ostree/platform-boot applicable
         alcard-bootctl status
         alcard-bootctl stage
         if alcard-bootctl confirm; then exit 1; fi

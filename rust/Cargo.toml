@@ -36,7 +36,7 @@ revision = "91aaa290a427419ef6975d020d9dcc6f401d65e5"
 revision = "85e86ce9d0b715e8770fb40f71bf6f3748f6ea79"
 
 [workspace.metadata.apk-ostree]
-revision = "5765d5faf8905b6f84b182b9444212e0cb64f02a"
+revision = "e53a1c07158bd2438020de5c13d03a4433b1b899"
 
 [workspace.metadata.alcard-session]
 revision = "35ebb8ecd253c044ddecab5b6e67c3d0fad84087"

@@ -178,4 +178,5 @@ pub fn from_commit(repo: &str, revision: &str) -> Result<Option<Target>> {
 }
 
 #[cfg(test)]
+#[path = "target_tests.rs"]
 mod tests;

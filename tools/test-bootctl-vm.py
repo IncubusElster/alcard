@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Test U-Boot and the installed updater on a disposable Classic v5 card in QEMU."""
+"""Test U-Boot and the installed updater on a disposable Atomic v5 card in QEMU."""
 
 import argparse
 import importlib.util
+import json
 from pathlib import Path
 import shutil
 import time
@@ -68,12 +69,6 @@ def check_uboot(work, disk, dtb, fat, slot):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
-    parser.add_argument("packages", type=Path, help="Signed project APK directory")
-    parser.add_argument(
-        "dependencies",
-        type=Path,
-        help="Signed Alpine APKs for the offline installation",
-    )
     parser.add_argument("work", type=Path, help="New scratch directory")
     args = parser.parse_args()
     work = args.work.resolve()
@@ -90,33 +85,23 @@ def main():
     deep.extract_partition(args.image, *parts[1], ext4)
     fs = deep.Ext4(ext4)
     catalog = Catalog()
-    apks = [
-        args.packages / catalog[name].filename
-        for name in (
-            "alcard-board-zero-v5",
-            "alcard-bsp-zero",
-            "alcard-boot-zero",
-            "alcard-kmods-rpi",
-            "alcard-bootctl",
-        )
-    ]
-    apks += sorted(args.dependencies.glob("*.apk"))
+    identity = json.loads(fs.text("/boot/alcard-image.json"))
+    if identity.get("edition") != "atomic" or identity["profile"] != "v5":
+        raise ValueError("Expected a standard Atomic v5 image")
+    deploy = "/ostree/deploy/alcard/deploy/" + identity["deployments"][0]["commit"] + ".0"
+    menu = dict(line.split("=", 1) for line in fs.text("/boot/loader/uEnv.txt").splitlines())
+    upper = "/ostree/deploy/alcard/var/lib/alcard-etc/upper"
     probe = tools / "fixtures/bootctl-vm.sh"
     inittab = work / "inittab"
-    inittab.write_text(
-        "::sysinit:/sbin/openrc sysinit\n::wait:/bin/sh /bootctl-test/probe\n"
-    )
-    ops = [
-        "mkdir /bootctl-test",
-        "rm /etc/inittab",
-        f'write "{inittab}" /etc/inittab',
-        f'write "{probe}" /bootctl-test/probe',
-    ]
-    ops += [f'write "{p.resolve(strict=True)}" /bootctl-test/{p.name}' for p in apks]
+    inittab.write_text("::sysinit:/sbin/openrc sysinit\n::wait:/bin/sh /etc/bootctl-probe\n")
+    ops = [f"mkdir {upper}", f'set_inode_field {upper} mode 040755',
+           f'write "{inittab}" {upper}/inittab', f'write "{probe}" {upper}/bootctl-probe']
     run("debugfs", "-w", "-f", "-", ext4, input="\n".join(ops) + "\n", text=True)
-    assert fs.cat("/bootctl-test/probe") == probe.read_bytes()
+    assert fs.cat(upper + "/bootctl-probe") == probe.read_bytes()
     dtb = work / "guest.dtb"
-    dtb.write_bytes(fs.cat("/boot/bcm2710-rpi-3-b.dtb"))
+    dtb.write_bytes(fs.cat(deploy + "/boot/bcm2710-rpi-3-b.dtb"))
+    (work / "kernel").write_bytes(fs.cat(menu["kernel_image"]))
+    (work / "initrd").write_bytes(fs.cat(menu["ramdisk_image"]))
     hello.configure_uart(dtb)
     run(
         "fdtput",
@@ -149,8 +134,6 @@ def main():
     def fat(name):
         return deep.run(["mtype", "-i", fataddr, "::/" + name])
 
-    (work / "kernel").write_bytes(fat("vmlinuz-rpi"))
-    (work / "initrd").write_bytes(fat("initramfs-rpi"))
     original = {
         n: fat(n)
         for n in (
@@ -199,7 +182,7 @@ def main():
                 "-initrd",
                 work / "initrd",
                 "-append",
-                f"{line} alcard.boot=ext4 bootprobe={step} console=ttyAMA0,115200 panic=1",
+                f"{line} {menu['bootargs']} alcard.boot=ostree bootprobe={step} console=ttyAMA0,115200 panic=1",
                 stdout=stream,
                 stderr=subprocess.STDOUT,
                 timeout=360,

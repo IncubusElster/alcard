@@ -73,10 +73,10 @@ python3 tools/test-uboot-v3d.py "$UBOOT_BIN" "$BOOT_SCR" "$PI3_DTB"
 
 ## Bootloader update
 
-Boot a disposable copy of a Classic v5 image in aarch64 QEMU with the production bootctl and matching signed board/BSP APKs. Supply a separate directory containing signed Alpine dependencies fetched for `raspberrypi-utils-vcmailbox mount umount`. The guest exercises a real FAT filesystem, signed APK installation, staging, cancellation, fallback, confirmation and ordinary boot. The real Alpine U-Boot also runs the dispatcher and its selected script from FAT in QEMU. The CM0 mailbox, board identity and successful physical menu receipts used by the Linux probe are simulated. Repeat on a spare CM0 card with the real menu, a failed trial and the direct recovery configuration.
+On a disposable copy of the standard Atomic v5 image, the guest uses the installed bootctl and real FAT partition for staging, trial, cancellation, confirmation and ordinary boot. QEMU also runs the packaged Alpine U-Boot and FAT script. The guest supplies a test mailbox, board identity and physical-menu success flag. Repeat on a spare CM0 card to verify firmware behaviour and physical recovery.
 
 ```sh
-python3 tools/test-bootctl-vm.py "$CLASSIC_IMAGE" "$PROJECT_APKS" "$ALPINE_APKS" "$NEW_WORK"
+python3 tools/test-bootctl-vm.py "$ATOMIC_V5_IMAGE" "$NEW_WORK"
 ```
 
 ## Fresh-card channel acceptance
