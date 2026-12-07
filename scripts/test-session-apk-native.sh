@@ -11,6 +11,7 @@ set -eu
 case "$(cat /etc/alpine-release)" in 3.25.*) ;; *) echo 'Alpine 3.25 is required' >&2; exit 1 ;; esac
 EVIDENCE=/work/.alcard-local/ci-packages
 SOURCE=/home/alcard-build/alcard
+export ABUILD_USERDIR=/home/alcard-build/.config/abuild
 [ ! -L "$EVIDENCE" ] || exit 1
 mkdir -p "$EVIDENCE"
 collect() {
@@ -24,7 +25,7 @@ collect() {
     done
     # Public signing keys are useful to verify these CI-only packages. Private
     # keys and all build-user home/cache files remain inside this container.
-    for key in /home/alcard-build/.abuild/*.rsa.pub; do
+    for key in "$ABUILD_USERDIR"/*.rsa.pub; do
         [ ! -f "$key" ] || cp "$key" "$EVIDENCE/"
     done
     printf 'exit_status=%s\n' "$result" > "$EVIDENCE/status.txt"
@@ -93,7 +94,7 @@ if [ "${ALCARD_CI_ACCEPTANCE:-}" = 1 ]; then
     export CARGO_NET_OFFLINE=true
 fi
 su -s /bin/sh alcard-build -c 'abuild-keygen -a -n -q'
-for key in /home/alcard-build/.abuild/*.rsa.pub; do
+for key in "$ABUILD_USERDIR"/*.rsa.pub; do
     [ -f "$key" ] || { echo 'No ephemeral public signing key' >&2; exit 1; }
     install -m 644 "$key" /etc/apk/keys/
 done
