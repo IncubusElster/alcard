@@ -138,29 +138,14 @@ fn roundtrip(
     probe: &TestProbe,
     action: &str,
     wrong_attempts: usize,
-    multiple: bool,
     mut screenshot_directory: Option<&Path>,
 ) {
-    eprintln!(
-        "Roundtrip: {action}, wrong attempts: {wrong_attempts}, identity selection: {multiple}"
-    );
+    eprintln!("Roundtrip: {action}, wrong attempts: {wrong_attempts}");
     let mut prompt = probe.prompt.load(Acquire);
     let mut retries = probe.retry.load(Acquire);
     let closed = probe.closed.load(Acquire);
     let mut attempt = 0;
     let mut child = request(action);
-    if multiple {
-        wait("explicit identity selection", || {
-            probe.choosing.load(Acquire) && probe.focused.load(Acquire)
-        });
-        assert_eq!(
-            probe.prompt.load(Acquire),
-            prompt,
-            "An identity was selected implicitly"
-        );
-        key("x");
-        key("Return");
-    }
     let deadline = Instant::now() + Duration::from_secs(45);
     loop {
         assert!(Instant::now() < deadline, "PAM roundtrip timed out");
@@ -187,11 +172,7 @@ fn roundtrip(
                 answer("deliberately-incorrect");
             } else {
                 let home = std::env::var("HOME").unwrap();
-                let path = if multiple {
-                    ".auth-test-second"
-                } else {
-                    ".auth-test-secret"
-                };
+                let path = ".auth-test-secret";
                 let secret = zeroize::Zeroizing::new(
                     std::fs::read_to_string(format!("{home}/{path}")).unwrap(),
                 );
@@ -265,11 +246,10 @@ fn real_polkit_pam_graphical_roundtrips() {
                 &state,
                 "org.alcard.test.self",
                 0,
-                false,
                 screenshot_directory.as_deref(),
             );
-            roundtrip(&state, "org.alcard.test.self", 1, false, None);
-            roundtrip(&state, "org.alcard.test.admin", 0, true, None);
+            roundtrip(&state, "org.alcard.test.self", 1, None);
+            roundtrip(&state, "org.alcard.test.admin", 0, None);
             // Escape must cancel before any response and leave the agent usable.
             let prompt = state.prompt.load(Acquire);
             let closed = state.closed.load(Acquire);
@@ -294,8 +274,8 @@ fn real_polkit_pam_graphical_roundtrips() {
             wait("authority cancellation", || {
                 state.closed.load(Acquire) > closed
             });
-            roundtrip(&state, "org.alcard.test.self", 3, false, None);
-            roundtrip(&state, "org.alcard.test.self", 0, false, None);
+            roundtrip(&state, "org.alcard.test.self", 3, None);
+            roundtrip(&state, "org.alcard.test.self", 0, None);
         });
         state.stop.store(true, Release);
         result

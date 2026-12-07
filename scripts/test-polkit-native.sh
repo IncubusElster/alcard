@@ -11,17 +11,14 @@ apt-get update -qq
 apt-get install -y -qq --no-install-recommends polkitd pkexec dbus-daemon dbus-bin libglib2.0-0t64 libpolkit-agent-1-0 libxkbcommon0 libwayland-client0 labwc wtype grim wlr-randr passwd util-linux
 mkdir -p /run/dbus /etc/polkit-1/rules.d /usr/share/polkit-1/actions
 dbus-uuidgen --ensure=/etc/machine-id
-for user in alcard-tester alcard-one alcard-two; do
-  useradd -m -s /bin/sh "$user"
-  secret="$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')"
-  printf '%s:%s\n' "$user" "$secret" | chpasswd
-  umask 077
-  printf '%s' "$secret" >"/home/$user/.auth-test-secret"
-  chown "$user:$user" "/home/$user/.auth-test-secret"
-  unset secret
-done
-# Driver can read only the disposable second identity's fixture credential.
-install -o alcard-tester -g alcard-tester -m 600 /home/alcard-two/.auth-test-secret /home/alcard-tester/.auth-test-second
+user=alcard-tester
+useradd -m -s /bin/sh "$user"
+secret="$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')"
+printf '%s:%s\n' "$user" "$secret" | chpasswd
+umask 077
+printf '%s' "$secret" >"/home/$user/.auth-test-secret"
+chown "$user:$user" "/home/$user/.auth-test-secret"
+unset secret
 umask 022
 if [[ -n ${ALCARD_AUTH_SCREENSHOT_DIR:-} ]]; then
   [[ "$ALCARD_AUTH_SCREENSHOT_DIR" == /* && "$ALCARD_AUTH_SCREENSHOT_DIR" != / ]] || {
@@ -36,12 +33,12 @@ cat >/usr/share/polkit-1/actions/org.alcard.test.policy <<'EOF'
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
 <action id="org.alcard.test.self"><description>Alcard isolated test</description><message>Authenticate a no-operation CI test</message><defaults><allow_any>auth_self</allow_any><allow_inactive>auth_self</allow_inactive><allow_active>auth_self</allow_active></defaults></action>
-<action id="org.alcard.test.admin"><description>Alcard identity test</description><message>Select an identity for a no-operation CI test</message><defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults></action>
+<action id="org.alcard.test.admin"><description>Alcard identity test</description><message>Authenticate the login user for a no-operation CI test</message><defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults></action>
 </policyconfig>
 EOF
 cat >/etc/polkit-1/rules.d/10-alcard-test.rules <<'EOF'
 polkit.addAdminRule(function(action, subject) {
-    if (action.id == 'org.alcard.test.admin') return ['unix-user:alcard-one', 'unix-user:alcard-two'];
+    if (action.id == 'org.alcard.test.admin') return ['unix-user:root', 'unix-user:alcard-tester'];
 });
 EOF
 dbus-daemon --system --fork

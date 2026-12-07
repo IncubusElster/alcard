@@ -1,11 +1,10 @@
 //! Credential UI state. Only the native worker may open a challenge or permit retry.
-use crate::protocol::{plain, Command, Event, Identity, Secret};
+use crate::protocol::{plain, Command, Event, Secret};
 
 pub use alcard_l10n::Locale as Language;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
-    Choosing,
     Waiting,
     Prompt,
     Retry,
@@ -16,8 +15,7 @@ pub struct Form {
     pub id: u64,
     pub action: String,
     pub reason: String,
-    pub identities: Vec<Identity>,
-    pub selected: Option<usize>,
+    pub username: String,
     pub prompt: String,
     pub notice: String,
     pub error: bool,
@@ -33,31 +31,22 @@ impl Form {
     pub const DETAIL_ROWS: usize = 8;
     pub const COLUMNS: usize = 33;
 
-    pub fn new(id: u64, action: String, reason: String, identities: Vec<Identity>) -> Self {
+    pub fn new(id: u64, action: String, reason: String, username: String) -> Self {
         Self {
             id,
             action: plain(&action, 256),
             reason: plain(&reason, 2048),
-            identities,
-            selected: None,
+            username,
             prompt: String::new(),
             notice: String::new(),
             error: false,
-            phase: Phase::Choosing,
+            phase: Phase::Waiting,
             details: false,
             scroll: 0,
             caps_lock: false,
             layout: 0,
             serial: 0,
             secret: Secret::default(),
-        }
-    }
-    pub fn auto_select(&mut self) -> Option<Command> {
-        if self.identities.len() == 1 && self.phase == Phase::Choosing {
-            self.selected = Some(0);
-            self.enter()
-        } else {
-            None
         }
     }
     pub fn receive(&mut self, event: Event, language: Language) {
@@ -70,11 +59,7 @@ impl Form {
                 serial,
                 prompt,
                 echo,
-            } if id == self.id
-                && serial > self.serial
-                && self.phase != Phase::Finished
-                && self.selected.is_some() =>
-            {
+            } if id == self.id && serial > self.serial && self.phase != Phase::Finished => {
                 self.secret.clear();
                 self.serial = serial;
                 self.prompt = plain(&prompt, 256);
@@ -137,13 +122,6 @@ impl Form {
             } else {
                 self.scroll.saturating_sub(1)
             };
-        } else if self.phase == Phase::Choosing && !self.identities.is_empty() {
-            let current = self.selected.unwrap_or(0);
-            self.selected = Some(if down {
-                (current + 1).min(self.identities.len() - 1)
-            } else {
-                current.saturating_sub(1)
-            });
         }
     }
     pub fn insert(&mut self, value: &str) {
@@ -170,13 +148,6 @@ impl Form {
             return None;
         }
         match self.phase {
-            Phase::Choosing => {
-                let choice = self.selected.unwrap_or(0);
-                let index = self.identities.get(choice)?.index;
-                self.selected = Some(choice);
-                self.phase = Phase::Waiting;
-                Some(Command::Choose { id: self.id, index })
-            }
             Phase::Prompt => {
                 self.phase = Phase::Waiting;
                 Some(Command::Respond {
@@ -199,18 +170,18 @@ impl Form {
     }
     pub fn detail_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
-        for value in [&self.action, &self.reason, &self.prompt, &self.notice] {
+        for value in [
+            &self.action,
+            &self.reason,
+            &self.username,
+            &self.prompt,
+            &self.notice,
+        ] {
             let chars: Vec<char> = value.chars().collect();
             for chunk in chars.chunks(Self::COLUMNS) {
                 lines.push(chunk.iter().collect());
             }
             lines.push(String::new());
-        }
-        for user in &self.identities {
-            let chars: Vec<char> = user.label.chars().collect();
-            for chunk in chars.chunks(Self::COLUMNS) {
-                lines.push(chunk.iter().collect());
-            }
         }
         lines
     }

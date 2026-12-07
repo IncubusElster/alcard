@@ -1,5 +1,5 @@
 use super::*;
-use crate::protocol::{Event, Identity};
+use crate::protocol::Event;
 #[test]
 fn same_length_passwords_produce_identical_frames_in_every_locale() {
     for language in [Language::En, Language::Ru, Language::Es] {
@@ -8,12 +8,8 @@ fn same_length_passwords_produce_identical_frames_in_every_locale() {
                 1,
                 "org.test.action".into(),
                 "Public reason".into(),
-                vec![Identity {
-                    index: 0,
-                    label: "operator".into(),
-                }],
+                "operator".into(),
             );
-            form.auto_select();
             form.receive(
                 Event::Challenge {
                     id: 1,
@@ -34,7 +30,7 @@ fn same_length_passwords_produce_identical_frames_in_every_locale() {
 #[test]
 fn details_and_long_prompts_are_bounded_in_both_themes() {
     for theme in [Theme::classic(), Theme::emerald()] {
-        let mut form = Form::new(1, "action".into(), "Я".repeat(2048), vec![]);
+        let mut form = Form::new(1, "action".into(), "Я".repeat(2048), "operator".into());
         form.details = true;
         form.scroll = 40;
         let mut image = Pixmap::new(SIZE.0, SIZE.1).unwrap();

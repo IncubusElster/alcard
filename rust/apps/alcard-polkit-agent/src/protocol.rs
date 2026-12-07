@@ -68,19 +68,13 @@ impl Drop for Secret {
     }
 }
 
-#[derive(Clone)]
-pub struct Identity {
-    /// Index into the exact authority-supplied identity vector, not a username lookup.
-    pub index: usize,
-    pub label: String,
-}
 pub enum Event {
     Ready,
     Open {
         id: u64,
         action: String,
         reason: String,
-        identities: Vec<Identity>,
+        username: String,
     },
     Challenge {
         id: u64,
@@ -104,10 +98,6 @@ pub enum Event {
     SessionLost,
 }
 pub enum Command {
-    Choose {
-        id: u64,
-        index: usize,
-    },
     Respond {
         id: u64,
         serial: u64,

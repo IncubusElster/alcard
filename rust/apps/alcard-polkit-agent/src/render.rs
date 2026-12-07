@@ -49,62 +49,35 @@ pub fn paint(image: &mut Pixmap, form: &Form, language: Language, theme: &Theme)
         }
     } else {
         font::text(image, 10, 29, &form.reason, theme.text, Form::COLUMNS);
-        if form.phase == Phase::Choosing {
-            font::text(
-                image,
-                10,
-                44,
-                language.text(
-                    "Choose user  F/X",
-                    "Выбор пользователя  F/X",
-                    "Elegir usuario  F/X",
-                ),
-                theme.accent,
-                Form::COLUMNS,
-            );
-            let selected = form.selected.unwrap_or(0);
-            let first = selected.saturating_sub(2);
-            for (row, user) in form.identities.iter().skip(first).take(3).enumerate() {
-                let y = 58 + row as i32 * 16;
-                if row + first == selected {
-                    chrome::selection(image, (7, y - 2, 270, 15), theme);
-                }
-                font::text(image, 16, y + 1, &user.label, theme.text, 32);
-            }
-        } else {
-            if let Some(user) = form.selected.and_then(|index| form.identities.get(index)) {
-                font::text(image, 10, 44, &user.label, theme.accent, Form::COLUMNS);
-            }
-            font::text(image, 10, 58, &form.prompt, theme.text, Form::COLUMNS);
-            chrome::panel(
-                image,
-                (8, 71, 268, 20),
-                theme.background,
-                if form.phase == Phase::Prompt {
-                    theme.accent
-                } else {
-                    theme.border
-                },
-            );
-            let value = match form.phase {
-                Phase::Prompt => "*".repeat(form.masked_len().min(31)),
-                Phase::Waiting => language.text("Waiting…", "Ожидание…", "Esperando…").into(),
-                Phase::Retry => language
-                    .text("Enter: retry", "Enter: повторить", "Enter: reintentar")
-                    .into(),
-                Phase::Finished => language.text("Finished", "Завершено", "Finalizado").into(),
-                Phase::Choosing => unreachable!(),
-            };
-            font::text(image, 13, 77, &value, theme.text, 32);
-            font::text(
-                image,
-                10,
-                97,
-                &form.notice,
-                if form.error { theme.error } else { theme.muted },
-                Form::COLUMNS,
-            );
-        }
+        font::text(image, 10, 44, &form.username, theme.accent, Form::COLUMNS);
+        font::text(image, 10, 58, &form.prompt, theme.text, Form::COLUMNS);
+        chrome::panel(
+            image,
+            (8, 71, 268, 20),
+            theme.background,
+            if form.phase == Phase::Prompt {
+                theme.accent
+            } else {
+                theme.border
+            },
+        );
+        let value = match form.phase {
+            Phase::Prompt => "*".repeat(form.masked_len().min(31)),
+            Phase::Waiting => language.text("Waiting…", "Ожидание…", "Esperando…").into(),
+            Phase::Retry => language
+                .text("Enter: retry", "Enter: повторить", "Enter: reintentar")
+                .into(),
+            Phase::Finished => language.text("Finished", "Завершено", "Finalizado").into(),
+        };
+        font::text(image, 13, 77, &value, theme.text, 32);
+        font::text(
+            image,
+            10,
+            97,
+            &form.notice,
+            if form.error { theme.error } else { theme.muted },
+            Form::COLUMNS,
+        );
     }
     chrome::rounded(image, (2, 110, panel.2 - 2, 1), 0, theme.border);
     let primary = if form.details {

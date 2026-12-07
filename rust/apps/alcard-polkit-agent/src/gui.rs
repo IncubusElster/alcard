@@ -58,7 +58,6 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub struct TestProbe {
     pub ready: std::sync::atomic::AtomicBool,
     pub focused: std::sync::atomic::AtomicBool,
-    pub choosing: std::sync::atomic::AtomicBool,
     pub prompt: std::sync::atomic::AtomicUsize,
     pub echo: std::sync::atomic::AtomicBool,
     pub retry: std::sync::atomic::AtomicUsize,
@@ -253,10 +252,8 @@ impl Runtime {
             );
             match &event {
                 Event::Ready => p.ready.store(true, Release),
-                Event::Open { identities, .. } => p.choosing.store(identities.len() > 1, Release),
                 Event::Challenge { echo, .. } => {
                     p.echo.store(*echo, Release);
-                    p.choosing.store(false, Release);
                     p.prompt.fetch_add(1, Release);
                 }
                 Event::Retry { .. } => {
@@ -281,7 +278,7 @@ impl Runtime {
                 id,
                 action,
                 reason,
-                identities,
+                username,
             } => {
                 self.close();
                 let surface = self.compositor.create_surface(qh);
@@ -315,12 +312,7 @@ impl Runtime {
                         }
                     }
                 }
-                let mut form = Form::new(id, action, reason, identities);
-                let command = form.auto_select();
-                self.form = Some(form);
-                if let Some(command) = command {
-                    self.send(command);
-                }
+                self.form = Some(Form::new(id, action, reason, username));
             }
             Event::Closed {
                 id,
@@ -651,8 +643,7 @@ impl KeyboardHandler for Runtime {
             if event.keysym == Keysym::Escape {
                 self.cancel();
             } else if let Some(form) = self.form.as_mut() {
-                let menu =
-                    !ctrl && !alt && !logo && (form.phase == Phase::Choosing || form.details);
+                let menu = !ctrl && !alt && !logo && form.details;
                 let key = if menu {
                     match event.raw_code {
                         33 => Keysym::Up,   // Physical F, independent of XKB group

@@ -2,7 +2,7 @@
 //! with GIO; passwords go ONLY to libpolkit-agent's trusted PAM helper pipe.
 //! No blocking terminal input and no Rust password/authorization engine.
 use crate::polkit::{self, Session};
-use crate::protocol::{plain, Command, Event, Identity};
+use crate::protocol::{plain, Command, Event};
 use async_channel::{Receiver, Sender};
 use glib::{prelude::*, variant::ToVariant};
 use smithay_client_toolkit::reexports::calloop::channel;
@@ -117,8 +117,7 @@ impl Drop for Worker {
 struct Challenge {
     id: u64,
     cookie: Zeroizing<String>,
-    identities: Vec<polkit::UnixUser>,
-    selected: Option<usize>,
+    identity: polkit::UnixUser,
     invocation: Option<gio::DBusMethodInvocation>,
     session: Option<Session>,
     generation: u64,
@@ -191,33 +190,22 @@ fn authority_result<T>(
         other => other,
     }
 }
-fn public_identities(raw: RawIdentities) -> Option<(Vec<polkit::UnixUser>, Vec<Identity>)> {
+fn login_identity(raw: RawIdentities, login_uid: u32) -> Option<polkit::UnixUser> {
     if raw.is_empty() || raw.len() > 16 {
         return None;
     }
-    let mut users = Vec::new();
-    let mut labels = Vec::new();
     let mut seen = HashSet::new();
     for (kind, attributes) in raw {
-        if kind != "unix-user" {
-            return None;
-        }
         let uid = attributes.get("uid")?.get::<u32>()?;
-        if uid > i32::MAX as u32 || !seen.insert(uid) {
+        if kind != "unix-user" || uid > i32::MAX as u32 || !seen.insert(uid) {
             return None;
         }
-        let user = polkit::UnixUser::new(uid as i32)?;
-        let name = user
-            .name()
-            .map(|s| plain(s.as_str(), 96))
-            .unwrap_or_else(|| "user".into());
-        labels.push(Identity {
-            index: users.len(),
-            label: format!("{name} (uid {uid})"),
-        });
-        users.push(user);
     }
-    Some((users, labels))
+    if seen.contains(&login_uid) {
+        polkit::UnixUser::new(login_uid as i32)
+    } else {
+        None
+    }
 }
 impl Core {
     fn presence(&self, enabled: bool) -> Result<()> {
@@ -252,8 +240,12 @@ impl Core {
             invocation.return_dbus_error(FAILED, "Invalid authentication request");
             return;
         }
-        let Some((users, labels)) = public_identities(identities) else {
-            invocation.return_dbus_error(FAILED, "Unsupported authentication identities");
+        let uid = nix::unistd::Uid::current().as_raw();
+        let Some(identity) = login_identity(identities, uid) else {
+            invocation.return_dbus_error(
+                FAILED,
+                "The login user is not an eligible authentication identity",
+            );
             return;
         };
         if self.presence(true).is_err() {
@@ -267,11 +259,14 @@ impl Core {
             glib::timeout_future(Duration::from_secs(300)).await;
             let _ = send.try_send(Work::Timeout(id));
         });
+        let username = identity
+            .name()
+            .map(|name| plain(name.as_str(), 96))
+            .unwrap_or_else(|| uid.to_string());
         self.active = Some(Challenge {
             id,
             cookie,
-            identities: users,
-            selected: None,
+            identity,
             invocation: Some(invocation),
             session: None,
             generation: 0,
@@ -287,11 +282,13 @@ impl Core {
                 id,
                 action: plain(&action, 256),
                 reason: plain(&reason, 2048),
-                identities: labels,
+                username,
             })
             .is_err()
         {
             self.finish(false, true);
+        } else {
+            self.start_session();
         }
     }
     fn finish(&mut self, authorized: bool, cancelled: bool) {
@@ -321,9 +318,6 @@ impl Core {
         let Some(active) = self.active.as_mut() else {
             return;
         };
-        let Some(index) = active.selected else {
-            return;
-        };
         if active.session.is_some() || active.attempts >= 3 {
             return;
         }
@@ -332,7 +326,7 @@ impl Core {
         active.waiting = None;
         active.generation += 1;
         let (id, generation) = (active.id, active.generation);
-        let Some(session) = Session::new(&active.identities[index], active.cookie.as_str()) else {
+        let Some(session) = Session::new(&active.identity, active.cookie.as_str()) else {
             self.finish(false, true);
             return;
         };
@@ -400,16 +394,6 @@ impl Core {
             Work::User(Command::Cancel { id }) | Work::Timeout(id) => {
                 if self.active.as_ref().is_some_and(|a| a.id == id) {
                     self.finish(false, true);
-                }
-            }
-            Work::User(Command::Choose { id, index }) => {
-                if let Some(active) = self
-                    .active
-                    .as_mut()
-                    .filter(|a| a.id == id && a.selected.is_none() && index < a.identities.len())
-                {
-                    active.selected = Some(index);
-                    self.start_session();
                 }
             }
             Work::User(Command::Retry { id }) => {
