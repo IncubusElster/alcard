@@ -467,18 +467,14 @@ class Machine:
             self.note('Wrong greetd/PAM login rejected with clean current prompt',
                       greetd_log=state['greetd_log'])
             return
-        role = 'shell' if self.mode == 'graphics' else 'foot'
         client_deadline = time.monotonic() + 60
-        client = self.client(role, timeout=60)
-        agent = None
-        if self.mode == 'graphics':
-            # A process exists before its first mapped frame. Share the original
-            # 60-second startup budget instead of taking time from auth proof.
-            self.wait_shell_frame({'home'}, client_deadline, 'initial mapped Shell Home')
-            agent = self.registered_agent()
+        client = self.client('shell', timeout=60)
+        # A process exists before its first mapped frame. Share the original
+        # 60-second startup budget instead of taking time from auth proof.
+        self.wait_shell_frame({'home'}, client_deadline, 'initial mapped Shell Home')
+        agent = self.registered_agent()
         time.sleep(1)
-        proof = self.call('proof', roles=[role, 'compositor'] + (
-            ['agent'] if self.mode == 'graphics' else []))
+        proof = self.call('proof', roles=['shell', 'compositor', 'agent'])
         if agent is not None:
             assert any(member['process']['role'] == 'agent'
                        and all(member['process'][key] == agent[key] for key in ('pid', 'start'))
@@ -489,8 +485,7 @@ class Machine:
         self.note('Real PAM login1 session verified', proof=proof)
         self.health = self.call('service-health')
         assert self.health['private_bus']['session']['Id'] == [sid]
-        if self.mode == 'graphics':
-            assert self.health['polkit'] is not None
+        assert self.health['polkit'] is not None
         self.note('Production service ownership and health verified',
                   session=sid, health=self.health)
         return sid, client

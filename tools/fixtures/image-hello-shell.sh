@@ -76,27 +76,18 @@ shell_frame() {
     ' /tmp/image-session.log
 }
 headless_session() {
-    client=$1
     runtime=/run/alcard-image-session
     mkdir -m 700 "$runtime"
     chown cardtest "$runtime"
-    debug=0
-    if [ "$client" = alcard-shell ]; then debug=client; fi
-    su -s /bin/sh cardtest -c "export XDG_RUNTIME_DIR=$runtime WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WAYLAND_DEBUG=$debug; exec /usr/libexec/alcard/start-session" > /tmp/image-session.log 2>&1 &
+    su -s /bin/sh cardtest -c "export XDG_RUNTIME_DIR=$runtime WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WAYLAND_DEBUG=client; exec /usr/libexec/alcard/start-session" > /tmp/image-session.log 2>&1 &
     launcher=$!
     for i in $(seq 1 60); do
-        if pidof "$client" >/dev/null; then
-            if [ "$client" != alcard-shell ] || shell_frame; then break; fi
-        fi
+        if pidof alcard-shell >/dev/null && shell_frame; then break; fi
         if ! kill -0 "$launcher" 2>/dev/null; then break; fi
         sleep 1
     done
-    if ! pidof "$client" >/dev/null; then cat /tmp/image-session.log; return 1; fi
-    if [ "$client" = alcard-shell ]; then
-        shell_frame || { tail -50 /tmp/image-session.log; return 1; }
-        echo ALCARD_SHELL_FIRST_FRAME
-    fi
-    echo "ALCARD_SESSION $client"
+    shell_frame || { tail -50 /tmp/image-session.log; return 1; }
+    echo ALCARD_SHELL_FIRST_FRAME
     kill -TERM $(pidof labwc)
     wait "$launcher" || :
 }
@@ -109,6 +100,11 @@ case "$step" in
        test "$(readlink -f /sysroot/ostree/alcard-factory)" = "/sysroot$(awk '$5 == "/" {print $4}' /proc/self/mountinfo)" ;;
     *) exit 1 ;;
 esac
-headless_session alcard-shell
+if [ "$step" = 0 ]; then
+    mv /etc/alcard/default-session /etc/alcard/default-session.probe
+    printf 'console\n' > /etc/alcard/default-session
+fi
+headless_session
+if [ "$step" = 0 ]; then mv -f /etc/alcard/default-session.probe /etc/alcard/default-session; fi
 apk-ostree status --json
 echo "$((step + 1))" > "$state"

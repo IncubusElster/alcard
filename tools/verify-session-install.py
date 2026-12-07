@@ -114,6 +114,12 @@ def main():
     base_radio = {path for path in radio_assets if path.startswith("/etc/")}
     cap_policy = {"/usr/lib/udev/rules.d/99-alcard-cap.rules", "/etc/modules-load.d/alcard-cap.conf"}
     cap_owners = {path: [] for path in cap_policy}
+    session_files = {
+        "/etc/alcard/foot.ini": "alcard-desktop-shell",
+        "/usr/libexec/alcard/battery-notice": "alcard-desktop-shell",
+        "/usr/share/alcard/meshterm/foot.ini": "alcard-meshterm",
+    }
+    session_owners = {path: [] for path in session_files}
     radio_owners = {name: [] for name in (radio_helper, *radio_assets)}
     for entry in re.split(r"\n\s*\n", database.read_text().strip()):
         fields = dict(line.split(":", 1) for line in entry.splitlines() if len(line) > 2 and line[1] == ":")
@@ -130,6 +136,8 @@ def main():
                     if directory == "usr/bin" and line[2:] in audio_owners:
                         audio_owners[line[2:]].append(fields["P"])
                     filename = "/" + directory.strip("/") + "/" + line[2:]
+                    if filename in session_owners:
+                        session_owners[filename].append(fields["P"])
                     if filename in cap_owners:
                         cap_owners[filename].append(fields["P"])
                     if filename in radio_owners:
@@ -138,6 +146,8 @@ def main():
     expected = catalog.versions((*GROUPS["base"], *GROUPS["graphical"], *GROUPS["shell"]))
     for name, version in expected.items():
         ensure(packages.get(name) == version, f"Expected {name}={version}, got {packages.get(name)}")
+    for filename, owner in session_files.items():
+        ensure(session_owners[filename] == [owner], f"Incorrect package owner for {filename}")
     for name in ("labwc", "foot", "dbus", "elogind", "greetd", "greetd-agreety",
                  "eudev", "eudev-openrc", "udev-init-scripts-openrc"):
         ensure(name in packages, f"Runtime package missing: {name}")

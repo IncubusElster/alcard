@@ -37,7 +37,7 @@ The first boot runs the OpenRC service `alcard-growroot` before normal login. It
 
 The service checks the expected Alcard MBR layout and the mounted `ALCARDROOT` filesystem before making changes. An unsupported layout or a resize failure is recorded without preventing boot. It does not reboot the device automatically. If the kernel cannot update the mounted partition's size immediately, a normal reboot allows the next service run to finish growing ext4. An interrupted filesystem resize is retried rather than hidden behind an already-completed marker.
 
-After ROOT expansion, OpenRC enables a 4 GiB at `/var/alcard.swap` after ROOT expansion.
+After ROOT expansion, OpenRC enables a 4 GiB swap file at `/var/alcard.swap`. Creation requires another 256 MiB of free space.
 
 ## Installed session
 
