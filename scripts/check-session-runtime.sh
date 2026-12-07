@@ -529,7 +529,7 @@ WAYLAND_DEBUG=1 wtype -s 180000 >/dev/null 2>"$XDG_RUNTIME_DIR/keyboard-idle.log
 wait_for 'acknowledged virtual keyboard keymap' keyboard_ready
 /usr/bin/alcard-shell --locale en --theme classic >"$OUT/shell.log" 2>&1 & shell_pid=$!
 wait_for 'installed Shell Home endpoint' timeout 2 /usr/bin/alcard-shell --home
-wait_for 'mapped installed Home' screen_has ALCARD
+wait_for 'mapped installed Home' screen_has 'Wi-Fi:' Quick Menu
 physical_key 6 5
 wait_for 'Quick settings' screen_has 'Quick settings'
 key Down

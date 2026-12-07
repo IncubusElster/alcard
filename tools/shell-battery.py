@@ -594,7 +594,7 @@ class Runtime:
             subprocess.run([pointer], env=dict(self.environment, ALCARD_POINTER_FIXTURE="1"),
                            check=True, timeout=5, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if expect_home:
-            self.wait_text("ALCARD", "Quick")
+            self.wait_text("Wi-Fi:", "Quick", "Menu")
             self.wait("initial Shell keyboard focus",
                       lambda: bool(self.matching("ShellFocus", pid=process.pid, focused=True)))
 
