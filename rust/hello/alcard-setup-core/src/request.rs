@@ -25,9 +25,6 @@ impl Wizard {
         {
             return Err("firstboot_validation_failed");
         }
-        if !self.session_available(self.session) {
-            return Err("selected_session_unavailable");
-        }
         let locale = match self.locale {
             Locale::En => Language::En,
             Locale::Ru => Language::Ru,
@@ -52,7 +49,7 @@ impl Wizard {
                 doas_enabled: self.doas_for_user,
             },
             keyboard: KeyboardPlan { layouts },
-            session: self.session,
+            session: alcard_setup_protocol::Session::Graphics,
             timezone: self.timezone.clone(),
             ntp_enabled: self.ntp_enabled,
             ssh_enabled: self.ssh_enabled,

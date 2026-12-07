@@ -461,32 +461,6 @@ class Acceptance:
         result = self.command(['/sbin/rc-service', 'networkmanager', action], timeout=30)
         return {'service': 'networkmanager', 'action': action, 'status': result.returncode}
 
-    def console_remove(self):
-        assert self.master is None, 'Close the Settings terminal before GUI removal'
-        account = pwd.getpwnam(self.base.USER)
-        assert not any(item['uid'] == account.pw_uid for item in self.base.processes()), (
-            'GUI removal is allowed only after the actual session has logged out')
-        # This is a disposable package-removal condition, not a second Hello
-        # Apply or an assertion that Settings offers session migration.
-        targets = ('alcard-meshterm', 'alcard-camera', 'alcard-desktop-shell', 'alcard-shell', 'alcard-polkit-agent',
-                   'alcard-lock', 'alcard-desktop-minimal', 'alcard-fonts-gui',
-                   'greetd-agreety', 'greetd')
-        installed = [name for name in targets if self.command(
-            ['/sbin/apk', 'info', '-e', name], check=False).returncode == 0]
-        assert installed, 'No GUI packages were installed before removal'
-        self.command(['/sbin/apk', 'del', *installed], timeout=45)
-        assert all(self.command(['/sbin/apk', 'info', '-e', name], check=False).returncode != 0
-                   for name in targets), 'GUI packages remain after removal'
-        # The separate Console VM proves real getty login. Here the same UID,
-        # home, saved profile and Settings executable survive GUI removal.
-        assert Path('/usr/bin/alcard-settings').is_file()
-        assert Path('/usr/sbin/alcard-setupd').is_file()
-        assert Path('/usr/bin/nmcli').is_file()
-        Path('/etc/alcard/default-session').write_text('console\n')
-        return {'removed': installed, 'uid': account.pw_uid,
-                'settings_present': True, 'networkmanager_present': True,
-                'readback': self.readback()}
-
     def resume(self, request):
         interface = request.get('interface')
         assert isinstance(interface, str) and re.fullmatch(r'[A-Za-z0-9_-]{1,32}', interface)
@@ -504,7 +478,7 @@ class Acceptance:
     def dispatch(self, operation, request):
         handlers = {'prepare': self.prepare, 'start': self.start, 'state': self.state,
                     'stop': self.stop, 'readback': self.readback, 'clear-auth': self.clear_auth,
-                    'cleanup': self.cleanup, 'console-remove': self.console_remove}
+                    'cleanup': self.cleanup}
         if operation in handlers:
             return handlers[operation]()
         argument_handlers = {'input': self.input, 'auth-mode': self.auth_mode,

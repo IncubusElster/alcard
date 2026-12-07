@@ -104,7 +104,6 @@ cd /home/alcard-build/alcard
 bash scripts/build-keyboard-zero.sh build
 bash scripts/build-fonts-console.sh build
 bash scripts/build-wayland-apk.sh build fonts-gui
-bash scripts/build-wayland-apk.sh build desktop
 bash scripts/build-hello.sh build
 bash scripts/build-meshterm.sh build
 bash scripts/build-shell-apk.sh build all

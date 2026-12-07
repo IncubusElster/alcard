@@ -12,7 +12,7 @@ done
 echo "==> Checking POSIX firstboot and Wayland scripts"
 for script in scripts/hello/tty1-dispatch scripts/hello/firstboot-init \
   scripts/hello/battery-guard scripts/hello/alcard-battery.initd scripts/wayland/battery-notice scripts/hello/start-session scripts/wayland/autostart \
-  scripts/wayland/wayland-session scripts/wayland/shell-session \
+  scripts/wayland/shell-session \
   scripts/boot/alcard-ostree-storage scripts/boot/alcard-growroot scripts/boot/alcard-growroot.initd scripts/boot/alcard-swapfile scripts/boot/alcard-swap.initd scripts/boot/alcard-diag \
   scripts/wayland/session-client scripts/wayland/audio-session rust/apps/alcard-camera/data/pipeline scripts/test-session-apk-native.sh; do
   sh -n "$script" || fail "POSIX syntax: $script"
@@ -41,7 +41,7 @@ for path in (list(root.glob("tools/**/*.py")) + list(root.glob("scripts/**/*.py"
              + list(root.glob("keyboard-zero/*.py"))):
     ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 main = (root/"build.sh").read_text()
-for name in ("all-v5", "keyboard", "keyboard-check", "bootctl", "hello", "fonts", "fonts-gui", "desktop", "qemu-hello",
+for name in ("all-v5", "keyboard", "keyboard-check", "bootctl", "hello", "fonts", "fonts-gui", "qemu-hello",
              "shell-apk-check", "shell-apks", "shell-install-verify",
              "image-check-v5", "image-atomic-v5", "apk-ostree", "apk-ostree-oci"):
     if f"{name})" not in main:
@@ -54,7 +54,7 @@ required = [
     "scripts/boot/alcard-diag",
     "scripts/hello/tty1-dispatch", "scripts/hello/firstboot-init",
     "scripts/hello/start-session", "scripts/hello/alcard-greetd.toml",
-    "scripts/wayland/foot.ini", "scripts/wayland/wayland-session",
+    "scripts/wayland/foot.ini",
     "scripts/wayland/rc.xml",
     "scripts/wayland/shell-session", "scripts/wayland/session-client", "scripts/wayland/audio-session",
     "scripts/build-shell-apk.sh", "scripts/verify-session-install.sh",
@@ -90,7 +90,7 @@ if [action.get("name") for action in rule.findall("action")] != ["MoveToOutput",
 # graphical profiles. The package reader validates current exact recipe pins.
 if set(GROUPS["session-roots"]) != {
         "alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console",
-        "alcard-desktop-minimal", "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"}:
+        "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"}:
     raise SystemExit("Full-image package group changed")
 for name in ("build-image-zero.sh", "build-qemu-hello-aarch64.sh"):
     text = (root/"scripts"/name).read_text()
@@ -120,10 +120,6 @@ if "alsa-utils" in shell_dependencies:
 audio_packages = {"pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"}
 if not audio_packages <= set(catalog["alcard-desktop-shell"].dependencies):
     raise SystemExit("Graphics must declare its session-owned PipeWire stack and lock helper")
-minimal_recipe = (root/"packaging/apk/alcard-desktop-minimal/APKBUILD").read_text()
-minimal_dependencies = re.search(r'^depends="([^"]+)"', minimal_recipe, re.M)
-if not minimal_dependencies or set(minimal_dependencies.group(1).split()) & (audio_packages | {"pipewire-tools", "alsa-utils"}):
-    raise SystemExit("Shell audio stack must not become a Minimal dependency")
 for layout in ("us", "ru", "es", "de"):
     if not (root/f"keyboard-zero/console/{layout}.map").is_file():
         raise SystemExit(f"Missing console layout {layout}")

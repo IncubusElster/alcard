@@ -2,20 +2,13 @@
 use crate::{secrets::Invalid, EditBuffer, EditField, KeyboardLayout, Pane, Step, Wizard};
 use alcard_input::Intent;
 use alcard_l10n::Locale;
-use alcard_setup_protocol::{is_valid_timezone, Session};
+use alcard_setup_protocol::is_valid_timezone;
 use zeroize::Zeroizing;
 
 impl Wizard {
-    fn session_focus(&self) -> usize {
-        Session::ALL
-            .iter()
-            .position(|session| *session == self.session)
-            .unwrap_or(2)
-    }
     fn main_fields(step: Step) -> usize {
         match step {
             Step::Welcome => 2,
-            Step::Session => Session::ALL.len(),
             Step::Account => 9,
             Step::Network => 3,
             Step::DateTime => 2,
@@ -315,23 +308,6 @@ impl Wizard {
                     .unwrap_or(0);
                 self.pane = Pane::Timezones { focus };
             }
-            Step::Session => {
-                let selected = Session::ALL
-                    .get(self.focus)
-                    .copied()
-                    .unwrap_or(Session::Console);
-                if self.session_available(selected) {
-                    self.session = selected;
-                    self.session_selected = true;
-                    self.status_key = match selected {
-                        Session::Graphics => "status.graphics",
-                        Session::GraphicsMinimal => "status.graphics_minimal",
-                        Session::Console => "status.console",
-                    };
-                } else {
-                    self.status_key = "status.session_unavailable";
-                }
-            }
             _ => self.status_key = "status.unavailable",
         }
     }
@@ -357,11 +333,7 @@ impl Wizard {
         }
         if let Some(next) = self.step.next() {
             self.step = next;
-            self.focus = if next == Step::Session {
-                self.session_focus()
-            } else {
-                0
-            };
+            self.focus = 0;
             self.status_key = if self.firstboot && next == Step::Finish {
                 "status.firstboot_ready"
             } else {
@@ -372,11 +344,7 @@ impl Wizard {
     fn back(&mut self) {
         if let Some(previous) = self.step.previous() {
             self.step = previous;
-            self.focus = if previous == Step::Session {
-                self.session_focus()
-            } else {
-                0
-            };
+            self.focus = 0;
             self.status_key = "status.back";
         } else {
             self.should_exit = true;

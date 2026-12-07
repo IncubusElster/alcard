@@ -360,138 +360,11 @@ fn configure_ssh(enabled: bool) -> io::Result<()> {
     Ok(())
 }
 
-/// The full image ships both profiles. Only an explicit Console selection
-/// removes optional components. Keep the firstboot marker until apk succeeds,
-/// so an interrupted deletion can be retried without starting a second login.
-/// Only packages explicitly dedicated to graphical login are candidates.
-const CONSOLE_PRUNE: [&str; 10] = [
-    "alcard-meshterm",
-    "alcard-camera",
-    "alcard-desktop-shell",
-    "alcard-shell",
-    "alcard-polkit-agent",
-    "alcard-lock",
-    "alcard-desktop-minimal",
-    "alcard-fonts-gui",
-    "greetd-agreety",
-    "greetd",
-];
-
-fn package_installed(name: &str) -> io::Result<bool> {
-    let status = Command::new("/sbin/apk")
-        .args(["info", "-e", name])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()?;
-    Ok(status.success())
-}
-
-fn prune_console_packages(atomic: bool) -> io::Result<()> {
-    // An interrupted firstboot may already have removed some packages.
-    // Restrict removal to names known at compile time.
-    let mut targets = Vec::new();
-    for package in CONSOLE_PRUNE {
-        if package_installed(package)? {
-            targets.push(package);
-        }
-    }
-    if !targets.is_empty() {
-        if atomic {
-            let mut args = vec!["override", "remove", "--cache-only"];
-            args.extend_from_slice(&targets);
-            command("/usr/bin/apk-ostree", &args)
-                .map_err(|_| invalid("console_package_cleanup_failed"))?;
-        } else {
-            let mut args = vec!["del"];
-            args.extend_from_slice(&targets);
-            command("/sbin/apk", &args).map_err(|_| invalid("console_package_cleanup_failed"))?;
-            for package in targets {
-                if package_installed(package)? {
-                    return Err(invalid("graphical_package_still_installed"));
-                }
-            }
-        }
-    }
-    // Do not leave dangling OpenRC runlevel symlinks after package removal.
-    let link = Path::new("/etc/runlevels/default/elogind");
-    if fs::read_link(link).is_ok_and(|p| p == Path::new("../../init.d/elogind")) {
-        fs::remove_file(link)?;
-    }
-    Ok(())
-}
-
-fn finish_session(plan: &SetupPlan) -> io::Result<()> {
-    use alcard_setup_protocol::Session;
-    // Recheck after provisioning too: a prior successful UI/preflight result
-    // cannot make missing or replaced session components trustworthy.
-    session_runtime::check(plan.session)?;
-    let session_dir = Path::new("/etc/alcard");
-    if !session_dir.exists() {
-        fs::create_dir(session_dir)?;
-    }
-    let metadata = fs::symlink_metadata(session_dir)?;
-    if !metadata.file_type().is_dir()
-        || metadata.uid() != 0
-        || metadata.permissions().mode() & 0o022 != 0
-    {
-        return Err(invalid("unsafe_session_directory"));
-    }
-
-    let atomic = Path::new("/run/ostree-booted").try_exists()?;
-    let vendor_session = Path::new("/usr/lib/alcard/default-session");
-    if atomic && vendor_session.try_exists()? {
-        let profile = match plan.session {
-            Session::Console => "alcard-base",
-            Session::GraphicsMinimal => "alcard-console",
-            Session::Graphics => "alcard-shell",
-        };
-        command("/usr/bin/apk-ostree", &["rebase", profile, "--cache-only"])
-            .map_err(|_| invalid("atomic_profile_switch_failed"))?;
-        let reboot = Path::new("/run/alcard-hello-reboot");
-        if fs::read_to_string(vendor_session)?.trim() != plan.session.installed_name() {
-            atomic_write(reboot, profile.as_bytes(), 0o600)?;
-        } else if reboot.try_exists()? {
-            fs::remove_file(reboot)?;
-        }
-        return Ok(());
-    }
-    // An interrupted apply may already have published the Console deployment.
-    // Keep its requested login mode on retry, including after a power cycle.
-    let console_intent = Path::new(STATE_DIR).join("hello.atomic-console");
-    if atomic && console_intent.try_exists()? && plan.session != Session::Console {
-        return Err(invalid("resume_console_setup"));
-    }
-    match plan.session {
-        Session::Console => {
-            // Remove only unused session packages, not the base, TUI, fonts
-            // for VT, account tools, or the firstboot dispatcher.
-            if atomic {
-                atomic_write(&console_intent, b"console\n", 0o600)?;
-            }
-            prune_console_packages(atomic)?;
-            // Do not set console mode until package removal succeeds.
-            atomic_write(&session_dir.join("default-session"), b"console\n", 0o644)?;
-        }
-        Session::Graphics | Session::GraphicsMinimal => {
-            // A fallback selection preserves the main Shell packages so the
-            // diagnostic Foot session can repair or inspect the main profile.
-            atomic_write(
-                &session_dir.join("default-session"),
-                format!("{}\n", plan.session.installed_name()).as_bytes(),
-                0o644,
-            )?;
-        }
-    }
-    Ok(())
-}
-
 fn provision(request: &ApplyRequest) -> io::Result<()> {
     at(Stage::Validation, validate_request(request))?;
     at(Stage::Guest, check_guest())?;
-    // Reject an unavailable mode before creating the account or changing any
-    // password. The privileged backend never trusts Hello's availability flag.
-    at(Stage::Runtime, session_runtime::check(request.plan.session))?;
+    // Verify the installed Shell before changing accounts or credentials.
+    at(Stage::Runtime, session_runtime::check())?;
     // Reject foreign/unsafe policy files before touching any account or secret.
     // A retry can reconcile only our exact rules for the same progress account.
     let root_password = !request.credentials.root_password.is_empty();
@@ -526,7 +399,7 @@ fn provision(request: &ApplyRequest) -> io::Result<()> {
     }
     at(Stage::Console, configure_consoles(&request.plan))?;
     at(Stage::Console, configure_ssh(request.plan.ssh_enabled))?;
-    at(Stage::Session, finish_session(&request.plan))?;
+    at(Stage::Session, session_runtime::check())?;
 
     // Complete only after all operations return successfully. No passwords
     // are ever recorded in either the progress marker or the done marker.

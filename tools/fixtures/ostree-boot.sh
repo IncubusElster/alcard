@@ -55,7 +55,7 @@ if ! test -e "$history"; then
     # Disposable credential exists only in guest memory and setupd's stdin.
     password=$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')
     alcard-setupd --apply <<REQUEST
-{"plan":{"schema_version":1,"language":"es","account":{"username":"alcardci","display_name":"Alcard Test","doas_enabled":true},"keyboard":{"layouts":["us","es"]},"session":"graphics_minimal","timezone":"America/Montevideo","ntp_enabled":true},"credentials":{"user_password":"$password","user_confirm":"$password","root_password":"","root_confirm":""}}
+{"plan":{"schema_version":1,"language":"es","account":{"username":"alcardci","display_name":"Alcard Test","doas_enabled":true},"keyboard":{"layouts":["us","es"]},"session":"graphics","timezone":"America/Montevideo","ntp_enabled":true},"credentials":{"user_password":"$password","user_confirm":"$password","root_password":"","root_confirm":""}}
 REQUEST
     unset password
     su -s /bin/sh alcardci -c 'umask 077; cp /etc/machine-id ~/ostree-boot-test'
@@ -71,7 +71,7 @@ fi
 if alcard-setupd --needs-hello; then exit 1; else test "$?" = 1; fi
 test "$(cat /var/lib/alcard/hello.complete)" = alcardci
 test ! -e /var/lib/alcard/hello.pending
-test "$(cat /etc/alcard/default-session)" = labwc
+test "$(cat /etc/alcard/default-session)" = alcard-shell
 test "$(cat /etc/alcard-keyboards)" = us,es
 test "$(cat /etc/timezone)" = America/Montevideo
 test "$(stat -c %u:%a /etc/doas.d/alcard.conf)" = 0:600

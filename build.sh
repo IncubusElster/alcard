@@ -40,8 +40,6 @@ Commands:
   camera-apk        Build the standalone camera APK
   shell-apks        Build signed Shell, camera, agent, locker and desktop-shell APKs
   shell-install-verify Install signed session APKs in a disposable Alpine rootfs
-  desktop-check     Check optional labwc / foot profile dependencies
-  desktop           Build signed alcard-desktop-minimal Wayland package
   bsp-check         Check dependency-only BSP metapackage build prerequisites
   keys              Build signed alcard-keys APK
   bsp               Build alcard-bsp-zero signed meta APK
@@ -103,8 +101,6 @@ case "$1" in
   camera-apk)       worker='build-shell-apk.sh'; stage='build'; profile='camera' ;;
   shell-apks)       worker='build-shell-apk.sh'; stage='build'; profile='all' ;;
   shell-install-verify) worker='verify-session-install.sh'; stage='install' ;;
-  desktop-check)   worker='build-wayland-apk.sh'; stage='check'; profile='desktop' ;;
-  desktop)         worker='build-wayland-apk.sh'; stage='build'; profile='desktop' ;;
   qemu-hello-check) worker='build-qemu-hello-aarch64.sh'; stage='check' ;;
   qemu-hello)       worker='build-qemu-hello-aarch64.sh'; stage='build' ;;
   keys)           worker='build-keys.sh'; stage='build' ;;

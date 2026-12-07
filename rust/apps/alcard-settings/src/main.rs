@@ -9,7 +9,6 @@ mod ui;
 use alcard_input::{interpret, Intent, Key};
 use alcard_l10n::{tr, Locale};
 use alcard_setup_core::Wizard;
-use alcard_setup_protocol::{session_runtime, Session};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::io::{self, IsTerminal};
 
@@ -45,10 +44,6 @@ impl App {
         if let Some(zones) = alcard_settings_core::settings::installed_timezones(&wizard.timezone) {
             wizard.set_timezones(zones);
         }
-        wizard.set_session_availability(
-            session_runtime::check(Session::Graphics).is_ok(),
-            session_runtime::check(Session::GraphicsMinimal).is_ok(),
-        );
         wizard.enable_firstboot();
         Self {
             appearance: appearance::Appearance::new(),

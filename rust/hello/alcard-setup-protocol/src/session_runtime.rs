@@ -1,7 +1,6 @@
 //! Read-only installed-session preflight, shared by Hello and privileged apply.
 //! Each caller checks the filesystem/package database independently. A plan or
 //! presentation flag never authorizes a session or substitutes for these checks.
-use crate::Session;
 use std::{
     fs, io,
     os::unix::fs::MetadataExt,
@@ -176,27 +175,18 @@ fn packages(names: &[&str]) -> io::Result<()> {
 
 /// No writes, authentication, service start or privilege escalation. This may
 /// be called as an ordinary user; privileged apply must call it again itself.
-pub fn check(session: Session) -> io::Result<()> {
+pub fn check() -> io::Result<()> {
     let vendor_session = Path::new("/usr/lib/alcard/default-session");
     if Path::new("/run/ostree-booted").try_exists()?
-        && vendor_session.try_exists()?
-        && fs::read_to_string(vendor_session)?.trim() != session.installed_name()
+        && fs::read_to_string(vendor_session)?.trim() != "alcard-shell"
     {
-        // Another profile supplies its own session binaries after the rebase.
-        return executable("/usr/bin/apk-ostree");
+        return Err(unavailable());
     }
-    if session == Session::Console {
-        first_executable(&["/sbin/getty", "/usr/sbin/getty"])?;
-        executable("/usr/libexec/alcard/tty1-dispatch")?;
-        return executable("/sbin/apk");
-    }
-
     for path in [
         "/usr/bin/labwc",
         "/usr/bin/foot",
         "/usr/bin/dbus-run-session",
         "/usr/libexec/alcard/start-session",
-        "/usr/libexec/alcard/wayland-session",
     ] {
         executable(path)?;
     }
@@ -217,7 +207,6 @@ pub fn check(session: Session) -> io::Result<()> {
     }
     elogind_pam_module()?;
     packages(&[
-        "alcard-desktop-minimal",
         "greetd",
         "greetd-agreety",
         "dbus",
@@ -227,40 +216,38 @@ pub fn check(session: Session) -> io::Result<()> {
         "udev-init-scripts-openrc",
     ])?;
 
-    if session == Session::Graphics {
-        for path in [
-            "/bin/setpriv",
-            "/usr/bin/alcard-shell",
-            "/usr/bin/alcard-polkit-agent",
-            "/usr/bin/alcard-lock",
-            "/usr/libexec/alcard/shell-session",
-            "/usr/libexec/alcard/session-client",
-            "/etc/alcard/labwc-shell/autostart",
-            "/usr/lib/polkit-1/polkitd",
-        ] {
-            executable(path)?;
-        }
-        for path in [
-            "/etc/alcard/labwc-shell/rc.xml",
-            "/etc/alcard/labwc-shell/environment",
-            "/etc/pam.d/alcard-lock",
-        ] {
-            configuration(path)?;
-        }
-        pam_policy("polkit-1")?;
-        password_helper()?;
-        // Unlike unix_chkpwd, the polkit helper must run as root, not shadow.
-        privileged_helper("/usr/lib/polkit-1/polkit-agent-helper-1", None)?;
-        packages(&[
-            "setpriv",
-            "alcard-desktop-shell",
-            "alcard-shell",
-            "alcard-polkit-agent",
-            "alcard-lock",
-            "polkit-elogind",
-            "linux-pam",
-        ])?;
+    for path in [
+        "/bin/setpriv",
+        "/usr/bin/alcard-shell",
+        "/usr/bin/alcard-polkit-agent",
+        "/usr/bin/alcard-lock",
+        "/usr/libexec/alcard/shell-session",
+        "/usr/libexec/alcard/session-client",
+        "/etc/alcard/labwc-shell/autostart",
+        "/usr/lib/polkit-1/polkitd",
+    ] {
+        executable(path)?;
     }
+    for path in [
+        "/etc/alcard/labwc-shell/rc.xml",
+        "/etc/alcard/labwc-shell/environment",
+        "/etc/pam.d/alcard-lock",
+    ] {
+        configuration(path)?;
+    }
+    pam_policy("polkit-1")?;
+    password_helper()?;
+    // Unlike unix_chkpwd, the polkit helper must run as root, not shadow.
+    privileged_helper("/usr/lib/polkit-1/polkit-agent-helper-1", None)?;
+    packages(&[
+        "setpriv",
+        "alcard-desktop-shell",
+        "alcard-shell",
+        "alcard-polkit-agent",
+        "alcard-lock",
+        "polkit-elogind",
+        "linux-pam",
+    ])?;
     Ok(())
 }
 

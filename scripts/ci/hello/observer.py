@@ -37,7 +37,7 @@ PUBLIC_FILES = (
     '/etc/profile.d/alcard-locale.sh', '/etc/alcard-keyboards',
     '/etc/alcard/keyboard-xkb.env', '/etc/keymap/alcard.bmap.gz',
     '/etc/conf.d/loadkmap', '/etc/localtime', '/etc/timezone',
-    '/etc/alcard/default-session', '/etc/doas.d/alcard.conf',
+    '/etc/doas.d/alcard.conf',
     '/etc/polkit-1/rules.d/49-alcard-admin.rules',
     '/var/lib/alcard/hello.complete',
 )
@@ -67,7 +67,7 @@ def hello_state():
         return result
     columns = geometry['columns']
     rows = [text[offset:offset + columns] for offset in range(0, len(text), columns)]
-    progress = re.fullmatch(r'([1-6])/6\s*', rows[0][36:40])
+    progress = re.fullmatch(r'([1-5])/5\s*', rows[0][36:40])
     if not progress:
         return result
     result['step'] = int(progress[1])
@@ -161,7 +161,6 @@ def persistence_check():
             'complete': True, 'pending': False, 'root_locked': root_locked, 'groups': groups,
             'locale': locale[1], 'keyboards': Path('/etc/alcard-keyboards').read_text().strip(),
             'timezone': Path('/etc/timezone').read_text().strip(),
-            'default_session': Path('/etc/alcard/default-session').read_text().strip(),
             'ntp_enabled': ntp, 'sentinel': sentinel, 'files': files,
             'doas': {'syntax_valid': True, 'password_required': password_required}}
 

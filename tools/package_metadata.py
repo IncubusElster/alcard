@@ -19,10 +19,10 @@ import alcairn_base
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
     "base": ("alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console"),
-    "graphical": ("alcard-fonts-gui", "alcard-desktop-minimal"),
+    "graphical": ("alcard-fonts-gui",),
     "shell": ("alcard-meshterm", "alcard-camera", "alcard-shell", "alcard-polkit-agent", "alcard-lock", "alcard-desktop-shell"),
     "session-roots": ("alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console",
-                      "alcard-desktop-minimal", "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"),
+                      "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"),
 }
 # These packages are built by the independent repository. Missing one from
 # its lock would leave a package without a recipe.

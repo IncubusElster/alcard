@@ -137,65 +137,19 @@ printf 'role\tversion\tcommit\n0\t%s\t%s\n1\t%s\t%s\n' \
     "$active_version" "$active" "$reserve_version" "$reserve" | tee "$output/roles.tsv"
 
 if "$profiles"; then
-    # APK removes dependencies and runs package scripts in this isolated tree.
-    # Commits share unchanged objects. Neither reduced profile is a client override.
-    reduced="$work/reduced"
-    cp -a --reflink=auto "$tree" "$reduced"
-    shell_packages=()
-    gui_packages=()
-    alcard_package_array shell_packages group shell
-    alcard_package_array gui_packages group graphical
     printf 'profile\tcommit\n%s\t%s\n' alcard-shell "$active" > "$output/profiles.tsv"
-    for profile in alcard-console alcard-base; do
-        if [[ "$profile" == alcard-console ]]; then
-            drop=("${shell_packages[@]}")
-            session=labwc
-        else
-            drop=("${gui_packages[@]}" greetd greetd-agreety)
-            session=console
-        fi
-        mv "$reduced/usr/etc" "$reduced/etc"
-        apk --no-network --root "$reduced" del "${drop[@]}"
-        for pkg in "${drop[@]}"; do
-            ! apk --root "$reduced" info -e "$pkg" >/dev/null || exit 1
-        done
-        if [[ "$session" == labwc ]]; then
-            apk --root "$reduced" info --exists labwc foot greetd alcard-desktop-minimal
-        else
-            rm -f "$reduced/etc/runlevels/default/elogind"
-        fi
-        python3 "$ROOT/tools/check-release-world.py" "$reduced"
-        grep -Fxq alcard-bootctl "$reduced/etc/apk/world"
-        grep -Fxq alcard-keys "$reduced/etc/apk/world"
-        apk --root "$reduced" info --exists "$(alcard_package pin alcard-keys)" openssh openssh-client-default openssh-sftp-server openssh-server openssh-server-common-openrc
-        ! apk --root "$reduced" info --exists flatpak >/dev/null || exit 1
-        mv "$reduced/etc" "$reduced/usr/etc"
-        echo "$session" > "$reduced/usr/lib/alcard/default-session"
-        parent=()
-        if [[ -n "$previous" ]]; then
-            prior=$(prior_commit "$profile")
-            parent=(--parent="$prior")
-        fi
-        commit=$("${store[@]}" commit "$base_metadata" --branch="releases/v5/$profile" "${parent[@]}" "${sign[@]}" \
-            --add-metadata-string="version=$active_version" --subject="Alcard $profile $active_version" \
-            --tree="dir=$reduced")
-        printf '%s\t%s\n' "$profile" "$commit" >> "$output/profiles.tsv"
+    "${store[@]}" sign --verify --sign-type=ed25519 --keys-file="$public" "$active"
+    for key in "$ROOT"/packaging/apk/alcard-keys/*.rsa.pub; do
+        "${store[@]}" cat "$active" "/usr/etc/apk/keys/${key##*/}" | cmp "$key" -
     done
-    while read -r profile commit; do
-        [[ "$profile" != profile ]] || continue
-        "${store[@]}" sign --verify --sign-type=ed25519 --keys-file="$public" "$commit"
-        for key in "$ROOT"/packaging/apk/alcard-keys/*.rsa.pub; do
-            "${store[@]}" cat "$commit" "/usr/etc/apk/keys/${key##*/}" | cmp "$key" -
-        done
-        "${store[@]}" cat "$commit" /usr/etc/apk-ostree/keys/alcard-rc.keys | cmp "$ROOT/packaging/apk/alcard-keys/alcard-rc.pub" -
-    done < "$output/profiles.tsv"
+    "${store[@]}" cat "$active" /usr/etc/apk-ostree/keys/alcard-rc.keys | cmp "$ROOT/packaging/apk/alcard-keys/alcard-rc.pub" -
     "${store[@]}" sign --verify --sign-type=ed25519 --keys-file="$public" "$reserve"
     "${store[@]}" summary --update
     cold=(ostree --repo="$work/signature-check")
     "${cold[@]}" init --mode=bare-user
     "${cold[@]}" remote add --no-gpg-verify --sign-verify="ed25519=file:$public" release "file://$output/repo"
     "${cold[@]}" pull --commit-metadata-only --depth=-1 release \
-        releases/v5/alcard-shell releases/v5/alcard-console releases/v5/alcard-base
+        "$channel"
 fi
 "${store[@]}" fsck
 
@@ -219,7 +173,7 @@ if "$profiles"; then
     "${repo[@]}" remote add --no-gpg-verify --sign-verify=ed25519=file:/etc/apk-ostree/keys/factory.pub \
         factory file:///sysroot/ostree/alcard-factory-repo
     "${repo[@]}" pull-local --remote=factory "$output/repo" \
-        releases/v5/alcard-base releases/v5/alcard-console releases/v5/alcard-shell
+        "$channel"
     printf '[origin]\nrefspec=factory:%s\n' "$channel" > "$work/factory.origin"
     origin=("--origin-file=$work/factory.origin")
 else

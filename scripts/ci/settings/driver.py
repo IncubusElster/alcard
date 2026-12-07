@@ -404,11 +404,8 @@ class SettingsAcceptance:
         self.wait('Settings exit after reboot', lambda state: not state.get('alive'))
         self.call('stop')
 
-    def console_after_removal(self):
+    def terminal_after_logout(self):
         self.gui = False
-        removed = self.call('console-remove', timeout=60)
-        assert removed['uid'] == self.machine.uid
-        assert removed['readback']['profile']['connection.uuid'] == self.uuid
         self.call('start')
         self.input_revision = -1
         self.ui('home')
@@ -427,9 +424,7 @@ class SettingsAcceptance:
         exited = self.wait('Console Settings exit', lambda state: not state.get('alive'))
         assert exited['exit_status'] == 0 and exited['canonical'] and exited['echo']
         self.call('stop')
-        self.record('console_settings_and_saved_network_survive_gui_package_removal',
-                    packages=removed, readback=value,
-                    boundary='Same-account PTY smoke; real getty login is covered by the separate Console VM')
+        self.record('terminal_settings_after_shell_logout', readback=value)
         self.report['status'] = 'PASS'
         self.write()
 

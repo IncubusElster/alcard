@@ -4,8 +4,8 @@ use alcard_input::Intent;
 use alcard_l10n::tr;
 
 #[test]
-fn six_ordered_screens() {
-    assert_eq!(Step::ALL.len(), 6);
+fn five_ordered_screens() {
+    assert_eq!(Step::ALL.len(), 5);
     assert_eq!(Step::Welcome.next(), Some(Step::Account));
     assert_eq!(Step::Account.next(), Some(Step::Network));
     assert_eq!(Step::Finish.next(), None);
@@ -567,101 +567,12 @@ fn wifi_network_selection_masks_password_then_clears_transfer() {
 }
 
 #[test]
-fn session_default_prefers_shell_then_minimal_then_console() {
+fn time_advances_directly_to_finish() {
     let mut wizard = Wizard::new();
-    assert_eq!(wizard.session, Session::Console);
-    wizard.set_session_availability(false, true);
-    assert_eq!(wizard.session, Session::GraphicsMinimal);
-    wizard.set_session_availability(true, true);
-    assert_eq!(wizard.session, Session::Graphics);
-    wizard.set_session_availability(false, false);
-    assert_eq!(wizard.session, Session::Console);
-}
-
-#[test]
-fn explicit_session_selection_survives_availability_refresh() {
-    let mut wizard = Wizard::new();
-    wizard.set_session_availability(true, true);
-    wizard.step = Step::Session;
-    wizard.focus = 2;
-    wizard.handle(Intent::Soft(1));
-    assert_eq!(wizard.session, Session::Console);
-    wizard.set_session_availability(true, true);
-    assert_eq!(wizard.session, Session::Console);
-    wizard.focus = 1;
-    wizard.handle(Intent::Soft(1));
-    assert_eq!(wizard.session, Session::GraphicsMinimal);
-    wizard.set_session_availability(true, true);
-    assert_eq!(wizard.session, Session::GraphicsMinimal);
-    wizard.set_session_availability(false, false);
-    assert_eq!(wizard.session, Session::Console);
-}
-
-#[test]
-fn firstboot_plan_carries_each_session_without_legacy_ambiguity() {
-    let mut w = Wizard::new();
-    w.step = Step::Account;
-    w.username = "operator".into();
-    let fill = |w: &mut Wizard, focus: usize| {
-        w.focus = focus;
-        w.handle(Intent::Soft(1));
-        for c in "test-password".chars() {
-            w.handle(Intent::Insert(c));
-        }
-        w.handle(Intent::CommitEdit);
-    };
-    fill(&mut w, 2);
-    fill(&mut w, 4);
-    w.set_session_availability(true, true);
-    w.enable_firstboot();
-    for (focus, expected) in ["graphics", "graphics_minimal", "console"]
-        .into_iter()
-        .enumerate()
-    {
-        w.step = Step::Session;
-        w.focus = focus;
-        w.handle(Intent::Soft(1));
-        w.step = Step::Finish;
-        let frame = w.firstboot_request().unwrap();
-        let value: serde_json::Value = serde_json::from_slice(&frame).unwrap();
-        assert_eq!(value["plan"]["session"], expected);
-    }
-}
-
-#[test]
-fn unavailable_session_preserves_the_available_selection() {
-    let mut w = Wizard::new();
-    w.set_session_availability(false, true);
-    w.step = Step::Session;
-    w.handle(Intent::Soft(1));
-    assert_eq!(w.status_key, "status.session_unavailable");
-    assert_eq!(w.session, Session::GraphicsMinimal);
-    w.handle(Intent::Down);
-    w.handle(Intent::Down);
-    w.handle(Intent::Soft(1));
-    assert_eq!(w.session, Session::Console);
-}
-
-#[test]
-fn session_picker_and_summary_expose_all_three_localized_choices() {
-    let mut w = Wizard::new();
-    w.set_session_availability(true, true);
-    for locale in Locale::ALL {
-        w.locale = locale;
-        for (index, session) in Session::ALL.into_iter().enumerate() {
-            w.step = Step::Session;
-            w.focus = index;
-            w.handle(Intent::Soft(1));
-            let label = tr(locale, Wizard::session_label(session));
-            let rows = w.rows();
-            assert!(rows
-                .iter()
-                .any(|row| row.text.starts_with("(*)") && row.text.contains(label)));
-            assert!(rows.iter().all(|row| row.text.chars().count() <= 40));
-            w.step = Step::Finish;
-            assert!(w.rows().iter().any(|row| row.text.ends_with(label)));
-        }
-    }
+    wizard.step = Step::DateTime;
+    wizard.handle(Intent::Soft(0));
+    assert_eq!(wizard.step, Step::Finish);
+    assert_eq!(Step::Finish.previous(), Some(Step::DateTime));
 }
 
 #[test]

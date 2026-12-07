@@ -173,7 +173,6 @@ def idle_resources():
     # while the established sampler sleeps between its two /proc endpoints.
     global RESOURCE_SAMPLE_STARTED
     assert not RESOURCE_SAMPLE_STARTED, 'Only one resource sample per guest is allowed'
-    assert Path('/etc/alcard/default-session').read_text().strip() == 'alcard-shell'
     account_uid = uid()
     current = processes()
     subjects = {}
@@ -393,7 +392,7 @@ def setup(request):
     if (ROOT / 'setup-complete').exists():
         raise RuntimeError('This VM was already provisioned')
     mode = request['mode']
-    if mode not in {'graphics', 'graphics_minimal', 'console'}:
+    if mode != 'graphics':
         raise ValueError('Unknown session mode')
     password = request.pop('password')
     if not re.fullmatch('[0-9a-f]{24}', password):
@@ -435,10 +434,7 @@ def setup(request):
     assert 1000 <= account.pw_uid < 65534, 'Hello must create an ordinary fresh user'
     policy = Path('/etc/polkit-1/rules.d/49-alcard-admin.rules')
     doas = Path('/etc/doas.d/alcard.conf')
-    if mode == 'console':
-        assert not policy.exists(), 'Console must not retain a graphical admin rule'
-    else:
-        assert stat.S_IMODE(policy.stat().st_mode) == 0o644 and policy.stat().st_uid == 0
+    assert stat.S_IMODE(policy.stat().st_mode) == 0o644 and policy.stat().st_uid == 0
     assert stat.S_IMODE(doas.stat().st_mode) == 0o600 and doas.stat().st_uid == 0
     root_locked = next(line for line in Path('/etc/shadow').read_text().splitlines()
                        if line.startswith('root:')).split(':')[1].startswith(('!', '*'))
@@ -456,9 +452,8 @@ def setup(request):
             os.chmod(path, 0o644 if path == desktop else 0o755)
     (ROOT / 'setup-complete').touch(mode=0o600)
     return {'uid': account.pw_uid, 'mode': mode, 'root_locked': root_locked,
-            'groups': groups, 'polkit_policy': None if mode == 'console' else policy.read_text(),
-            'polkit_policy_mode': None if mode == 'console' else '0644', 'doas_policy_mode': '0600',
-            'default_session': Path('/etc/alcard/default-session').read_text().strip()}
+            'groups': groups, 'polkit_policy': policy.read_text(),
+            'polkit_policy_mode': '0644', 'doas_policy_mode': '0600'}
 
 
 def proof(request):
@@ -494,23 +489,6 @@ def kill_client(request):
         raise RuntimeError('Fault target lifetime changed')
     os.kill(target['pid'], signal.SIGKILL)
     return {'killed': target}
-
-
-def console_proof():
-    selected = [p for p in processes() if p['role'] == 'console-shell' and p['uid'] == uid()]
-    assert selected, 'Real console login shell is absent'
-    for item in selected:
-        item['stdin'] = os.readlink(Path('/proc') / str(item['pid']) / 'fd/0')
-        assert item['stdin'] == '/dev/tty1'
-    assert not any(p['role'] in {'greetd', 'agreety', 'shell', 'compositor'} for p in processes())
-    assert Path('/etc/alcard/default-session').read_text().strip() == 'console'
-    assert state()['console_identity'], 'Real user id command did not run on tty1'
-    for service_name in ('dbus', 'networkmanager'):
-        assert Path('/run/openrc/started', service_name).exists(), f'Missing {service_name}'
-    output = run(['/usr/bin/nmcli', '-t', '-f', 'DEVICE,TYPE', 'device', 'status'])
-    assert 'lo:loopback' in output
-    return {'members': selected, 'tty': 'tty1', 'user': USER,
-            'greetd_present': False, 'desktop_present': False}
 
 
 def service(request):
@@ -698,7 +676,7 @@ def setup_metadata():
             '/var/lib/alcard/hello.progress', '/var/lib/alcard/hello.complete',
             '/run/alcard-ci/setup-complete',
             '/run/nologin', '/etc/nologin',
-            '/etc/keymap/alcard.bmap.gz', '/etc/localtime', '/etc/alcard/default-session',
+            '/etc/keymap/alcard.bmap.gz', '/etc/localtime',
             '/run/openrc/started/dmesg',
             '/run/openrc/started/dbus', '/run/openrc/started/elogind',
             '/run/openrc/started/polkit', '/run/openrc/started/cgroups'):
@@ -824,8 +802,6 @@ def main():
                         result = proof(request)
                     elif operation == 'kill-client':
                         result = kill_client(request)
-                    elif operation == 'console-proof':
-                        result = console_proof()
                     elif operation == 'service':
                         result = service(request)
                     elif operation == 'service-health':

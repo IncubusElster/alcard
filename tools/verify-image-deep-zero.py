@@ -737,6 +737,9 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
                "SSH already enabled in factory checkout")
         if row["role"] == "0":
             world = set(fs.text(target + "/etc/apk/world").splitlines())
+            ensure("P:alcard-desktop-minimal\n" not in installed and
+                   not any(root.split("=")[0] == "alcard-desktop-minimal" for root in world),
+                   "Active Shell deployment contains the retired minimal package")
             if base:
                 profile = base["profile"]
                 expected = {*profile["bootstrap"], *profile["system"],
@@ -764,9 +767,11 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
             ensure(data and data == fs.cat(f"{target}/usr/lib/modules/{kernel_abi}/{file}"),
                    "Atomic boot payload differs from deployment")
     profiles = identity["profiles"]
-    ensure(set(profiles) == {"alcard-shell", "alcard-console", "alcard-base"} and
-           len(set(profiles.values())) == 3 and profiles["alcard-shell"] == rows[0]["commit"],
-           "Expected three separate offline Atomic profiles")
+    ensure(profiles == {"alcard-shell": rows[0]["commit"]}, "Expected the active Shell profile")
+    for obsolete in ("alcard-base", "alcard-console"):
+        for prefix in ("/ostree/alcard-factory-repo/refs/heads/", "/ostree/repo/refs/remotes/factory/"):
+            ensure(fs.lstat(prefix + "releases/v5/" + obsolete, required=False) is None,
+                   "Obsolete factory profile: " + obsolete)
     ensure('"/sysroot/ostree/alcard-factory.pub"' in fs.lstat(target + "/usr/etc/apk-ostree/keys/factory.pub"),
            "Deployment must trust the factory key installed with the card")
     ensure(hashlib.sha256(fs.cat("/ostree/alcard-factory.pub")).hexdigest()

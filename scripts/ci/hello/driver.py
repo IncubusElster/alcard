@@ -264,18 +264,13 @@ class HelloMachine(LOGIN.Machine):
         self.capture('05-hello-time.png')
         self.key('4')
         self.hello(step=5, pane='main', editing=False)
-        self.focus_hello(0, step=5, count=3)
-        self.key('5')  # Explicit Graphics selection.
-        self.capture('06-hello-session.png')
-        self.key('4')
-        self.hello(step=6, pane='main', editing=False)
         self.key('8')
-        self.hello(step=5, pane='main', editing=False, focus=0)
+        self.hello(step=4, pane='main', editing=False, focus=0)
         self.key('4')
-        self.hello(step=6, pane='main', editing=False)
-        self.capture('07-hello-review.png')
-        self.note('All six Hello pages and review back/forward navigation observed',
-                  pages=6, mode='graphics', timezone='America/Montevideo', ntp=False)
+        self.hello(step=5, pane='main', editing=False)
+        self.capture('06-hello-review.png')
+        self.note('Observed all five Hello pages and review back/forward navigation',
+                  pages=5, timezone='America/Montevideo', ntp=False)
         self.key('4')  # This is the sole provisioning path: Hello's own Apply.
         self.wait('ordinary greetd after interactive Hello Apply', lambda state:
                   state['login_prompt'] and not state['hello']['running'], 120)
@@ -291,7 +286,7 @@ class HelloMachine(LOGIN.Machine):
         for key, expected in {
                 'complete': True, 'pending': False, 'root_locked': True,
                 'locale': 'ru_RU.UTF-8', 'keyboards': 'us,ru',
-                'timezone': 'America/Montevideo', 'default_session': 'alcard-shell',
+                'timezone': 'America/Montevideo',
                 'ntp_enabled': False}.items():
             assert value[key] == expected, (key, value[key])
         assert value['account']['home'] == '/home/alcardci'
@@ -402,7 +397,7 @@ class HelloMachine(LOGIN.Machine):
         self.no_client('foot')
         self.observed_home(time.monotonic() + 40)
         self.logout(second_sid)
-        self.settings.console_after_removal()
+        self.settings.terminal_after_logout()
 
 
 def main():

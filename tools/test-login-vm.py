@@ -775,50 +775,6 @@ class Machine:
         self.note('Shell logout terminated only the guest login session',
                   session=sid, stopped=before)
 
-    def minimal(self):
-        sid, _ = self.login()
-        assert not self.roles(self.call('state'), 'shell')
-        self.capture('01-minimal-foot.png')
-        self.text('exit')
-        self.key('ret')
-        self.no_client('foot')
-        self.no_client('compositor')
-        self.wait('greetd after Foot exit', lambda state: state['login_prompt'])
-        self.note('Hello Graphics Minimal used real Foot fallback and returned to greetd', session=sid)
-
-    def console(self):
-        self.wait('real getty login prompt', lambda state: state['login_prompt'], 50)
-        self.text('alcardci')
-        self.key('ret')
-        self.wait('distribution console password prompt', lambda state: state['password_prompt'])
-        self.text(self.password)
-        self.key('ret')
-        self.client('console-shell')
-        self.text('id')
-        self.key('ret')
-        self.wait('id executed by actual tty1 login user', lambda state: state['console_identity'])
-        proof = self.call('console-proof')
-        self.capture('01-console-login.png')
-        self.text('alcard')
-        self.key('minus')
-        self.text('settings')
-        self.key('ret')
-        app = self.client('settings')
-        assert app['uid'] == self.uid
-        self.wait('Ratatui settings home on tty1', lambda state: state['settings_home'])
-        self.key('4')
-        self.wait('System settings on tty1', lambda state: state['settings_system'])
-        self.capture('02-console-settings.png')
-        self.key('8')
-        self.wait('back to settings home', lambda state: state['settings_home'])
-        self.key('8')
-        self.no_client('settings')
-        self.text('exit')
-        self.key('ret')
-        self.no_client('console-shell')
-        self.wait('getty prompt after console logout', lambda state: state['login_prompt'])
-        self.note('Hello Console used distribution getty/login and returned after exit', proof=proof)
-
     def finish(self, succeeded):
         if (not succeeded and not self.credentials_entered and self.qmp is not None
                 and self.process is not None and self.process.poll() is None):
@@ -871,8 +827,8 @@ class Machine:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--directory', type=Path, required=True)
-    parser.add_argument('--modes', nargs='+', choices=('graphics', 'graphics_minimal', 'console'),
-                        default=['graphics', 'graphics_minimal', 'console'])
+    parser.add_argument('--modes', nargs='+', choices=('graphics',),
+                        default=['graphics'])
     arguments = parser.parse_args()
     if os.getuid() == 0 or os.environ.get('ALCARD_LOGIN_VM_TEST') != '1':
         raise SystemExit('Only the isolated nonroot CI host may run this gate')
@@ -881,12 +837,7 @@ def main():
         success = False
         try:
             machine.start()
-            if mode == 'graphics':
-                machine.graphics()
-            elif mode == 'graphics_minimal':
-                machine.minimal()
-            else:
-                machine.console()
+            machine.graphics()
             success = True
         finally:
             machine.finish(success)

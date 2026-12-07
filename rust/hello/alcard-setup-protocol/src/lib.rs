@@ -60,25 +60,8 @@ pub enum Layout {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Session {
-    Console,
+    #[serde(alias = "console", alias = "graphics_minimal", alias = "graphical")]
     Graphics,
-    /// The original `graphical` plan launched labwc + Foot. Keep that meaning
-    /// when reading an old saved plan instead of silently opting it into Shell.
-    #[serde(alias = "graphical")]
-    GraphicsMinimal,
-}
-
-impl Session {
-    pub const ALL: [Self; 3] = [Self::Graphics, Self::GraphicsMinimal, Self::Console];
-
-    /// Existing installed `labwc` selections keep the diagnostic Foot session.
-    pub const fn installed_name(self) -> &'static str {
-        match self {
-            Self::Graphics => "alcard-shell",
-            Self::GraphicsMinimal => "labwc",
-            Self::Console => "console",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -170,7 +153,7 @@ fn validate_common(plan: &SetupPlan) -> Result<(), CheckError> {
     if !is_valid_timezone(&plan.timezone) {
         return Err(CheckError::InvalidTimezone);
     }
-    // The protocol accepts all three sessions; the root-side backend must verify
+    // The root-side backend must verify
     // that selected graphical packages actually exist before applying.
     Ok(())
 }

@@ -175,7 +175,7 @@ PY
 python3 "$ROOT/tools/alcairn_base.py" configure "$SYSROOT" \
     --boot-service alcard-growroot --boot-service alcard-swap
 python3 "$ROOT/tools/configure-session-services.py" "$SYSROOT"
-[[ -x "$SYSROOT/usr/libexec/alcard/wayland-session" &&
+[[ -x "$SYSROOT/usr/libexec/alcard/shell-session" &&
    -s "$SYSROOT/etc/alcard/foot.ini" ]] ||
     die "Missing Wayland session or Foot configuration"
 python3 "$ROOT/tools/verify-session-install.py" --root "$SYSROOT" --mode graphics

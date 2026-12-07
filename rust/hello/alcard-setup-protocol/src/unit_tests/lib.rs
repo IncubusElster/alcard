@@ -11,7 +11,7 @@ fn sample() -> SetupPlan {
         keyboard: KeyboardPlan {
             layouts: vec![Layout::Us, Layout::Ru],
         },
-        session: Session::Console,
+        session: Session::Graphics,
         timezone: "Etc/UTC".into(),
         ntp_enabled: false,
         ssh_enabled: false,
@@ -81,30 +81,17 @@ fn requires_verified_administration_for_every_session() {
         Err(CheckError::AdminAuthorizationUnverified)
     );
     plan.account.doas_enabled = true;
-    for session in Session::ALL {
-        plan.session = session;
-        assert!(validate(&plan).is_ok()); // root backend checks availability
-    }
+    assert!(validate(&plan).is_ok());
 }
 
 #[test]
-fn legacy_graphical_plans_keep_the_foot_session() {
-    let legacy: Session = serde_json::from_str("\"graphical\"").unwrap();
-    assert_eq!(legacy, Session::GraphicsMinimal);
-    assert_eq!(legacy.installed_name(), "labwc");
-    assert_eq!(
-        serde_json::to_string(&legacy).unwrap(),
-        "\"graphics_minimal\""
-    );
-    for (name, expected) in [
-        ("console", Session::Console),
-        ("graphics", Session::Graphics),
-        ("graphics_minimal", Session::GraphicsMinimal),
-    ] {
+fn legacy_plans_use_the_image_session() {
+    for name in ["console", "graphics", "graphics_minimal", "graphical"] {
         let parsed: Session = serde_json::from_value(serde_json::json!(name)).unwrap();
-        assert_eq!(parsed, expected);
+        assert_eq!(parsed, Session::Graphics);
+        assert_eq!(serde_json::to_value(parsed).unwrap(), "graphics");
     }
-    assert!(serde_json::from_str::<Session>("\"shell /tmp/helper\"").is_err());
+    assert!(serde_json::from_str::<Session>("\"unknown\"").is_err());
 }
 
 #[test]

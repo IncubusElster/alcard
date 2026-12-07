@@ -1,7 +1,6 @@
 //! Pure, non-privileged first-boot UI model.
 //! Holds setup choices and zeroizing edit buffers; OS changes belong to setupd.
 use alcard_l10n::Locale;
-use alcard_setup_protocol::Session;
 use zeroize::Zeroizing;
 mod input;
 mod request;
@@ -15,16 +14,14 @@ pub enum Step {
     Account,
     Network,
     DateTime,
-    Session,
     Finish,
 }
 impl Step {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 5] = [
         Self::Welcome,
         Self::Account,
         Self::Network,
         Self::DateTime,
-        Self::Session,
         Self::Finish,
     ];
     pub fn index(self) -> usize {
@@ -39,7 +36,6 @@ impl Step {
             Self::Account => "step.account",
             Self::Network => "step.network",
             Self::DateTime => "step.time",
-            Self::Session => "step.session",
             Self::Finish => "step.finish",
         }
     }
@@ -222,10 +218,6 @@ pub struct Wizard {
     passwords: Passwords,
     show_user_password: bool,
     show_root_password: bool,
-    pub session: Session,
-    graphics_available: bool,
-    minimal_available: bool,
-    session_selected: bool,
     firstboot: bool,
 }
 impl Default for Wizard {
@@ -263,10 +255,6 @@ impl Wizard {
             passwords: Passwords::default(),
             show_user_password: false,
             show_root_password: false,
-            session: Session::Console,
-            graphics_available: false,
-            minimal_available: false,
-            session_selected: false,
             firstboot: false,
         }
     }
@@ -277,25 +265,6 @@ impl Wizard {
     }
     pub fn is_editing(&self) -> bool {
         self.editing.is_some()
-    }
-    pub fn set_session_availability(&mut self, graphics: bool, minimal: bool) {
-        self.graphics_available = graphics;
-        self.minimal_available = minimal;
-        // Prefer the main Shell only before an explicit user choice, or when
-        // that choice is no longer installed after an interrupted setup.
-        if !self.session_selected || !self.session_available(self.session) {
-            self.session = Session::ALL
-                .into_iter()
-                .find(|session| self.session_available(*session))
-                .unwrap_or(Session::Console);
-        }
-    }
-    fn session_available(&self, session: Session) -> bool {
-        match session {
-            Session::Graphics => self.graphics_available,
-            Session::GraphicsMinimal => self.minimal_available,
-            Session::Console => true,
-        }
     }
     pub fn set_network_interfaces(
         &mut self,

@@ -1,16 +1,8 @@
 //! Localized wizard rows and contextual softkeys.
 use crate::{EditField, KeyboardLayout, Pane, Row, SecretField, Softkey, Step, Wizard};
 use alcard_l10n::{tr, Locale};
-use alcard_setup_protocol::Session;
 
 impl Wizard {
-    pub(super) fn session_label(session: Session) -> &'static str {
-        match session {
-            Session::Graphics => "session.graphics",
-            Session::GraphicsMinimal => "session.graphics_minimal",
-            Session::Console => "session.console",
-        }
-    }
     pub fn title(&self) -> &'static str {
         let key = match self.pane {
             Pane::Main => self.step.title_key(),
@@ -248,27 +240,6 @@ impl Wizard {
                 Row::plain(""),
                 Row::plain(t("time.note")),
             ],
-            Step::Session => {
-                let mut rows = vec![Row::plain(t("session.intro")), Row::plain("")];
-                for (index, session) in Session::ALL.into_iter().enumerate() {
-                    rows.push(self.main_row(
-                        index,
-                        format!(
-                            "({}) {} - {}",
-                            if self.session == session { '*' } else { ' ' },
-                            t(Self::session_label(session)),
-                            t(if self.session_available(session) {
-                                "session.available"
-                            } else {
-                                "session.unavailable"
-                            })
-                        ),
-                    ));
-                }
-                rows.push(Row::plain(""));
-                rows.push(Row::plain(t("session.note")));
-                rows
-            }
             Step::Finish => vec![
                 Row::plain(t(if self.firstboot {
                     "finish.apply_intro"
@@ -296,11 +267,6 @@ impl Wizard {
                     "{}: {}",
                     t("finish.network"),
                     self.network_status()
-                )),
-                Row::plain(format!(
-                    "{}: {}",
-                    t("finish.session"),
-                    t(Self::session_label(self.session))
                 )),
                 Row::plain(format!("{}: {}", t("time.timezone"), self.timezone)),
                 Row::plain(""),
@@ -477,9 +443,7 @@ impl Wizard {
                 keys[4] = Softkey::enabled('8', "action.back");
                 keys[3] = Softkey::enabled('7', "action.info");
                 match self.step {
-                    Step::Welcome | Step::Session => {
-                        keys[1] = Softkey::enabled('5', "action.select")
-                    }
+                    Step::Welcome => keys[1] = Softkey::enabled('5', "action.select"),
                     Step::Account => {
                         if [3, 5, 7].contains(&self.focus) {
                             keys[1] = Softkey::enabled('5', "action.toggle");

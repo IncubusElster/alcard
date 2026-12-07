@@ -53,7 +53,7 @@ BATTERY_CASES = (
     "blocking-inhibitor-refusal", "authorization-challenge-refusal",
     "manual-suspend", "external-suspend", "brightness-controls",
 )
-LOGIN_MODES = ("graphics", "graphics_minimal", "console")
+LOGIN_MODES = ("graphics",)
 SHELL_FILES = (
     "/usr/bin/alcard-shell", "/usr/libexec/alcard/alcard-radio-helper", "/usr/libexec/alcard/alcard-filechooser",
     "/usr/share/polkit-1/actions/org.alcard.radio.policy",

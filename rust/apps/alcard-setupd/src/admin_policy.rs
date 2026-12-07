@@ -2,7 +2,7 @@
 //! distribution policy. Changing a retry's choices replaces only our exact
 //! rules for the account recorded by apply's progress marker.
 use crate::failure::invalid;
-use alcard_setup_protocol::{is_valid_username, Session, SetupPlan};
+use alcard_setup_protocol::{is_valid_username, SetupPlan};
 use std::{
     ffi::CString,
     fs::{self, File},
@@ -447,15 +447,8 @@ impl PreparedAdmin {
             polkit_rule(username, true, true)?,
             polkit_rule(username, false, true)?,
         ];
-        let polkit = ManagedFile::prepare(
-            POLKIT,
-            0o644,
-            (plan.session != Session::Console).then_some(desired_polkit),
-            &known_polkit,
-        )?;
-        if plan.session != Session::Console {
-            polkit_directory_access()?;
-        }
+        let polkit = ManagedFile::prepare(POLKIT, 0o644, Some(desired_polkit), &known_polkit)?;
+        polkit_directory_access()?;
         Ok(Self {
             doas,
             polkit,

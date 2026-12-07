@@ -8,7 +8,7 @@ for step in audit doctor firmware-check boot-check keyboard-check \
   bash "$ROOT/build.sh" "$step"
 done
 for step in keys kmods firmware boot bsp board-v5 bootctl verify-bsp keyboard fonts fonts-gui \
-            desktop hello meshterm-apk shell-apks apk-ostree apk-ostree-oci image-atomic-v5; do
+            hello meshterm-apk shell-apks apk-ostree apk-ostree-oci image-atomic-v5; do
   printf '\n==> Full image build: %s\n' "$step"
   bash "$ROOT/build.sh" "$step"
 done

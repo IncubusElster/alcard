@@ -22,7 +22,7 @@ def rejected(root, message):
 
 def main():
     current = Catalog()
-    assert len(GROUPS["user"]) == len(set(GROUPS["user"])) == 12
+    assert len(GROUPS["user"]) == len(set(GROUPS["user"])) == 11
     with tempfile.TemporaryDirectory(prefix="alcard-package-metadata-") as directory:
         root = Path(directory)
         shutil.copytree(ROOT / "packaging/apk", root / "packaging/apk")
@@ -110,10 +110,10 @@ def main():
         database.parent.mkdir(parents=True)
         database.write_text("\n\n".join(
             f"P:{name}\nV:{'0-stale' if name == 'alcard-hello' else current[name].version}"
-            for name in GROUPS["base"]) + "\n")
+            for name in (*GROUPS["base"], *GROUPS["graphical"], *GROUPS["shell"])) + "\n")
         result = subprocess.run(
             [sys.executable, str(ROOT / "tools/verify-session-install.py"),
-             "--root", str(root / "rootfs"), "--source", str(root), "--mode", "console"],
+             "--root", str(root / "rootfs"), "--source", str(root)],
             text=True, capture_output=True)
         assert result.returncode != 0
         assert f"Expected {current['alcard-hello'].pin}, got 0-stale" in result.stderr, result.stderr

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-meshterm
 pkgver=1.0.2
-pkgrel=0
+pkgrel=1
 pkgdesc="MeshCore terminal client for the Cardputer Zero LoRa Cap, based on MeshTerm"
 url="https://github.com/jpmartineau/MeshTerm"
 arch="aarch64"
 license="Apache-2.0 AND GPL-3.0-or-later AND MIT AND BSD-3-Clause AND OFL-1.1"
-depends="alcard-hello>=0.1.0-r13 alcard-desktop-minimal foot font-terminus python3~3.14 py3-pycryptodome py3-pyserial py3-typer py3-rich py3-markdown-it-py py3-prompt_toolkit py3-tomli-w py3-pynacl py3-yaml py3-usb py3-pydantic"
+depends="alcard-hello>=0.1.0-r13 foot font-terminus python3~3.14 py3-pycryptodome py3-pyserial py3-typer py3-rich py3-markdown-it-py py3-prompt_toolkit py3-tomli-w py3-pynacl py3-yaml py3-usb py3-pydantic"
 makedepends="python3-dev py3-setuptools"
 source="
     MeshTerm-1877906c3e27a78b5760f21640f93d1791687850.tar.gz::https://codeload.github.com/jpmartineau/MeshTerm/tar.gz/1877906c3e27a78b5760f21640f93d1791687850
@@ -65,7 +65,7 @@ c0a32447cdc77fe105b133cb02b31b40ccf08c8903f9c6634efdde3404c951b3eca4421bdb4bcec7
 ef5e2e68cd8ce43d5738cb1d03e48a66f683afc9649379934382babf20b432c39a4261068e43763ff8491960d6734870c9daf91460cb07f7edfdbdc409bc0788  spidev-3.8.tar.gz
 4cf61999fdcd97aaaf830c08513077eed3d568b6a03c5fc1accc07f9681425f83fd18b6a1ca8774573ab9abf590d51fcc4f11b7bbeedd33f4074af345f4e48de  cli
 96240bbd7cf026f362ecd941566ec1b0763dc67f8fce1020a2f80f2fc9cbc52a1088bc119384c5b9cdcea235f7aac036b1afd951d04e8bf3614aecc37a1932f1  launch
-f97a9acde794c471db9695fa2ea3bccda99ea3899f4ff366c6c2f0bcd681789de1c1c10f453965a153a7e10e5f2f297bb90c504a94f743794f0091d6f63079a9  foot.ini
+61089f25d5d085b9a8719cf5838d287d58a08544c0da4bdae3037a846cb6d14497a5050492f6af008cae5bdb90fbabb400abf64014d6b6b937eacfd2abbd1bea  foot.ini
 de2805d95cea93db40c25ea4854d86e2a027eb97bf3de016243924cca457622333d95abf6a6fbdd23f32bb6107dd3cab43ec3f07402aa5216f68591510c928b7  fonts.conf
 d7a9d788e95ce6730444661091e196634e875efdd49046502c36c5b82745be1373a6a87b0eea5b543cb20c66ac394fe7f515202da7e9ff892546a214e020e5f2  meshterm.desktop
 "

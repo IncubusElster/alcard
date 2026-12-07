@@ -91,39 +91,6 @@ fn optional_keyboard_names_are_cardputer_specific() {
 }
 
 #[test]
-fn console_cleanup_targets_only_graphical_components() {
-    assert_eq!(
-        CONSOLE_PRUNE,
-        [
-            "alcard-meshterm",
-            "alcard-camera",
-            "alcard-desktop-shell",
-            "alcard-shell",
-            "alcard-polkit-agent",
-            "alcard-lock",
-            "alcard-desktop-minimal",
-            "alcard-fonts-gui",
-            "greetd-agreety",
-            "greetd"
-        ]
-    );
-    assert!(!CONSOLE_PRUNE.contains(&"alcard-hello"));
-    assert!(!CONSOLE_PRUNE.contains(&"alcard-fonts-console"));
-    assert!(!CONSOLE_PRUNE.contains(&"alpine-base"));
-}
-
-#[test]
-fn all_three_session_variants_validate_without_host_mutations() {
-    let mut req = valid();
-    for session in alcard_setup_protocol::Session::ALL {
-        req.plan.session = session;
-        assert!(validate_request(&req).is_ok());
-    }
-    // Runtime ownership/package/PAM checks run in provision before any
-    // mutation and again in finish_session; never provision on the host.
-}
-
-#[test]
 fn firstboot_rejects_a_directory_as_a_marker() {
     let error = check_file(&std::env::temp_dir(), 0o600).unwrap_err();
     assert_eq!(

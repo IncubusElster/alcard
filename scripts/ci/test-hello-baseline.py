@@ -495,7 +495,7 @@ class ReceiptTests(unittest.TestCase):
         return BASELINE.validate_receipts(self.artifact, self.meta, self.repo)
 
     def test_prepare_preserves_failed_full_result_and_stages_exact_apk_input(self):
-        self.assertEqual(len(self.catalog["packages"]), 22)
+        self.assertEqual(len(self.catalog["packages"]), 21)
         archive = self.repo / ".alcard-local/baseline.zip"
         with zipfile.ZipFile(archive, "w") as output:
             for path in self.artifact.rglob("*"):
@@ -543,7 +543,7 @@ class ReceiptTests(unittest.TestCase):
             ("ci/acceptance/runtime/output-power/result.json", lambda value: value["cases"].pop()),
             ("ci/acceptance/runtime/battery-sleep-backlight/result.json",
              lambda value: value["cases"][0].update(status="failed")),
-            ("ci-login/evidence/console/events.json", lambda value: value.update(success=False)),
+            ("ci-login/evidence/graphics/events.json", lambda value: value.update(success=False)),
             ("ci-login/evidence/graphics/events.json", lambda value: value.update(events=[])),
             ("ci-packages/shell-install-hashes.json",
              lambda value: value["files"][BASELINE.SHELL_FILES[0]]["sha256"].update(installed_container="b" * 64)),

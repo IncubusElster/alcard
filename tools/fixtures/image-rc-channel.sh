@@ -71,13 +71,11 @@ REQUEST
     apk verify ./alcard-keys-*.apk
     ostree --repo=verify init --mode=bare-user
     ostree --repo=verify remote add --no-gpg-verify --sign-verify="ed25519=file:$key" release "$repo_url"
-    for profile in alcard-base alcard-console alcard-shell; do
-        ref=$channel/$profile
-        ostree --repo=verify pull --commit-metadata-only release "$ref"
-        commit=$(ostree --repo=verify rev-parse "release:$ref")
-        ostree --repo=verify sign --verify --sign-type=ed25519 --keys-file="$key" "$commit"
-        printf '%s\n' "$commit" > "$profile.head"
-    done
+    ref=$channel/alcard-shell
+    ostree --repo=verify pull --commit-metadata-only release "$ref"
+    commit=$(ostree --repo=verify rev-parse "release:$ref")
+    ostree --repo=verify sign --verify --sign-type=ed25519 --keys-file="$key" "$commit"
+    printf '%s\n' "$commit" > "alcard-shell.head"
     printf '%s\n' "alcard-rc:$channel/alcard-shell" > expected.origin
     su -s /bin/sh cardtest -c "apk-ostree rebase alcard-rc:$channel/alcard-shell"
     apk-ostree status --json > staged.json

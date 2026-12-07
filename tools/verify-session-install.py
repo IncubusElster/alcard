@@ -55,7 +55,7 @@ def elf_dependencies(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=pathlib.Path, required=True)
-    parser.add_argument("--mode", choices=("graphics", "graphics_minimal", "console"), default="graphics")
+    parser.add_argument("--mode", choices=("graphics",), default="graphics")
     parser.add_argument("--source", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[1])
     args = parser.parse_args()
     root = args.root.resolve(strict=True)
@@ -135,44 +135,36 @@ def main():
                     if filename in radio_owners:
                         radio_owners[filename].append(fields["P"])
     catalog = Catalog(args.source)
-    expected = catalog.versions(GROUPS["base"])
-    graphical = catalog.versions(GROUPS["graphical"])
-    shell = catalog.versions(GROUPS["shell"])
-    if args.mode != "console":
-        expected.update(graphical)
-        for name in ("labwc", "foot", "dbus", "elogind", "greetd", "greetd-agreety",
-                     "eudev", "eudev-openrc", "udev-init-scripts-openrc"):
-            ensure(name in packages, f"Runtime package missing: {name}")
-    if args.mode == "graphics":
-        expected.update(shell)
-        ensure("setpriv" in packages, "Session parent-death helper package missing: setpriv")
-        for owner, required in {
-            "alcard-camera": {"setpriv", "xdg-user-dirs", "pulseaudio-utils", "libcamera-raspberrypi",
-                             "libcamera-ipa", "libcamera-gstreamer", "gstreamer-tools",
-                             "gst-plugins-base", "gst-plugins-good", "gst-plugins-bad"},
-            "alcard-shell": {"wireplumber", "pipewire-tools", "networkmanager-cli", "bluez", "dbus", "polkit-elogind"},
-            "alcard-desktop-shell": {"xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"},
-        }.items():
-            declared = {re.split(r"[<>=~]", dep, maxsplit=1)[0] for dep in dependencies.get(owner, [])}
-            ensure(required <= declared, f"Installed {owner} misses runtime dependencies: {sorted(required - declared)}")
-            ensure(required <= packages.keys(), f"Installed runtime packages missing: {sorted(required - packages.keys())}")
-        ensure("dbus>=1.16.2" in dependencies.get("alcard-shell", []),
-               "Shell must require D-Bus with /etc/system-services precedence")
-        for name, owner in audio_helpers.items():
-            ensure(audio_owners[name] == [owner],
-                   f"Expected {owner} to own /usr/bin/{name}, got {audio_owners[name]}")
-        for name, owners in radio_owners.items():
-            owner = "alcard-hello" if name in base_radio else "alcard-shell"
-            ensure(owners == [owner], f"Expected {owner} to own {name}, got {owners}")
-        owned("/usr/bin/nmcli", 0o755)
-        owned("/usr/lib/bluetooth/bluetoothd", 0o755)
-        for name in ("linux-pam", "polkit-elogind", "polkit-elogind-libs", "polkit-common"):
-            ensure(name in packages, f"Authentication package missing: {name}")
-    if args.mode == "console":
-        ensure(not (set(shell) | set(graphical) | {"greetd", "greetd-agreety"}) & packages.keys(),
-               "Dedicated graphics packages remain in Console")
+    expected = catalog.versions((*GROUPS["base"], *GROUPS["graphical"], *GROUPS["shell"]))
     for name, version in expected.items():
         ensure(packages.get(name) == version, f"Expected {name}={version}, got {packages.get(name)}")
+    for name in ("labwc", "foot", "dbus", "elogind", "greetd", "greetd-agreety",
+                 "eudev", "eudev-openrc", "udev-init-scripts-openrc"):
+        ensure(name in packages, f"Runtime package missing: {name}")
+    ensure("setpriv" in packages, "Session parent-death helper package missing: setpriv")
+    for owner, required in {
+        "alcard-camera": {"setpriv", "xdg-user-dirs", "pulseaudio-utils", "libcamera-raspberrypi",
+                         "libcamera-ipa", "libcamera-gstreamer", "gstreamer-tools",
+                         "gst-plugins-base", "gst-plugins-good", "gst-plugins-bad"},
+        "alcard-shell": {"wireplumber", "pipewire-tools", "networkmanager-cli", "bluez", "dbus", "polkit-elogind"},
+        "alcard-desktop-shell": {"xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"},
+    }.items():
+        declared = {re.split(r"[<>=~]", dep, maxsplit=1)[0] for dep in dependencies.get(owner, [])}
+        ensure(required <= declared, f"Installed {owner} misses runtime dependencies: {sorted(required - declared)}")
+        ensure(required <= packages.keys(), f"Installed runtime packages missing: {sorted(required - packages.keys())}")
+    ensure("dbus>=1.16.2" in dependencies.get("alcard-shell", []),
+           "Shell must require D-Bus with /etc/system-services precedence")
+    for name, owner in audio_helpers.items():
+        ensure(audio_owners[name] == [owner],
+               f"Expected {owner} to own /usr/bin/{name}, got {audio_owners[name]}")
+    for name, owners in radio_owners.items():
+        owner = "alcard-hello" if name in base_radio else "alcard-shell"
+        ensure(owners == [owner], f"Expected {owner} to own {name}, got {owners}")
+    owned("/usr/bin/nmcli", 0o755)
+    owned("/usr/lib/bluetooth/bluetoothd", 0o755)
+    for name in ("linux-pam", "polkit-elogind", "polkit-elogind-libs", "polkit-common"):
+        ensure(name in packages, f"Authentication package missing: {name}")
+    ensure("alcard-desktop-minimal" not in packages, "Retired minimal session package installed")
     print("PASS: installed versions " + ", ".join(f"{p}={v}" for p, v in sorted(expected.items())))
     ensure(any(row.startswith("alcard-cap:") for row in target("/etc/group").read_text().splitlines()),
            "Missing CAP access group")
@@ -189,9 +181,6 @@ def main():
     for path in base_radio:
         source, mode = radio_assets[path]
         ensure(radio_owners[path] == ["alcard-hello"] and owned(path, mode).read_bytes() == (args.source/source).read_bytes(), f"Invalid base radio asset: {path}")
-    if args.mode == "console":
-        print("PASS: Console retains Hello without dedicated graphical packages")
-        return
 
     # Distribution APK scripts create messagebus/greetd/polkitd; Alcard's
     # offline helper adds the separate greeter. Installing desktop packages
@@ -200,8 +189,7 @@ def main():
     passwd = [row.split(":") for row in target("/etc/passwd").read_text().splitlines()]
     groups = [row.split(":") for row in target("/etc/group").read_text().splitlines()]
     service_accounts = ["messagebus", "greetd", "greeter"]
-    if args.mode == "graphics":
-        service_accounts.append("polkitd")
+    service_accounts.append("polkitd")
     for name in service_accounts:
         users = [row for row in passwd if row[0] == name]
         matching_groups = [row for row in groups if row[0] == name]
@@ -232,7 +220,7 @@ def main():
     assets = {
         **{f"/usr/share/alcard/themes/{name}.toml": (f"rust/crates/alcard-settings-core/themes/{name}.toml", 0o644)
            for name in ("graphite", "classic", "emerald")},
-        "/usr/libexec/alcard/wayland-session": ("scripts/wayland/wayland-session", 0o755),
+        "/usr/libexec/alcard/battery-notice": ("scripts/wayland/battery-notice", 0o755),
         "/etc/alcard/foot.ini": ("scripts/wayland/foot.ini", 0o644),
         "/etc/greetd/alcard.toml": ("scripts/hello/alcard-greetd.toml", 0o644),
         "/etc/pam.d/alcard-greetd": ("scripts/pam/alcard-greetd.alpine", 0o644),
@@ -273,80 +261,79 @@ def main():
         "User=root",
     }, "Unexpected vendor elogind D-Bus activation")
     print("PASS: vendor D-Bus activation owns elogind; no competing OpenRC autostart")
-    if args.mode == "graphics":
-        for name in ("vc4-hdmi.conf", "HiFi.conf"):
-            assets[f"/usr/share/alsa/ucm2/conf.d/vc4-hdmi/{name}"] = (f"scripts/wayland/vc4-hdmi/{name}", 0o644)
-        owned("/bin/setpriv", 0o755)
-        owned("/usr/lib/gstreamer-1.0/libgstalcardcamera.so", 0o755)
-        assets.update({
-            "/usr/libexec/alcard/camera-pipeline": ("rust/apps/alcard-camera/data/pipeline", 0o755),
-            "/usr/share/alcard/camera/video.yaml": ("rust/apps/alcard-camera/data/video.yaml", 0o644),
-            "/usr/share/alcard/camera/still.yaml": ("rust/apps/alcard-camera/data/still.yaml", 0o644),
-            "/usr/share/applications/meshterm.desktop": ("scripts/meshterm/meshterm.desktop", 0o644),
-            "/usr/bin/meshterm": ("scripts/meshterm/cli", 0o755),
-            "/usr/bin/alcard-meshterm": ("scripts/meshterm/launch", 0o755),
-            "/usr/share/alcard/meshterm/fonts.conf": ("scripts/meshterm/fonts.conf", 0o644),
-            "/usr/share/alcard/meshterm/foot.ini": ("scripts/meshterm/foot.ini", 0o644),
-            "/usr/share/applications/alcard-camera.desktop": ("rust/apps/alcard-camera/data/alcard-camera.desktop", 0o644),
-            "/usr/lib/udev/rules.d/70-alcard-camera.rules": ("rust/apps/alcard-camera/data/70-alcard-camera.rules", 0o644),
-            "/etc/alcard/kanshi.conf": ("scripts/wayland/kanshi.conf", 0o644),
-            "/usr/libexec/alcard/restore-pointer": ("scripts/wayland/restore-pointer", 0o755),
-            **{f"/usr/share/alcard/startup-pointer/cursors/{arrow}": ("scripts/wayland/startup.xcursor", 0o644)
-               for arrow in ("default", "left_ptr")},
-            "/usr/libexec/alcard/shell-session": ("scripts/wayland/shell-session", 0o755),
-            "/usr/share/xdg-desktop-portal/alcard-portals.conf": ("scripts/wayland/alcard-portals.conf", 0o644),
-            "/usr/share/xdg-desktop-portal/portals/alcard.portal": ("scripts/wayland/alcard.portal", 0o644),
-            "/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.alcard.service": ("scripts/wayland/org.freedesktop.impl.portal.desktop.alcard.service", 0o644),
-            "/usr/libexec/alcard/session-client": ("scripts/wayland/session-client", 0o755),
-            "/usr/libexec/alcard/audio-session": ("scripts/wayland/audio-session", 0o755),
-            "/etc/alcard/labwc-shell/rc.xml": ("scripts/wayland/rc.xml", 0o644),
-            "/etc/alcard/labwc-shell/environment": ("scripts/wayland/environment", 0o644),
-            "/etc/alcard/labwc-shell/autostart": ("scripts/wayland/autostart", 0o755),
-            "/etc/pam.d/alcard-lock": ("rust/apps/alcard-lock/data/alcard-lock.alpine", 0o644),
-        })
-        from shell_artwork import icon_paths
-        assets.update({f"/usr/share/alcard/icons/{path}": (f"assets/icons/{path}", 0o644)
-                       for path in icon_paths()})
-        assets.update(radio_assets)
-        for name in ("alcard-shell", "alcard-camera", "alcard-radio-helper", "alcard-filechooser", "alcard-polkit-agent", "alcard-lock", *audio_helpers):
-            if name == "pipewire-pulse":
-                # Upstream 1.6 installs this alias; Alpine moves the link to
-                # pipewire-pulse while its target remains owned by pipewire.
-                alias = target("/usr/bin/pipewire-pulse", follow_final=False)
-                info = alias.lstat()
-                ensure(stat.S_ISLNK(info.st_mode) and info.st_uid == 0 and info.st_gid == 0
-                       and os.readlink(alias) == "pipewire",
-                       "Expected root-owned pipewire-pulse -> pipewire vendor alias")
-                path = owned("/usr/bin/pipewire", 0o755)
-            else:
-                path = owned(f"/usr/libexec/alcard/{name}" if name in ("alcard-radio-helper", "alcard-filechooser") else f"/usr/bin/{name}", 0o755)
-            data = path.read_bytes()
-            interp, needed = elf_dependencies(data)
-            ensure(target(interp).is_file(), f"Missing interpreter for {name}")
-            for library in needed:
-                ensure(any(target(folder + library).is_file() for folder in ("/lib/", "/usr/lib/")),
-                       f"Missing shared library for {name}: {library}")
-            print(f"PASS: {name} aarch64/musl sha256={hashlib.sha256(data).hexdigest()} libraries={','.join(needed)}")
-        for stack in ("base-auth", "base-account", "polkit-1"):
-            ensure(any(target(folder + stack).is_file() for folder in ("/etc/pam.d/", "/usr/lib/pam.d/")),
-                   f"Distribution PAM stack missing: {stack}")
-        pam_helper = next((target(p) for p in ("/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd")
-                           if target(p).is_file()), None)
-        ensure(pam_helper is not None, "Distribution unix_chkpwd helper missing")
-        helper_info = pam_helper.stat()
-        shadow_gid = next((int(row.split(":")[2]) for row in target("/etc/group").read_text().splitlines()
-                           if row.startswith("shadow:")), None)
-        # Alpine grants the helper access through setgid shadow; other
-        # distribution revisions may use setuid root. Preserve its shipped
-        # privilege transition instead of demanding one implementation.
-        transition = bool(helper_info.st_mode & stat.S_ISUID) or (
-            bool(helper_info.st_mode & stat.S_ISGID) and shadow_gid is not None
-            and helper_info.st_gid == shadow_gid)
-        ensure(helper_info.st_uid == 0 and not helper_info.st_mode & 0o022 and transition,
-               "Distribution unix_chkpwd lost its root/setgid-shadow transition")
-        print(f"PASS: unix_chkpwd mode={stat.S_IMODE(helper_info.st_mode):04o} uid={helper_info.st_uid} gid={helper_info.st_gid}")
-        owned("/usr/lib/polkit-1/polkit-agent-helper-1", 0o4755)
-        ensure(target("/usr/lib/polkit-1/polkitd").is_file(), "polkitd missing")
+    for name in ("vc4-hdmi.conf", "HiFi.conf"):
+        assets[f"/usr/share/alsa/ucm2/conf.d/vc4-hdmi/{name}"] = (f"scripts/wayland/vc4-hdmi/{name}", 0o644)
+    owned("/bin/setpriv", 0o755)
+    owned("/usr/lib/gstreamer-1.0/libgstalcardcamera.so", 0o755)
+    assets.update({
+        "/usr/libexec/alcard/camera-pipeline": ("rust/apps/alcard-camera/data/pipeline", 0o755),
+        "/usr/share/alcard/camera/video.yaml": ("rust/apps/alcard-camera/data/video.yaml", 0o644),
+        "/usr/share/alcard/camera/still.yaml": ("rust/apps/alcard-camera/data/still.yaml", 0o644),
+        "/usr/share/applications/meshterm.desktop": ("scripts/meshterm/meshterm.desktop", 0o644),
+        "/usr/bin/meshterm": ("scripts/meshterm/cli", 0o755),
+        "/usr/bin/alcard-meshterm": ("scripts/meshterm/launch", 0o755),
+        "/usr/share/alcard/meshterm/fonts.conf": ("scripts/meshterm/fonts.conf", 0o644),
+        "/usr/share/alcard/meshterm/foot.ini": ("scripts/meshterm/foot.ini", 0o644),
+        "/usr/share/applications/alcard-camera.desktop": ("rust/apps/alcard-camera/data/alcard-camera.desktop", 0o644),
+        "/usr/lib/udev/rules.d/70-alcard-camera.rules": ("rust/apps/alcard-camera/data/70-alcard-camera.rules", 0o644),
+        "/etc/alcard/kanshi.conf": ("scripts/wayland/kanshi.conf", 0o644),
+        "/usr/libexec/alcard/restore-pointer": ("scripts/wayland/restore-pointer", 0o755),
+        **{f"/usr/share/alcard/startup-pointer/cursors/{arrow}": ("scripts/wayland/startup.xcursor", 0o644)
+           for arrow in ("default", "left_ptr")},
+        "/usr/libexec/alcard/shell-session": ("scripts/wayland/shell-session", 0o755),
+        "/usr/share/xdg-desktop-portal/alcard-portals.conf": ("scripts/wayland/alcard-portals.conf", 0o644),
+        "/usr/share/xdg-desktop-portal/portals/alcard.portal": ("scripts/wayland/alcard.portal", 0o644),
+        "/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.alcard.service": ("scripts/wayland/org.freedesktop.impl.portal.desktop.alcard.service", 0o644),
+        "/usr/libexec/alcard/session-client": ("scripts/wayland/session-client", 0o755),
+        "/usr/libexec/alcard/audio-session": ("scripts/wayland/audio-session", 0o755),
+        "/etc/alcard/labwc-shell/rc.xml": ("scripts/wayland/rc.xml", 0o644),
+        "/etc/alcard/labwc-shell/environment": ("scripts/wayland/environment", 0o644),
+        "/etc/alcard/labwc-shell/autostart": ("scripts/wayland/autostart", 0o755),
+        "/etc/pam.d/alcard-lock": ("rust/apps/alcard-lock/data/alcard-lock.alpine", 0o644),
+    })
+    from shell_artwork import icon_paths
+    assets.update({f"/usr/share/alcard/icons/{path}": (f"assets/icons/{path}", 0o644)
+                   for path in icon_paths()})
+    assets.update(radio_assets)
+    for name in ("alcard-shell", "alcard-camera", "alcard-radio-helper", "alcard-filechooser", "alcard-polkit-agent", "alcard-lock", *audio_helpers):
+        if name == "pipewire-pulse":
+            # Upstream 1.6 installs this alias; Alpine moves the link to
+            # pipewire-pulse while its target remains owned by pipewire.
+            alias = target("/usr/bin/pipewire-pulse", follow_final=False)
+            info = alias.lstat()
+            ensure(stat.S_ISLNK(info.st_mode) and info.st_uid == 0 and info.st_gid == 0
+                   and os.readlink(alias) == "pipewire",
+                   "Expected root-owned pipewire-pulse -> pipewire vendor alias")
+            path = owned("/usr/bin/pipewire", 0o755)
+        else:
+            path = owned(f"/usr/libexec/alcard/{name}" if name in ("alcard-radio-helper", "alcard-filechooser") else f"/usr/bin/{name}", 0o755)
+        data = path.read_bytes()
+        interp, needed = elf_dependencies(data)
+        ensure(target(interp).is_file(), f"Missing interpreter for {name}")
+        for library in needed:
+            ensure(any(target(folder + library).is_file() for folder in ("/lib/", "/usr/lib/")),
+                   f"Missing shared library for {name}: {library}")
+        print(f"PASS: {name} aarch64/musl sha256={hashlib.sha256(data).hexdigest()} libraries={','.join(needed)}")
+    for stack in ("base-auth", "base-account", "polkit-1"):
+        ensure(any(target(folder + stack).is_file() for folder in ("/etc/pam.d/", "/usr/lib/pam.d/")),
+               f"Distribution PAM stack missing: {stack}")
+    pam_helper = next((target(p) for p in ("/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd")
+                       if target(p).is_file()), None)
+    ensure(pam_helper is not None, "Distribution unix_chkpwd helper missing")
+    helper_info = pam_helper.stat()
+    shadow_gid = next((int(row.split(":")[2]) for row in target("/etc/group").read_text().splitlines()
+                       if row.startswith("shadow:")), None)
+    # Alpine grants the helper access through setgid shadow; other
+    # distribution revisions may use setuid root. Preserve its shipped
+    # privilege transition instead of demanding one implementation.
+    transition = bool(helper_info.st_mode & stat.S_ISUID) or (
+        bool(helper_info.st_mode & stat.S_ISGID) and shadow_gid is not None
+        and helper_info.st_gid == shadow_gid)
+    ensure(helper_info.st_uid == 0 and not helper_info.st_mode & 0o022 and transition,
+           "Distribution unix_chkpwd lost its root/setgid-shadow transition")
+    print(f"PASS: unix_chkpwd mode={stat.S_IMODE(helper_info.st_mode):04o} uid={helper_info.st_uid} gid={helper_info.st_gid}")
+    owned("/usr/lib/polkit-1/polkit-agent-helper-1", 0o4755)
+    ensure(target("/usr/lib/polkit-1/polkitd").is_file(), "polkitd missing")
     for installed, (source, mode) in assets.items():
         data = owned(installed, mode).read_bytes()
         ensure(data == (args.source / source).read_bytes(),

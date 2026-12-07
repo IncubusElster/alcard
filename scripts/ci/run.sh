@@ -255,7 +255,7 @@ stage 03-build-login-guest 300 \
     --mount "type=bind,src=$ROOT,dst=/work" \
     alpine:3.25 sh /work/scripts/build-login-vm.sh
 stage 04-sequential-login-modes 1080 \
-    bash scripts/test-login-vm.sh --modes graphics graphics_minimal console
+    bash scripts/test-login-vm.sh --modes graphics
 # Use the same signed APKs for a fresh persistent Hello disk. The earlier VM
 # processes have exited; no second runner or concurrent VM is started.
 stage 05-preserve-login-build 30 python3 - "$LOGIN/evidence" <<'PY_GUEST'

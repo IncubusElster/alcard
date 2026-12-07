@@ -70,7 +70,7 @@ done
 # All three choices ship. Hello retains Shell, selects the Foot fallback, or
 # removes the graphical stack only after the account setup is ready.
 python3 "$ROOT/tools/configure-session-services.py" "$SYSROOT"
-[[ -x "$SYSROOT/usr/libexec/alcard/wayland-session" &&
+[[ -x "$SYSROOT/usr/libexec/alcard/shell-session" &&
    -s "$SYSROOT/etc/alcard/foot.ini" ]] ||
   fail "Missing Wayland session or terminal config"
 python3 "$ROOT/tools/verify-session-install.py" --root "$SYSROOT" --mode graphics
