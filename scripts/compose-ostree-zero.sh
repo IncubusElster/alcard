@@ -205,11 +205,12 @@ else
 fi
 admin=(ostree admin --sysroot="$sysroot")
 "${admin[@]}" os-init alcard
-install -d -m700 "$sysroot/ostree/deploy/alcard/var/lib/alcard-etc"
 for role in 1 0; do
     version=$reserve_version
     [[ "$role" != 0 ]] || version=$active_version
     "${admin[@]}" deploy --os=alcard --retain "${origin[@]}" --karg-none --karg=rootflags=rw \
         --karg="alcard.version=$version" "alcard/$profile/$role"
 done
+# Seed the shared factory configuration after OSTree has populated stateroot var.
+install -d -m700 "$sysroot/ostree/deploy/alcard/var/lib/alcard-etc"
 python3 "$ROOT/tools/verify-ostree-boot.py" "$output"
