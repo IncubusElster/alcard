@@ -55,7 +55,7 @@ Inventory reads and most service actions run outside the render loop. A pending 
 
 | Section | Implemented rows and actions |
 | --- | --- |
-| System | Edit hostname; view current user, selected session, Alpine version and kernel version |
+| System | Edit hostname; view current user, installed session, Alpine version and kernel version |
 | Language and keyboard | One system language; retained layouts; fixed US boot layout; graphical switching hint; active console layout when running on a numbered Linux VT |
 | Date and time | Timezone, NTP on/off, local date/time; manual time is editable only with NTP disabled |
 | Network | Wi-Fi power, Ethernet/Wi-Fi interfaces, nearby networks, connection state and saved profiles |
