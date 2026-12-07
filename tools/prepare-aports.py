@@ -15,7 +15,7 @@ from package_metadata import APORTS_PACKAGES, ROOT
 OVERRIDES = {"alcairn-aports": "ALCARD_APORTS_SOURCE", "alcard-shell": "ALCARD_SHELL_SOURCE",
              "alcard-camera": "ALCARD_CAMERA_SOURCE", "alcard-settings": "ALCARD_HELLO_SOURCE",
              "alcard-lock": "ALCARD_LOCK_SOURCE", "alcard-polkit-agent": "ALCARD_POLKIT_SOURCE",
-             "apk-ostree": "ALCARD_APK_OSTREE_SOURCE"}
+             "alcard-session": "ALCARD_SESSION_SOURCE", "apk-ostree": "ALCARD_APK_OSTREE_SOURCE"}
 
 
 def repository(name, revisions, work):

@@ -1,5 +1,5 @@
 {
-  "revision": "d4fc9b33966aeb324ec901afe37bcd0c2fc3e657",
+  "revision": "01f1abeb64da0f00cdfac8c2ed59155d3c0b1d72",
   "packages": {
     "alcard-camera": {
       "pkgver": "0.1.0",
@@ -9,7 +9,7 @@
     },
     "alcard-desktop-shell": {
       "pkgver": "0.1.0",
-      "pkgrel": "37",
+      "pkgrel": "38",
       "depends": "xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r25 alcard-polkit-agent=0.1.0-r10 alcard-lock=0.1.0-r9 alcard-desktop-minimal=0.1.0-r7 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa",
       "makedepends": "cargo pkgconf"
     },
