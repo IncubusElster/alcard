@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-bootctl
 pkgver=0.1.0
-pkgrel=6
+pkgrel=7
 pkgdesc="Cardputer Zero boot inventory, firmware trial and confirmation"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
@@ -9,11 +9,11 @@ license="GPL-3.0-or-later"
 depends="blkid findmnt mount umount raspberrypi-utils-vcmailbox"
 makedepends="cargo u-boot-tools alcard-board-zero-v5=0.1.0-r21 u-boot-raspberrypi=2026.10-r3"
 options="!strip net"
-_commit=49787e33fea89be3e645212a2c19fb5a7a676884
+_commit=89de8f6133ecb287a77e9d70ef3cad65de3ad0af
 source="$pkgname-$_commit.tar"
 builddir="$srcdir/$pkgname"
 sha512sums="
-f60807d54de3ba8a9ab66ad9ac6673ff1d1dd751940492e422de57eea6e845bbd27cf012021b650776b53ea793084052da35036df594d8b90ad541789f9388d8  alcard-bootctl-49787e33fea89be3e645212a2c19fb5a7a676884.tar
+747e3350e5ed6c2deb0f6c90a2592cac9e78f3e3937765afd4a37a9922373d768dff58518542ec0a9f4e4f477bfc7e3154cd66c751db9ab53582a4b0621cc3ef  alcard-bootctl-89de8f6133ecb287a77e9d70ef3cad65de3ad0af.tar
 "
 
 # Each signed archive is private to this build. Validate its actual metadata
