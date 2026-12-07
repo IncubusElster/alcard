@@ -390,7 +390,7 @@ class ReceiptTests(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "Hello receipt fixture")
         self.git("config", "user.email", "ci-fixture@localhost")
-        self.write(self.repo / ".gitignore", ".alcard-local/\n")
+        self.write(self.repo / ".gitignore", ".alcard-local/\n__pycache__/\n")
         self.write(self.repo / "rust/app.rs", "fn main() {}\n")
         tool = Path(__file__).resolve().parents[2] / "tools/package_metadata.py"
         self.write(self.repo / "tools/package_metadata.py", tool.read_text())
