@@ -2,6 +2,13 @@
 # Each invocation owns one pipeline. Photo preview carries packed Y4M, other previews RGBA.
 set -eu
 umask 077
+# Full-size IMX219 JPEGs can exceed the V4L2 decoder's buffer pool on v5.
+# Restrict software JPEG decoding to stills opened in the gallery.
+case "$1:${2-}" in
+    thumbnail:*.jpg|show:*.jpg)
+        export GST_PLUGIN_FEATURE_RANK="${GST_PLUGIN_FEATURE_RANK:+$GST_PLUGIN_FEATURE_RANK,}v4l2jpegdec:NONE"
+        ;;
+esac
 case "$1" in
 view-photo)
     export LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/still.yaml

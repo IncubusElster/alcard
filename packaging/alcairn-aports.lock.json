@@ -1,5 +1,5 @@
 {
-  "revision": "66ff8d820953a2fb43ae789cc4fd2ca32fcf3b99",
+  "revision": "81e9fcb574ffc526f07385e822aa4390c4d71f00",
   "packages": {
     "alcairn-atomic-init": {
       "pkgver": "0.1.0",
@@ -9,7 +9,7 @@
     },
     "alcard-camera": {
       "pkgver": "0.1.0",
-      "pkgrel": "13",
+      "pkgrel": "14",
       "depends": "alsa-utils setpriv xdg-user-dirs pulseaudio-utils libcamera-raspberrypi libcamera-ipa libcamera-gstreamer gstreamer-tools gst-plugins-base gst-plugins-good gst-plugins-bad libxkbcommon",
       "makedepends": "cargo pkgconf libxkbcommon-dev gstreamer-dev gst-plugins-base-dev"
     },
@@ -21,7 +21,7 @@
     },
     "alcard-hello": {
       "pkgver": "0.1.0",
-      "pkgrel": "36",
+      "pkgrel": "37",
       "depends": "openssh openssh-server-common-openrc xdg-user-dirs alpine-base alpine-conf openrc doas shadow tzdata kbd-bkeymaps musl-locales kbd dbus>=1.16.2 dbus-openrc networkmanager networkmanager-openrc networkmanager-cli networkmanager-wifi bluez brightnessctl chrony chrony-openrc",
       "makedepends": "cargo pkgconf"
     },

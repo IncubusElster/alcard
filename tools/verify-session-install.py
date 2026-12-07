@@ -112,9 +112,11 @@ def main():
         "/etc/alcard/bluetooth.conf": ("scripts/radios/bluetooth.conf", 0o644),
     }
     base_radio = {path for path in radio_assets if path.startswith("/etc/")}
+    bluez_helper_service = "/usr/local/share/dbus-1/system-services/org.bluez.service"
     cap_policy = {"/usr/lib/udev/rules.d/99-alcard-cap.rules", "/etc/modules-load.d/alcard-cap.conf"}
     cap_owners = {path: [] for path in cap_policy}
     session_files = {
+        bluez_helper_service: "alcard-hello",
         "/etc/alcard/foot.ini": "alcard-desktop-shell",
         "/usr/libexec/alcard/battery-notice": "alcard-desktop-shell",
         "/usr/share/alcard/meshterm/foot.ini": "alcard-meshterm",
@@ -191,6 +193,11 @@ def main():
     for path in base_radio:
         source, mode = radio_assets[path]
         ensure(radio_owners[path] == ["alcard-hello"] and owned(path, mode).read_bytes() == (args.source/source).read_bytes(), f"Invalid base radio asset: {path}")
+
+    base_radio_service = "/etc/dbus-1/system-services/org.bluez.service"
+    session_service = target(bluez_helper_service, follow_final=False)
+    ensure(session_service.is_symlink() and str(session_service.readlink()) == base_radio_service,
+           "D-Bus launch helper must use the installed BlueZ activation configuration")
 
     # Distribution APK scripts create messagebus/greetd/polkitd; Alcard's
     # offline helper adds the separate greeter. Installing desktop packages
