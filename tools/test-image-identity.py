@@ -111,7 +111,7 @@ class Credentials(unittest.TestCase):
             (sysroot / "etc/alpine-release").write_text("3.24.4\n")
             repo.mkdir()
             names = ("alcard-keys", "alcard-bootctl", "alcard-kmods-rpi", "alcard-firmware-zero", "alcard-boot-zero",
-                     "alcard-bsp-zero", "alcard-board-zero-v5", "apk-ostree", "apk-ostree-oci", *GROUPS["user"])
+                     "alcard-bsp-zero", "alcard-board-zero-v5", "alcairn-atomic-init", "apk-ostree", "apk-ostree-oci", *GROUPS["user"])
             installed = catalog.versions(names)
             installed["linux-rpi"] = catalog.kernel_version
             (sysroot / "lib/apk/db/installed").write_text("\n\n".join(
@@ -186,7 +186,7 @@ class UBootPayload(unittest.TestCase):
         files[f"/boot/alcard/{DEEP.ABI}/initramfs-rpi"] = b"stale initramfs"
         with self.assertRaisesRegex(DEEP.VerificationError, "differs from FAT"):
             DEEP.check_uboot_payload(Root(), config, direct, hashes)
-        self.assertNotIn("boot.scr", boot_files("v5-lite"))
+        self.assertEqual(boot_files("v5-lite"), boot_files("v5"))
 
 
 @unittest.skipIf(bool(MISSING), "Real image integration unavailable: " + ", ".join(MISSING))
