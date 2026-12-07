@@ -27,7 +27,7 @@ ASSETS = {
     "hello": {*(f"usr/share/alcard/themes/{theme.name}" for theme in
                 (Path(__file__).resolve().parents[1] / "rust/crates/alcard-settings-core/themes").glob("*.toml")),
               "etc/alcard/bluetooth.conf", "etc/dbus-1/system-services/org.bluez.service",
-              "usr/local/share/dbus-1/system-services/org.bluez.service",
+              "usr/share/dbus-1/system-services/org.bluez.service",
               "usr/share/applications/alcard-settings.desktop", "usr/libexec/alcard/tty1-dispatch", "usr/libexec/alcard/firstboot-init",
               "usr/libexec/alcard/battery-guard", "etc/init.d/alcard-battery", "etc/runlevels/default/alcard-battery",
               "usr/libexec/alcard/start-session", "etc/profile.d/alcard-user-dirs.sh", "etc/greetd/alcard.toml", "etc/pam.d/alcard-greetd"},

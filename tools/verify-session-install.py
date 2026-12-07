@@ -112,7 +112,7 @@ def main():
         "/etc/alcard/bluetooth.conf": ("scripts/radios/bluetooth.conf", 0o644),
     }
     base_radio = {path for path in radio_assets if path.startswith("/etc/")}
-    bluez_helper_service = "/usr/local/share/dbus-1/system-services/org.bluez.service"
+    bluez_helper_service = "/usr/share/dbus-1/system-services/org.bluez.service"
     cap_policy = {"/usr/lib/udev/rules.d/99-alcard-cap.rules", "/etc/modules-load.d/alcard-cap.conf"}
     cap_owners = {path: [] for path in cap_policy}
     session_files = {
