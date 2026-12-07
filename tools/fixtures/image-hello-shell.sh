@@ -40,6 +40,30 @@ REQUEST
     test "$uid" = "$(id -u cardtest)"
     echo ALCARD_HELLO_RETRY_OK
     unset password
+    if [ -f /usr/lib/apk-ostree/target.json ]; then
+        # Enrollment validates local trust and changes configuration offline.
+        apk-ostree target --json >/tmp/target.json
+        apk-ostree status --json >/tmp/atomic-status.json
+        python3 - <<'TARGET'
+import json
+from pathlib import Path
+target = json.loads(Path("/tmp/target.json").read_text())
+status = json.loads(Path("/tmp/atomic-status.json").read_text())
+default = Path("/usr/lib/apk-ostree/default-channel").read_text().strip()
+assert status["target"] == target and default in target["channels"]
+assert set(target["channels"]) == {"stable", "dev", "3.25"}
+assert status["channel"] is None
+TARGET
+        apk info --exists "$(apk-ostree target board)"
+        alcard-enroll-rc
+        conf=/etc/ostree/remotes.d/$(apk-ostree target remote).conf
+        sha256sum /etc/apk/repositories "$conf" >/tmp/enrolled.sha256
+        alcard-enroll-rc
+        sha256sum -c /tmp/enrolled.sha256
+        test "$(ostree remote show-url "$(apk-ostree target remote)")" = "$(apk-ostree target history_url)"
+        test "$(grep -Fxc "$(apk-ostree target apk_url)" /etc/apk/repositories)" = 1
+        echo ALCARD_OFFLINE_ENROLLMENT_OK
+    fi
 fi
 
 test "$(cat /var/lib/alcard/hello.complete)" = cardtest
