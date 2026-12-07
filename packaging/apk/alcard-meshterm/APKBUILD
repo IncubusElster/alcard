@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-meshterm
 pkgver=1.0.2
-pkgrel=1
+pkgrel=2
 pkgdesc="MeshCore terminal client for the Cardputer Zero LoRa Cap, based on MeshTerm"
 url="https://github.com/jpmartineau/MeshTerm"
 arch="aarch64"
@@ -10,8 +10,8 @@ depends="alcard-hello>=0.1.0-r13 foot font-terminus python3~3.14 py3-pycryptodom
 makedepends="python3-dev py3-setuptools"
 source="
     MeshTerm-1877906c3e27a78b5760f21640f93d1791687850.tar.gz::https://codeload.github.com/jpmartineau/MeshTerm/tar.gz/1877906c3e27a78b5760f21640f93d1791687850
-    https://files.pythonhosted.org/packages/c4/3b/705e066582ba27e9a6e1f920e581bc979a4c87beef59fc695e5320b9cfa4/meshcore-2.3.22-py3-none-any.whl
-    https://files.pythonhosted.org/packages/a6/dd/ac8167d3addcfe1d669ef1a76ef7f402c9754df7bcd24142f73d1bd1febb/openhop_core-1.1.3-py3-none-any.whl
+    https://files.pythonhosted.org/packages/80/67/d81a73e110bb920743ff42ab9af8a9c07cb774a6cc0b8268d5c580984eb3/meshcore-2.3.23-py3-none-any.whl
+    https://files.pythonhosted.org/packages/ff/17/c3878b00edbb112d3e46888449b1114a71f377256ba3d3bbed5b013a4230/openhop_core-1.1.4-py3-none-any.whl
     https://files.pythonhosted.org/packages/4d/f4/25642dbebe4d7aff3b36f95eae40c46a31f40b0f30f8c87b057456534ae3/bleak-3.1.0-py3-none-any.whl
     https://files.pythonhosted.org/packages/6e/9a/79e6623e3b65b2ecf3294d3bb14aae74ea529da30d8ff5db1f9cb19c0aac/pycayennelpp-2.4.0-py3-none-any.whl
     https://files.pythonhosted.org/packages/1b/19/f76987bad313bb2dabf21914c1ec7441a1e846f05764f9948f1ccc2640a8/pyserial_asyncio_fast-0.16-py3-none-any.whl
@@ -54,8 +54,8 @@ package() {
 }
 sha512sums="
 33aed4fab7d9f592349495407cbf23ad421ace4ca9ab6d55161f91598b18611efb47c3a77643988efd7da0d81e3243414e0119ffa25869ff9509d334baaeb5f9  MeshTerm-1877906c3e27a78b5760f21640f93d1791687850.tar.gz
-b4268107915b69dce928662a0a5a03c504ffaefe5e1ad0ad9013d33f5a8f17cdce07791899e228550ee1c9a6b7caf4d99597e46d9c777d7d8c522fc87afaa420  meshcore-2.3.22-py3-none-any.whl
-a41852c54009d3e41928d419121ad9f4202c4724d63fd418888d6f5431b2a7fd774c26c86e766faf2a89e5f3d0f0e93b6690c718a7c05e0c3335a61d39f56ae3  openhop_core-1.1.3-py3-none-any.whl
+1fef0402b2932e19b0c202417fe99f678cf47dc6cffd6ec76f51b1b414bfe699c05f6f1e5ea0c5a6c64c8982160dfc0f8eb31aed7440a38031419ed012935092  meshcore-2.3.23-py3-none-any.whl
+19b1a6079c9b0cc506e6cd30daeb4a9e5ac0c30f44b3b81cda4b4b3f1f93bc6fa3468d8bcdf128440f02669ab9bff58a166c1ecbef8e61beac39e5000a82170f  openhop_core-1.1.4-py3-none-any.whl
 aad9140a22822b4c7e1cdaff0b3f5543d7b95fd09545acde043bc9306764117358210fecb1029f547296e5a0fadad545d5a8bb784bc8e75a8fe094a481b4055c  bleak-3.1.0-py3-none-any.whl
 374bf192050e8b8fa84047f959e6111afe90bc2d88ba56638ca5867c079c6ea9274bc5d59a5eba1c307ab1b27e51dc994db035ff8c2a38eda96563aad00cd060  pycayennelpp-2.4.0-py3-none-any.whl
 5c8632b35b299857506b6d3ca91802a4c148c1167c93948dd238bba8504a55d0efee0917b9cbdc047ced7254840143e9506d62ab7824c0cffd1ee9a48ea6003d  pyserial_asyncio_fast-0.16-py3-none-any.whl

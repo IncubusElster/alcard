@@ -21,22 +21,22 @@ license = "GPL-3.0-or-later"
 version = "0.1.0"
 
 [workspace.metadata.alcairn-libs]
-revision = "69713e828d8e6ac236a9bd2077a660e531917f55"
+revision = "ee0e0fe6ca3739d998b0236b755549824a9c7973"
 
 [workspace.metadata.alcard-settings]
-revision = "12ce1c337feb354001c2dd9d633671f00de39905"
+revision = "f20081c5f4394c736ec90a0298a522f873276170"
 
 [workspace.metadata.alcard-shell]
-revision = "5ff536ba256f0caa3ab322f2412596bde4f28fee"
+revision = "daf9d18b7b9e841d5faa6a54fd2123a28ff83ed9"
 
 [workspace.metadata.alcard-lock]
-revision = "23853b5626ed2316cf6224d5d148dfd5de0928b1"
+revision = "91aaa290a427419ef6975d020d9dcc6f401d65e5"
 
 [workspace.metadata.alcard-polkit-agent]
-revision = "50c748f7c81699bc78892bae361e8ec4df3b2a08"
+revision = "85e86ce9d0b715e8770fb40f71bf6f3748f6ea79"
 
 [workspace.metadata.apk-ostree]
-revision = "73892c90b9c821c159a42adad82c9924f361d254"
+revision = "e19a990c4417f679d02abc332dcfd9f2b8189656"
 
 [workspace.metadata.alcard-session]
-revision = "295fa9c97c6797dcf136a4d0f2bb9c7b24666b4e"
+revision = "35ebb8ecd253c044ddecab5b6e67c3d0fad84087"

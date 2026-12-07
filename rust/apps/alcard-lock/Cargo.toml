@@ -20,7 +20,7 @@ wayland-client = "0.31.15"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 nix = { version = "0.32.0", default-features = false, features = ["fs", "process", "resource", "signal", "user"] }
 zeroize = "1.9.2"
-zbus = { version = "6.3.0", default-features = false, features = ["default-rt", "proxy"] }
+zbus = { version = "6.6.0", default-features = false, features = ["default-rt", "proxy"] }
 
 [dev-dependencies]
 png = "=0.18.1"
