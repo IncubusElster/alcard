@@ -196,7 +196,9 @@ set -euo pipefail
   case "$lifecycle" in
     LOCKED|UNLOCKED|FAILED)
       printf '%s\n' "$lifecycle" >>"$XDG_RUNTIME_DIR/shell-lock.receipts"
-      printf '\nALCARD_IDLE_LIFECYCLE %s\n' "$lifecycle" >&2
+      # Write both delimiters and the receipt in one pipe write, even while
+      # Wayland is writing partial lines to the same diagnostic stream.
+      python3 -c 'import os, sys; os.write(2, b"\nALCARD_IDLE_LIFECYCLE " + sys.argv[1].encode("ascii") + b"\n")' "$lifecycle"
       printf '%s\n' "$lifecycle"
       ;;
     *) exit 97 ;;
