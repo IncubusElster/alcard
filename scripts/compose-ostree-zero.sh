@@ -64,6 +64,11 @@ VARIANT_ID=atomic
 PRETTY_NAME="Alcard Atomic $2 (Cardputer Zero v5)"
 EOF
 }
+# Hello checks the vendor session on every booted OSTree deployment.
+mkdir -p "$tree/usr/lib/alcard" "$tree/usr/etc/alcard"
+echo alcard-shell > "$tree/usr/lib/alcard/default-session"
+ln -sfn /usr/lib/alcard/default-session "$tree/usr/etc/alcard/default-session"
+
 # Atomic cards carry a signed, read-only file remote for offline profile changes.
 # An optional release signing key is read by the builder only.
 if "$profiles"; then
@@ -71,11 +76,9 @@ if "$profiles"; then
     mkdir -m 700 "$keydir"
     key="$keydir/factory.key"
     public="$output/factory.pub"
-    mkdir -p "$tree/usr/etc/apk-ostree/keys" "$tree/usr/lib/alcard"
+    mkdir -p "$tree/usr/etc/apk-ostree/keys"
     python3 "$ROOT/tools/atomic-factory-key.py" "$key" "$public"
     ln -s /sysroot/ostree/alcard-factory.pub "$tree/usr/etc/apk-ostree/keys/factory.pub"
-    echo alcard-shell > "$tree/usr/lib/alcard/default-session"
-    ln -sfn /usr/lib/alcard/default-session "$tree/usr/etc/alcard/default-session"
     channel=releases/v5/alcard-shell
     sign=(--sign-type=ed25519 "--sign-from-file=$key")
     reserve_ref=$channel
@@ -129,6 +132,7 @@ if "$profiles"; then
     reserve_ref=alcard/v5/1
 fi
 [[ "$("${store[@]}" rev-parse "$active_ref^")" == "$reserve" ]]
+"${store[@]}" cat "$active" /usr/lib/alcard/default-session | grep -Fxq alcard-shell
 "${store[@]}" cat "$active" /usr/lib/os-release | cmp "$tree/usr/lib/os-release" -
 for path in "$database" "usr/lib/modules/$abi/vmlinuz" "usr/lib/modules/$abi/initramfs.img"; do
     "${store[@]}" cat "$active" "/$path" | cmp "$tree/$path" -
