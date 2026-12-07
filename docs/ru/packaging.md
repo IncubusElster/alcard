@@ -17,7 +17,7 @@ rev=$(python3 -c 'import tomllib; print(tomllib.load(open("rust/Cargo.toml","rb"
 git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/AlcardPixel-Regular.hex assets/icons/outline assets/icons/solid assets/icons/status
 ```
 
-Снимок библиотек в Alcard используется для сборки рабочих пространств и проверки исходников. Для сборки APK нужны закреплённые репозитории, перечисленные ниже. Camera закрепляет ту же ревизию библиотек через подмодуль Git.
+Снимок библиотек в Alcard используется для сборки рабочих пространств и проверки исходников. Для сборки APK нужны закреплённые репозитории, перечисленные ниже. Camera закрепляет свою ревизию библиотек через подмодуль Git.
 
 Из репозитория Settings собираются `alcard-settings` и `alcard-setupd` с закреплёнными общими библиотеками.
 

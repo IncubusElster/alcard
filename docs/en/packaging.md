@@ -17,7 +17,7 @@ rev=$(python3 -c 'import tomllib; print(tomllib.load(open("rust/Cargo.toml","rb"
 git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/AlcardPixel-Regular.hex assets/icons/outline assets/icons/solid assets/icons/status
 ```
 
-The Alcard checkout includes a library snapshot for workspace builds and source tests. Package builds use the pinned repositories listed below. Camera pins the same library revision as a Git submodule.
+The Alcard checkout includes a library snapshot for workspace builds and source tests. Package builds use the pinned repositories listed below. Camera pins its library revision as a Git submodule.
 
 The standalone Settings repository builds `alcard-settings` and `alcard-setupd` against the pinned shared libraries.
 

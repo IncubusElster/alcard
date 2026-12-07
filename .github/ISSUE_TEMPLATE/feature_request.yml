@@ -17,7 +17,7 @@ body:
     id: behavior
     attributes:
       label: Proposed behavior
-      description: Mention keyboard/soft keys and Graphics, Graphics Minimal or Console where relevant.
+      description: Mention the affected application and its keyboard or softkey controls where relevant.
     validations:
       required: true
   - type: textarea

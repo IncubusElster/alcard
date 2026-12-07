@@ -31,11 +31,10 @@ body:
   - type: dropdown
     id: mode
     attributes:
-      label: Installation or session mode
+      label: Affected component
       options:
-        - Graphics
-        - Graphics Minimal
-        - Console
+        - Alcard Shell
+        - Terminal Settings or serial console
         - Hello / firstboot
         - Build / packaging
         - Other / unknown
