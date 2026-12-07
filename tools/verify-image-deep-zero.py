@@ -148,9 +148,10 @@ class Ext4:
             ["debugfs", "-R", command, str(self.path)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
-        ensure(result.returncode == 0,
-               f"debugfs failed for {command}: {result.stderr.decode(errors='replace')}")
-        return result.stdout, result.stderr.decode(errors="replace")
+        diagnostics = result.stderr.decode(errors="replace")
+        ensure(result.returncode == 0 and "Filesystem not open" not in diagnostics,
+               f"debugfs failed for {command}: {diagnostics}")
+        return result.stdout, diagnostics
 
     def _raw_stat(self, path):
         stdout, stderr = self._debugfs("stat " + path)

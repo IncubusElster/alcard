@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Installed only in a disposable copy of the final card, after OpenRC default.
 set -eu
-trap 'result=$?; echo "ALCARD_PROBE_EXIT $result"; sync; poweroff -f' EXIT
+trap 'result=$?; echo "ALCARD_PROBE_EXIT $result"; sync; poweroff' EXIT
 test "$(cat /run/openrc/softlevel)" = default
 state=/var/lib/alcard/image-probe
 step=$(cat "$state" 2>/dev/null || echo 0)
