@@ -496,7 +496,7 @@ class ReceiptTests(unittest.TestCase):
 
     def test_prepare_preserves_failed_full_result_and_stages_exact_apk_input(self):
         self.assertIn("alcairn-atomic-init", self.catalog["packages"])
-        self.assertEqual(len(self.catalog["packages"]), 22)
+        self.assertIn("alcard-settings-gui", self.catalog["groups"]["user"])
         archive = self.repo / ".alcard-local/baseline.zip"
         with zipfile.ZipFile(archive, "w") as output:
             for path in self.artifact.rglob("*"):
