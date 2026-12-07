@@ -84,6 +84,7 @@ else
     sign=()
 fi
 base_revision=$(alcard_package alcairn-base revision)
+[[ "$base_revision" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid Alcairn base revision' >&2; exit 1; }
 base_metadata="--add-metadata-string=org.alcairn.base-revision=$base_revision"
 reserve_binding=()
 active_binding=()

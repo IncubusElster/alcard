@@ -26,8 +26,16 @@ def main():
     with tempfile.TemporaryDirectory(prefix="alcard-package-metadata-") as directory:
         root = Path(directory)
         shutil.copytree(ROOT / "packaging/apk", root / "packaging/apk")
-        for filename in ("alcairn-aports.rev", "alcairn-aports.lock.json"):
+        for filename in ("alcairn-aports.rev", "alcairn-aports.lock.json", "alcairn-base.lock.json"):
             shutil.copy(ROOT / "packaging" / filename, root / "packaging")
+        base = json.loads((root / "packaging/alcairn-base.lock.json").read_text())
+        for field, lines in (("revision", [base["revision"]]),
+                             ("alpine_series", [base["profile"]["alpine_series"]]),
+                             ("deployment", base["profile"]["deployment"])):
+            output = subprocess.check_output(
+                [sys.executable, ROOT / "tools/package_metadata.py", "--root", root,
+                 "alcairn-base", field], text=True)
+            assert output.splitlines() == lines
         atomic = Catalog(root)
         session = atomic["alcard-desktop-shell"]
         for name in ("alcard-shell", "alcard-lock", "alcard-polkit-agent"):

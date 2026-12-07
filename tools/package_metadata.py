@@ -211,7 +211,7 @@ def main():
         elif args.command == "alcairn-base":
             lock = alcairn_base.load(Path(args.root))
             value = lock["revision"] if args.field == "revision" else lock["profile"][args.field]
-            print(value if args.field == "alpine_series" else "\n".join(value))
+            print("\n".join(value) if args.field in alcairn_base.PHASES else value)
         elif args.command == "group":
             print("\n".join(GROUPS[args.name]))
         elif args.command == "kernel-version":
