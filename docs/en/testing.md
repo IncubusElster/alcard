@@ -17,7 +17,7 @@ Read [current status](status.md) for readiness boundaries and the current CI run
 | Process fixtures | Supervisor, dispatcher, worker and failure behavior with controlled child processes | Temporary files/processes and isolated test paths | A production login or real system service policy |
 | Private D-Bus integration | Production NetworkManager/BlueZ client requests, ownership, replies and cancellation | A private `dbus-daemon` and explicitly simulated service peers; no system bus or radio | Real daemon policy, Wi-Fi authentication or physical Bluetooth interoperability |
 | Native installed session | Fresh signed APKs, installed binaries/assets, actual compositor/PAM or isolated audio as defined by each scenario | Disposable native container and dedicated test users/services | Physical GPIO, radio, battery, kernel sleep or an entire booted system |
-| Login VM | First-run provisioning, PAM/elogind session, policy and recovery across three installation modes | One isolated aarch64 QEMU base, sequential modes and disposable credentials | CM0 boot firmware, board drivers, physical input or energy use |
+| Login VM | First-run provisioning, PAM/elogind session, policy and recovery in Shell | One isolated aarch64 QEMU base and disposable credentials | CM0 boot firmware, board drivers, physical input or energy use |
 | Physical Cardputer | The actual board, display, keyboard, interfaces, power and update path | Recorded board/SKU, kernel, packages and manual observations | Other hardware revisions or untested kernel versions |
 
 ## Static preflight
@@ -81,7 +81,7 @@ python3 tools/test-bootctl-vm.py "$CLASSIC_IMAGE" "$PROJECT_APKS" "$ALPINE_APKS"
 
 ## Fresh-card channel acceptance
 
-First verify `alcard-keys` is installed and listed in the APK world of every fresh profile after package reduction. Then start with a disposable standard v5 Atomic image on its factory remote. Complete Hello offline, enroll the public channel with the packaged keys and repeat enrollment. Verify one APK repository entry, one OSTree remote, the signed index and all three signed profile heads. Stage an update and compare `apk-ostree status --json` before and after reboot. Check the default, booted and reserve checksums, the requested package list and the pinned factory target. Repeat on a spare physical card.
+First verify `alcard-keys` is installed and listed in the APK world of the fresh Shell deployment. Then start with a disposable standard v5 Atomic image on its factory remote. Complete Hello offline, enroll the public channel with the packaged keys and repeat enrollment. Verify one APK repository entry, one OSTree remote, the signed index and all three signed profile heads. Stage an update and compare `apk-ostree status --json` before and after reboot. Check the default, booted and reserve checksums, the requested package list and the pinned factory target. Repeat on a spare physical card.
 
 On an enrolled Atomic system, open **System → OS updates** as the administrator created by Hello. Check once against the running version, then publish a signed successor on the test channel and check again. Confirm the available version, choose **Install, reboot later**, and compare the running and next-boot versions with `apk-ostree status --json`. Reboot and check that the installed release is current. On a disposable card, also disconnect the network during a check to inspect the error, and exercise the separate reboot confirmation.
 
@@ -243,7 +243,7 @@ It uses a disposable rootfs under `.alcard-local/`. Read [packaging](packaging.m
 | Documentation/license-only push or pull request | Static source audit, documentation/link checks and inexpensive CI/metadata fixtures |
 | Code, build input or workflow change | The same preflight plus native Alpine source checks |
 | Manual `source` (default) | Preflight and all six native Alpine workspace checks |
-| Manual `acceptance` | Preflight, source checks once, private D-Bus cases, fresh current APKs, installed runtime, three login modes, interactive Hello and installed Settings |
+| Manual `acceptance` | Preflight, source checks once, private D-Bus cases, fresh current APKs, installed runtime, Shell login, interactive Hello and installed Settings |
 | Manual `hello` with `baseline_run` | Verify an earlier run's APK/runtime/login evidence and unchanged production inputs, then run a fresh persistent Hello/Settings guest with those exact signed APKs |
 
 Path selection includes board inputs, patches, package recipes, scripts, tools, keyboard/font data, Rust and the workflow itself. Unknown or incompletely compared paths select the source gate conservatively. Choosing a manual mode is an explicit cost decision; ordinary documentation work does not build APKs or boot a VM.
@@ -278,7 +278,7 @@ Select the desired ref in GitHub Actions and choose `acceptance`. All stages use
 2. Build a fresh signed set of all twelve user/session APKs and verify production binaries and payloads. The clean-root MeshTerm check opens the installed CLI, imports its SPI/Bluetooth modules and verifies the 12-pixel Terminus face. RF exchange requires hardware.
 3. Install that exact set into the disposable native environment and exercise [session runtime](../../scripts/check-session-runtime.sh).
 4. Stage the same signed APKs for one login guest base; do not rebuild a different set between levels. Before copying and again inside the guest builder, CI compares the exact APK filenames and versions with the current user/session package recipes.
-5. Exercise Graphics, Graphics Minimal and Console sequentially.
+5. Exercise the Shell session and authenticate through its login, locker and polkit agent.
 6. Run interactive Hello, installed Settings, reboot/persistence checks and the bounded idle-measurement scenario with those same APKs through the [Hello harness](../../scripts/ci/hello). The [Settings harness](../../scripts/ci/settings) reuses this persistent guest and its provisioned ordinary account.
 
 Native cases include real compositor/PAM and isolated PipeWire where specified; battery/backlight and mutating login1 operations use controlled fixtures. Virtual output hotplug does not establish SPI display hotplug or physical power savings. The VM uses Alpine userland on its virtual kernel, not the Cardputer firmware/BSP. See [power and audio](power-audio.md) and [security](security.md) for feature boundaries.
@@ -287,7 +287,7 @@ The workflow caches dependencies and compiler output under `.alcard-local/ci-cac
 
 ### Hello continuation from accepted APK/runtime/login stages
 
-Use manual mode `hello` and provide `baseline_run` when a trusted full acceptance run completed its source, protocol, APK, native runtime and all three login-mode stages, and only Hello/Settings needs another pass. The run must be a completed manual `Alcard CI` run on `main` in the same repository, with an available artifact from its exact attempt. Its commit must be an ancestor of the current checkout. An overall failed run is eligible only when the preceding six stages passed and its final failure was the Hello/Settings stage.
+Use manual mode `hello` and provide `baseline_run` when a trusted full acceptance run completed its source, protocol, APK, native runtime and the Shell login stage, and only Hello/Settings needs another pass. The run must be a completed manual `Alcard CI` run on `main` in the same repository, with an available artifact from its exact attempt. Its commit must be an ancestor of the current checkout. An overall failed run is eligible only when the preceding six stages passed and its final failure was the Hello/Settings stage.
 
 [hello-baseline.py](../../scripts/ci/hello-baseline.py) retrieves the artifact with the workflow's read-only Actions token through `gh api`. It checks the archive digest and paths, the original clean source fingerprint against Git, successful component receipts, twelve APK hashes and the public signing key. Production inputs must match the current clean checkout. The only permitted differences are the documented CI orchestration/continuation files, the Hello/Settings harness and Markdown files under `docs/`; changes to production code, recipes, lockfiles, native acceptance gates or other build inputs require full `acceptance`.
 
@@ -311,12 +311,10 @@ Open/protected Wi-Fi, wrong credentials, the actual adapter's saved-profile reco
 
 ## Console and profile switching on the finished image
 
-Use the disposable native QEMU test environment with Python 3, `qemu-system-aarch64`, `fdtput`, `debugfs` and mtools. Pass the finished card file and a new work directory on a filesystem with room for a partition copy and a sparse 16 GiB test card. The test copies the partitions and injects a firstboot probe only in the copy. QEMU uses the shipped kernel/initramfs with a Pi 3 test DT and no network. On classic it checks Console provisioning. On Atomic it exercises a failed Hello finalization and retry, then boots base, Foot, Shell, rollback to Foot and the pinned FAT recovery with the same user and home. This targets the boot payloads and installed services. The physical LCD menu and firmware remain device checks.
+Run the Atomic v5 image probe in a disposable QEMU environment with Python, qemu-system-aarch64, fdtput, debugfs and mtools. Allow space for a partition copy and a sparse 16 GiB virtual card. It checks interrupted Hello, retry, the first Shell frame, reserve boot and pinned FAT recovery with the same home directory.
 
 ```sh
-python3 tools/test-image-hello.py "$IMAGE" "$NEW_WORK"
-python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_FOOT_WORK" --hello-session graphics_minimal
-python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_SHELL_WORK" --hello-session graphics
+python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_WORK"
 ```
 
 ## Physical acceptance and release evidence

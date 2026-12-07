@@ -4,11 +4,11 @@
 
 > Scope: current source tree · Updated: 2026-12-03
 
-The Graphics session runs `alcard-shell` under labwc. Shell provides four persistent screens: **Home, Recent, Notifications and Menu**. Quick settings, application options and dialogs are subordinate views. Graphics Minimal runs Foot instead; Console has no Wayland session. See [Installation](installation.md) for their distinct lifecycle and package behaviour.
+The Graphics session runs `alcard-shell` under labwc. Shell provides four persistent screens: **Home, Recent, Notifications and Menu**. Quick settings, application options and dialogs are subordinate views.
 
 The target display is 320×170. The visual vocabulary takes inspiration from compact phone interfaces, with original Alcard assets and a keyboard-first layout. Five 64-pixel softkey slots occupy the bottom 16 pixels; each label fits six 8-pixel glyphs. Graphical labels do not print the physical key numbers. Larger surfaces use integer nearest-neighbour scaling with preserved aspect ratio and margins.
 
-On the built-in display, windows are borderless. Shell reserves an 18-pixel status row above a focused windowed application and releases it in fullscreen. With only the handheld display, Foot opens maximized using Alcard Pixel at 8 px. Personal Foot settings take precedence over the session defaults. Graphics Minimal keeps its own borderless profile.
+On the built-in display, windows are borderless. Shell reserves an 18-pixel status row above a focused windowed application and releases it in fullscreen. With only the handheld display, Foot opens maximized using Alcard Pixel at 8 px. Personal Foot settings take precedence over the session defaults.
 
 In Graphics on the standard v5, Shell, notifications, MeshTerm and Camera use the built-in display (`SPI-1`). When an HDMI monitor is active (`HDMI-A-1`), newly opened ordinary windows go there with a title bar and borders. Foot opens centered, up to 640×384. Applications marked `Terminal=true`, including Settings, request an 80×30 character window on HDMI. The session runs kanshi with `/etc/alcard/kanshi.conf` to enable the monitor at its preferred mode whenever the cable is connected. Fn+Esc returns keyboard focus to Home on the handheld. Choose a running window in Recent to give it focus again. On HDMI disconnect, labwc moves windows to the remaining output and Shell requests maximization for windowed apps. The standard v5 profile enables HDMI audio. The Graphics session package supplies the `vc4-hdmi` ALSA stereo profile so WirePlumber can expose the monitor alongside the built-in speaker and microphone. In Graphics, use `wpctl status` to list available PipeWire sinks and `wpctl set-default ID` to select the output for new streams.
 

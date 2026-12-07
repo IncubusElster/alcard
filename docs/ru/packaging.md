@@ -31,7 +31,7 @@ git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/Alcard
 
 Оба пакета apk-ostree используют один закреплённый коммит проекта. Рецепт OCI также сверяет архив bootc. Чтобы использовать соответствующий [патч mkinitfs](../../rust/apps/apk-ostree/data/initramfs-init.patch), задайте в `ALCARD_APK_OSTREE_SOURCE` путь к этому клону внутри сборщика образа.
 
-Репозиторий `alcard-session` содержит сеанс labwc, скрипты управления сеансом, конфигурацию портала и `alcard-filechooser`. Рецепт собирает диалог выбора файлов с закреплённым подмодулем `alcairn-libs`. Через `ALCARD_SESSION_SOURCE` можно указать сборщику путь к отдельному локальному клону проекта сеанса. В Alcard остаются снимок для тестов общего рабочего пространства и файлы, которые также использует Graphics Minimal. При смене ревизии обновляйте снимок вместе с `workspace.metadata.alcard-session.revision`.
+Репозиторий `alcard-session` содержит сеанс labwc, скрипты управления сеансом, конфигурацию портала и `alcard-filechooser`. Рецепт собирает диалог выбора файлов с закреплённым подмодулем `alcairn-libs`. Через `ALCARD_SESSION_SOURCE` можно указать сборщику путь к отдельному локальному клону проекта сеанса. Alcard хранит соответствующий снимок для интеграционных проверок. При смене ревизии обновляйте снимок вместе с `workspace.metadata.alcard-session.revision`.
 
 ## Общая база Atomic
 
@@ -69,7 +69,7 @@ python3 tools/package_metadata.py kernel-abi
 
 | Пакет | Ответственность |
 | --- | --- |
-| `alcard-keys` | Открытые ключи проверки APK и выпусков OSTree для Classic и всех трёх профилей Atomic |
+| `alcard-keys` | Ключи проверки подписей APK и OSTree |
 | `apk-ostree` | Консольный клиент развёртываний OSTree, входит в атомарную сборку стандартной v5 |
 | `apk-ostree-oci` | Транспорт нативных контейнеров OSTree зафиксированной версии и skopeo для атомарной сборки стандартной v5 |
 | `alcard-kmods-rpi` | Внешние модули M5Stack для точного ABI ядра Raspberry Pi |
@@ -83,7 +83,6 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-keyboard-zero` | Данные XKB и консольных раскладок US/RU/ES/DE |
 | `alcard-fonts-console` | Консольные PSF2 Regular/Bold |
 | `alcard-fonts-gui` | TTF Regular/Bold для приложений, например Foot |
-| `alcard-desktop-minimal` | Резервная сессия labwc и Foot |
 | `alcard-hello` | Settings/Hello на Ratatui, служба настройки, точки входа первичной настройки и авторизации, общая конфигурация радиослужб |
 | `alcard-shell` | Shell и вспомогательная программа управления радиоустройствами с ограниченными полномочиями |
 | `alcard-polkit-agent` | Графический агент авторизации |
@@ -96,7 +95,7 @@ python3 tools/package_metadata.py kernel-abi
 
 Для автономной сборки поместите закреплённый APK U-Boot в `.alcard-local/cache/bootctl/` и заранее загрузите зависимости из lock-файла Rust. При обновлении закреплённого коммита, APK платы или U-Boot повысьте ревизию APK bootctl.
 
-Готовых `alcard-repository`, `alcard-base`, `alcard-board-zero`, профиля v3 и отдельного APK графических Settings сейчас нет. Имя `alcard-base` используется для ветки Atomic. Исполняемый файл `alcard-settings` поставляется пакетом `alcard-hello`.
+Исполняемый файл `alcard-settings` поставляет пакет `alcard-hello`.
 
 ## Граница аппаратных пакетов
 
@@ -129,7 +128,6 @@ Boot APK зависит от OpenRC и нужных на устройстве и
 | `alcard-keyboard-zero` | `/usr/share/X11/xkb/symbols/alcard`, `/usr/share/alcard/keyboard/console/*.bmap.gz`, исходные карты и каталог раскладок |
 | `alcard-fonts-console` | `/usr/share/kbd/consolefonts/AlcardPixel-*.psf` |
 | `alcard-fonts-gui` | `/usr/share/fonts/alcard/AlcardPixel-*.ttf` |
-| `alcard-desktop-minimal` | `/usr/libexec/alcard/wayland-session`, файлы резервного labwc и конфигурация Foot |
 | `alcard-shell` | `/usr/bin/alcard-shell`, `/usr/libexec/alcard/alcard-radio-helper`, политика polkit для радиоустройств и значки Shell |
 | `alcard-polkit-agent` | `/usr/bin/alcard-polkit-agent` |
 | `alcard-lock` | `/usr/bin/alcard-lock`, `/etc/pam.d/alcard-lock` |
@@ -137,7 +135,7 @@ Boot APK зависит от OpenRC и нужных на устройстве и
 | `alcard-meshterm` | `/usr/bin/meshterm`, `/usr/bin/alcard-meshterm`, `meshterm.desktop`, `/usr/lib/alcard/meshterm`, `/usr/share/alcard/meshterm` |
 | `alcard-desktop-shell` | Скрипты запуска сеанса Shell и его процессов, супервизор аудио, основная конфигурация labwc, диалог выбора файлов, его портал и регистрация в D-Bus, зависимости для работы сеанса |
 
-Пакет `alcard-hello` отвечает за интеграцию NetworkManager и BlueZ, которая сохраняется в Console. В Classic мастер Hello удаляет графические пакеты и графический вход для Console, а в Graphics и Graphics Minimal сохраняет оба графических набора. В Atomic Hello выбирает подписанный базовый профиль, профиль с Foot или с Shell. [Установка](installation.md) · [Безопасность](security.md)
+Пакет `alcard-desktop-shell` поставляет сессию Shell, общую конфигурацию Foot и обработчик уведомлений о батарее. У MeshTerm свой конфиг Foot. Hello настраивает установленную систему без смены развёртывания.
 
 Camera собирается из [собственного workspace с lockfile](../../rust/apps/alcard-camera/Cargo.toml). Код ISP и компоненты захвата GStreamer находятся в каталоге приложения. Shell и Camera используют общую отрисовку тематических значков из Alcard UI.
 
@@ -210,7 +208,7 @@ ccebbf45dc380f47723a916a7a27912e32979bea2f9b9352d8944081169c8e71  elster-6af75a2
 
 Для первого выпуска Atomic возьмите архив, путь к которому вывел сборщик Atomic. Для следующих выпусков сохраняйте один репозиторий публикации, импортируйте новую сборку через `ostree pull-local` во временную ветку, затем запускайте `apk-ostree compose publish` для ветки выпусков. Так сохраняется история для обычных обновлений. См. [публикацию и подключение канала](boot-updates.md). Загрузите полный выпуск в промежуточный каталог, проверьте получение APK и коммита OSTree с опубликованными открытыми ключами и атомарно переключите каталог, который раздаёт сервер. Сохраняйте предыдущие APK и объекты OSTree для клиентов, уже начавших загрузку. Делайте резервные копии архива, исходного набора пакетов и отдельно ключей подписи. Объём диска зависит от глубины хранения и размещения образов. Текущие образы используют зеркала Alpine и подписанный заводской источник на карте до подключения публичного канала Alcard.
 
-В закрытой копии репозитория публикуйте каждый из трёх профилей в `releases/v5/alpine-3.25/<profile>` командой `apk-ostree compose publish REPOSITORY BRANCH INPUT-REF ED25519-KEY-FILE`. Издатель подписывает то же дерево для подходящих ссылок `releases/v5/channels/<channel>/<profile>`. У каждой ветки собственная подписанная линейная история. RC продвигает `dev`. Стабильный выпуск продвигает свою номерную серию и, если он новее, `stable`. Исправления 3.25 продолжают поступать на закреплённые устройства после перехода stable на 3.26. Сохраните переходные ссылки при переключении публичного снимка. Перед этим проверьте загрузку подписанных коммитов для всех профилей.
+В закрытой копии репозитория публикуйте каждый из трёх профилей в `releases/v5/alpine-3.25/alcard-shell` командой `apk-ostree compose publish REPOSITORY BRANCH INPUT-REF ED25519-KEY-FILE`. Издатель подписывает то же дерево для подходящих ссылок `releases/v5/channels/<channel>/alcard-shell`. У каждой ветки собственная подписанная линейная история. RC продвигает `dev`. Стабильный выпуск продвигает свою номерную серию и, если он новее, `stable`. Исправления 3.25 продолжают поступать на закреплённые устройства после перехода stable на 3.26. Сохраните переходные ссылки при переключении публичного снимка. Перед этим проверьте загрузку подписанных коммитов для всех профилей.
 
 Пройдите Hello без сети на заводском образе Atomic для стандартной v5. Чтобы подключить экспериментальный канал, запустите утилиту из пакета `apk-ostree` r12. На более раннем образе с `alcard-keys` выполните `doas sh packaging/apk/apk-ostree/alcard-enroll-rc` из копии этого репозитория. Он сохраняет зеркала Alpine и заводской источник, однократно добавляет репозиторий APK и настраивает проверку Ed25519 по ключу из образа. При повторном запуске скрипт проверяет существующую конфигурацию. Если источник с тем же именем настроен иначе, потребуется проверить конфликт. Подключение сохраняет выбор текущего развёртывания. Для первого перехода на публичную ветку выполните rebase от имени администратора Hello. Для Graphics выберите `alcard-shell`, для Foot — `alcard-console`, для Console — `alcard-base`. Перед перезагрузкой проверьте пункт следующей загрузки.
 

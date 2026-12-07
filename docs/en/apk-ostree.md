@@ -56,7 +56,7 @@ The aliases `update`, `pkg-add`, `pkg-remove`, `remove`, `makecache`, `rpm`, `un
 
 The experimental deploy option `--ex-cliwrap=true` enables the transactional APK shell wrapper in the next deployment. Use `--ex-cliwrap=false` to remove it. During rebase, `--skip-purge` retains the previous source reference after its deployments retire. For explicit finalization, provide the prepared deployment checksum to detect replacement. A bare `finalize-deployment` is Alcard shorthand for a locked preparation with no caller-supplied checksum. Add `--reboot` to request a reboot.
 
-On a v5 Atomic profile, `rebase alcard-base`, `rebase alcard-console` and `rebase alcard-shell` select a sibling branch on the current signed remote. The factory remote is available offline. Use an explicit `REMOTE:BRANCH` to change remotes. Cleanup preserves pinned deployments, including the factory recovery checkout.
+Use `apk-ostree rebase alcard-shell --preview` on older v5 Atomic cards to inspect the signed Shell target on the selected remote. See [installation](installation.md) for migration and recovery.
 
 Status starts with the transaction state and the deployment list. The dot marks the booted checkout. The signed origin label means the client verified the base commit and its branch binding with the release key. `Digest` is the deployed OSTree commit SHA-256. `BaseCommit` identifies a distinct signed base when the checkout contains local changes. The menu role, version and pin are reported per entry.
 

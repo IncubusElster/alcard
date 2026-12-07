@@ -8,18 +8,9 @@ Alcard is a compact Alpine Linux distribution and desktop environment for the **
 
 **Hardware status: bring-up.** The repository contains implemented system components and verification tools. A successful source build or virtual-machine run is not acceptance of a physical Cardputer. Use the [hardware guide](hardware.md) for board-specific assumptions and the [current status](status.md) for readiness and verification boundaries.
 
-## Supported installation modes
+## Installation
 
-Hello offers three session choices in each edition. The saved value identifies the login session:
-
-| Hello choice | Saved value | Session after setup |
-| --- | --- | --- |
-| Graphics | `alcard-shell` | labwc, Alcard Shell, graphical polkit-agent and the supervised user session |
-| Graphics Minimal | `labwc` | labwc and Foot as the diagnostic graphical session |
-| Console | `console` | Regular TTY login with terminal Settings and networking |
-
-Classic keeps both graphical package sets for either graphical choice and removes them for Console. Atomic selects a signed branch: `alcard-shell` for Graphics, `alcard-console` for Graphics Minimal (Foot) or `alcard-base` for Console. On Atomic you can switch later with `apk-ostree rebase`. See [installation and recovery](installation.md).
-
+The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up the account, language, keyboard, network and clock. The installed Settings application opens in Foot. Serial login remains available for recovery.
 ## Current implementation
 
 | Area | Implemented state | Acceptance boundary |
@@ -94,7 +85,7 @@ Local inputs, caches, signing material and generated packages/images belong unde
 - Prefer standard Linux drivers and interfaces. Alcard does not introduce a new package manager, bootloader or DRM driver for functionality already provided upstream.
 - Build external modules against the matching kernel ABI. Do not repair compatibility by changing `vermagic` or installing modules from another kernel.
 - Give each hardware resource one driver/owner; avoid competing Device Tree nodes, GPIO users or network managers.
-- Preserve offline first-run setup, ordinary console login and the distinction between the three installation modes.
+- Preserve offline first-run setup, terminal Settings and serial recovery.
 - Keep one system-language choice, mandatory original US keyboard layout and the additional supported layouts described in [fonts and keyboard](fonts-keyboard.md).
 - Keep tests in source control and outside production APK payloads. Release verification checks actual binaries and installed files, not only successful unit-test counts.
 - Mark device-only claims as awaiting hardware acceptance until the exact board, kernel, packages and observations are recorded.

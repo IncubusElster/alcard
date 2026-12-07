@@ -4,7 +4,7 @@
 
 > Scope: current source tree · Updated: 2026-12-04
 
-The full Graphics session owns Shell's idle, output-power, battery and sleep policies and starts a user PipeWire stack. Graphics Minimal and Console do not automatically start these Shell policies or that audio stack. Installed packages alone do not make a policy active. [Settings](settings.md) provides the current configuration UI; [Desktop](desktop.md) defines quick-settings navigation, and [Security](security.md) defines actual session locking.
+The full Graphics session owns Shell's idle, output-power, battery and sleep policies and starts a user PipeWire stack. Installed packages alone do not make a policy active. [Settings](settings.md) provides the current configuration UI; [Desktop](desktop.md) defines quick-settings navigation, and [Security](security.md) defines actual session locking.
 
 ## Configuration and defaults
 
@@ -110,7 +110,7 @@ On observed resume the monitor reacquires its inhibitor, invalidates old input/i
 
 ## Low-battery policy
 
-The OpenRC service `alcard-battery` runs before login in Classic and Atomic across all three profiles. An explicitly discharging system battery at 5% or below triggers a critical warning. At 3% or below it displays a five-second countdown and requests orderly shutdown through `/sbin/poweroff`. Connecting power, recovering above 3%, or losing reliable readings cancels the countdown. A missing sensor or an ambiguous set of batteries cannot trigger shutdown. Console uses the active Linux VT, Graphics uses Shell notifications, and Graphics Minimal displays a temporary Foot window. The Shell preferences below control earlier session warnings and optional suspend independently.
+The OpenRC service `alcard-battery` runs before login. An explicitly discharging system battery at 5% or below triggers a critical warning. At 3% or below it displays a five-second countdown and requests orderly shutdown through `/sbin/poweroff`. Connecting power, recovering above 3%, or losing reliable readings cancels the countdown. A missing sensor or an ambiguous set of batteries cannot trigger shutdown. The Shell preferences below control earlier session warnings and optional suspend independently.
 
 After Linux shuts down, move the power slider left to **OFF** to fully disconnect power from the Cardputer Zero.
 

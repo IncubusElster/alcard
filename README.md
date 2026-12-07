@@ -10,7 +10,7 @@ Build the Atomic card for standard v5 with `bash build.sh image-atomic-v5`. The 
 
 ## What is implemented
 
-- A shared image with **Graphics**, **Graphics Minimal** and **Console** first-run choices.
+- Atomic on standard v5 with first-run Hello and Alcard Shell.
 - **Hello / Settings** in Rust and Ratatui. `alcard-settings --hello` is the first-run wizard; ordinary `alcard-settings` opens eight standard sections plus Flatpak apps when installed.
 - **NetworkManager** for network ownership and saved connection profiles, including the Hello path.
 - **Alcard Shell** on SCTK, tiny-skia and Wayland shared-memory buffers, with an application menu, recent windows, notifications, themes and quick settings.
@@ -22,14 +22,9 @@ Build the Atomic card for standard v5 with `bash build.sh image-atomic-v5`. The 
 
 The user interface currently supports English, Russian and Spanish. MeshTerm 1.0.2 uses English. This documentation has an English primary edition and a maintained Russian translation. The standalone graphical Settings application remains planned; the desktop Settings entry currently opens the same TUI in a terminal.
 
-## Installation modes
+## Atomic on standard v5
 
-| Hello choice | Session | Classic Alcard | Alcard Atomic branch |
-| --- | --- | --- | --- |
-| Graphics | labwc with Alcard Shell and its agents | Keeps Shell and Foot | `alcard-shell` |
-| Graphics Minimal | labwc with Foot | Keeps both graphical package sets | `alcard-console` |
-| Console | Console login, TUI Settings and networking | Removes the graphical package set | `alcard-base` |
-
+The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up the account, language, keyboard, network and clock. The installed Settings application opens in Foot. Serial login remains available for recovery.
 Details: [installation and first boot](docs/en/installation.md), [desktop controls](docs/en/desktop.md), [settings](docs/en/settings.md), [authentication and recovery](docs/en/security.md).
 
 ## Start here

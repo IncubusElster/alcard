@@ -4,7 +4,7 @@
 
 > Scope: current source tree · Updated: 2026-12-05
 
-`alcard-settings` is the working Ratatui settings application. It is retained in Graphics, Graphics Minimal and Console. In the graphical application menu, **Settings** launches this same TUI through a `Terminal=true` desktop entry and Foot. A separate graphical Settings frontend is planned; the existing polkit window is an authentication agent, not that application.
+`alcard-settings` is the working Ratatui settings application. In the graphical application menu, **Settings** launches this same TUI through a `Terminal=true` desktop entry and Foot. A separate graphical Settings frontend is planned; the existing polkit window is an authentication agent, not that application.
 
 ```sh
 alcard-settings
@@ -21,7 +21,7 @@ On Atomic, open **System → System updates** to see the running version and che
 
 ## Flatpak apps
 
-On Classic and Atomic, **Flatpak apps** appears in the main Settings menu when the Flatpak client is installed. OpenGalaxy has two game launchers and appears once in this list. Open the app to see its full ref and installation. Each installed branch and installation has its own pair of permission views.
+On Atomic, **Flatpak apps** appears in the main Settings menu when the Flatpak client is installed. OpenGalaxy has two game launchers and appears once in this list. Open the app to see its full ref and installation. Each installed branch and installation has its own pair of permission views.
 
 To update apps and runtimes installed for your account, run `flatpak update --user` in the terminal.
 
@@ -122,7 +122,7 @@ The shared installed Bluetooth configuration disables automatic adapter power-on
 
 Settings exposes brightness when `brightnessctl` can read a backlight, and shows battery capacity from sysfs when available. The privileged TUI brightness action accepts 0–100%. This differs from Shell quick settings, whose relative brightness control keeps a nonzero lower limit. Do not infer an automatic-lock guarantee from setting brightness to zero.
 
-When Shell is installed, the page edits idle-lock time, screen-off time, low/critical battery thresholds and opt-in automatic suspend. These are Shell policies; simply retaining the package in Graphics Minimal does not start them. Their validation, defaults and safeguards are documented in [Power and audio](power-audio.md).
+When Shell is installed, the page edits idle-lock time, screen-off time, low/critical battery thresholds and opt-in automatic suspend. Their validation, defaults and safeguards are documented in [Power and audio](power-audio.md).
 
 Sound uses the current user's PipeWire/WirePlumber service. It lists Audio/Sink outputs, identifies the default when available, accepts volume 0–100%, toggles mute and sets the chosen sink as default. Output IDs are checked against a fresh list. There is no full route/profile editor. The Graphics session starts the audio stack; Minimal and Console do not start it automatically. Their Sound page depends on separately available services and does not silently launch daemons. Volume is a software control, not a measured speaker level or guarantee about codec gain.
 

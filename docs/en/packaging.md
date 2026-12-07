@@ -31,7 +31,7 @@ The session supervisor starts `/usr/bin/alcard-polkit-agent` as the logged-in us
 
 Both apk-ostree packages use the same pinned project commit. The OCI recipe also verifies the pinned upstream bootc archive. Set `ALCARD_APK_OSTREE_SOURCE` to the matching checkout inside the image builder to use its [mkinitfs patch](../../rust/apps/apk-ostree/data/initramfs-init.patch).
 
-The `alcard-session` repository owns the labwc session, its supervisors, portal configuration and `alcard-filechooser`. Its recipe builds the chooser against its pinned `alcairn-libs` submodule. Set `ALCARD_SESSION_SOURCE` in the builder to use a separate local checkout for that repository. Alcard retains the matching source snapshot for integrated workspace tests and the files also consumed by Graphics Minimal. Update the snapshot and `workspace.metadata.alcard-session.revision` together when changing the owner revision.
+The `alcard-session` repository owns the labwc session, its supervisors, portal configuration and `alcard-filechooser`. Its recipe builds the chooser against its pinned `alcairn-libs` submodule. Set `ALCARD_SESSION_SOURCE` in the builder to use a separate local checkout for that repository. Alcard keeps the matching snapshot for integration tests. Update the snapshot and `workspace.metadata.alcard-session.revision` together when changing the owner revision.
 
 ## Shared Atomic base
 
@@ -69,7 +69,7 @@ python3 tools/package_metadata.py kernel-abi
 
 | Package | Responsibility |
 | --- | --- |
-| `alcard-keys` | APK and OSTree release verification keys shared by Classic and all three Atomic profiles |
+| `alcard-keys` | APK and OSTree release verification keys |
 | `apk-ostree` | Console client for OSTree deployments, included in the standard v5 atomic compose |
 | `apk-ostree-oci` | Pinned OSTree native container transport and skopeo for the standard v5 atomic compose |
 | `alcard-kmods-rpi` | External M5Stack modules for the exact Raspberry Pi kernel ABI |
@@ -83,7 +83,6 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-keyboard-zero` | US/RU/ES/DE XKB and console layout data |
 | `alcard-fonts-console` | Regular/Bold PSF2 console fonts |
 | `alcard-fonts-gui` | Regular/Bold TTF fonts for applications such as Foot |
-| `alcard-desktop-minimal` | labwc and Foot fallback session |
 | `alcard-hello` | Ratatui Settings/Hello, setup backend, firstboot/login entry points, shared radio service configuration |
 | `alcard-shell` | Shell and restricted radio helper |
 | `alcard-polkit-agent` | Graphical authentication agent |
@@ -96,7 +95,7 @@ Build the standard v5 board package first, then run `bash build.sh bootctl`. The
 
 For an offline build, keep the pinned U-Boot APK under `.alcard-local/cache/bootctl/` and prefetch the locked Rust dependencies. Bump the bootctl APK revision when updating the source pin or either boot input.
 
-There is no current `alcard-repository`, `alcard-base`, `alcard-board-zero`, v3 profile or separate GUI Settings APK. `alcard-base` names an Atomic branch. `alcard-settings` is the executable shipped by `alcard-hello`.
+`alcard-settings` is the executable shipped by `alcard-hello`.
 
 ## Hardware package boundary
 
@@ -129,7 +128,6 @@ The boot APK depends on OpenRC and the partition/filesystem tools needed on the 
 | `alcard-keyboard-zero` | `/usr/share/X11/xkb/symbols/alcard`, `/usr/share/alcard/keyboard/console/*.bmap.gz`, source maps and layout catalog |
 | `alcard-fonts-console` | `/usr/share/kbd/consolefonts/AlcardPixel-*.psf` |
 | `alcard-fonts-gui` | `/usr/share/fonts/alcard/AlcardPixel-*.ttf` |
-| `alcard-desktop-minimal` | `/usr/libexec/alcard/wayland-session`, fallback labwc assets and Foot configuration |
 | `alcard-shell` | `/usr/bin/alcard-shell`, `/usr/libexec/alcard/alcard-radio-helper`, radio polkit policy and Shell icons |
 | `alcard-polkit-agent` | `/usr/bin/alcard-polkit-agent` |
 | `alcard-lock` | `/usr/bin/alcard-lock`, `/etc/pam.d/alcard-lock` |
@@ -137,7 +135,7 @@ The boot APK depends on OpenRC and the partition/filesystem tools needed on the 
 | `alcard-meshterm` | `/usr/bin/meshterm`, `/usr/bin/alcard-meshterm`, `meshterm.desktop`, `/usr/lib/alcard/meshterm`, `/usr/share/alcard/meshterm` |
 | `alcard-desktop-shell` | Main Shell session/client, audio supervisor, primary labwc configuration, file chooser executable and its desktop portal and D-Bus registration, session runtime dependencies |
 
-`alcard-hello` owns the NetworkManager and BlueZ integration retained in Console. Classic Hello removes the graphical and login packages for Console and retains both graphical sets for Graphics and Graphics Minimal. Atomic Hello selects a signed base, Foot or Shell profile. [Installation](installation.md) · [Security](security.md)
+`alcard-desktop-shell` owns the Shell session, common Foot configuration and battery notification helper. MeshTerm ships its own Foot configuration. Hello configures the installed system without changing its deployment.
 
 Camera builds from the independently locked [Camera workspace](../../rust/apps/alcard-camera/Cargo.toml). Its ISP and GStreamer capture helper live with the application. Shell and Camera use the same themed artwork from Alcard UI.
 
@@ -210,7 +208,7 @@ The live host uses the existing Caddy HTTPS proxy and a separate file server wit
 
 For the first Atomic release use the archive printed by the Atomic builder. For subsequent releases keep the same publication repository, import the new build with `ostree pull-local` into a candidate ref, then run `apk-ostree compose publish` on the release ref. This keeps channel history for ordinary upgrades. See [channel publication and enrollment](boot-updates.md). Stage complete releases, verify an APK fetch and an OSTree pull with only the published public keys, then switch the served directory atomically. Retain old APKs and OSTree objects for clients already downloading them. Back up the archive, the retained package inputs and the signing keys (separately). Size storage for retained snapshots and optional images. The current images use Alpine mirrors and the signed on-card factory remote until a public Alcard channel is enrolled.
 
-For each of the three profiles, publish to `releases/v5/alpine-3.25/<profile>` in the private staging copy with `apk-ostree compose publish REPOSITORY BRANCH INPUT-REF ED25519-KEY-FILE`. The publisher signs the same tree for the eligible refs under `releases/v5/channels/<channel>/<profile>`. Each channel retains its own signed, fast-forward history. An RC advances `dev`. A stable release advances its numbered series and, if newer, `stable`. A maintenance release on 3.25 can still reach pinned clients after stable moves to 3.26. Keep the bridge refs when switching the public snapshot. Test the signed pulls of all profiles first.
+Publish the Shell profile to `releases/v5/alpine-3.25/alcard-shell` in the private staging copy with `apk-ostree compose publish REPOSITORY BRANCH INPUT-REF ED25519-KEY-FILE`. The publisher signs the same tree for the eligible refs under `releases/v5/channels/<channel>/alcard-shell`. Each channel retains its own signed, fast-forward history. An RC advances `dev`. A stable release advances its numbered series and, if newer, `stable`. A maintenance release on 3.25 can still reach pinned clients after stable moves to 3.26. Keep the bridge refs when switching the public snapshot. Test the signed pulls of all profiles first.
 
 Complete Hello offline on the standard v5 Atomic factory image. To opt into the experimental channel, run the enrollment tool shipped in `apk-ostree` r12. On an earlier image containing `alcard-keys`, use `doas sh packaging/apk/apk-ostree/alcard-enroll-rc` from this checkout. It retains the Alpine mirrors and factory remote, registers the public APK repository once and configures Ed25519 verification using the key shipped with the image. Running it again checks the existing configuration. A conflicting remote requires inspection. Enrollment leaves the current deployment selected. For the first public deployment run the rebase as the Hello administrator. Choose `alcard-shell` for Graphics, `alcard-console` for Foot or `alcard-base` for Console. Check the next boot entry before restarting.
 

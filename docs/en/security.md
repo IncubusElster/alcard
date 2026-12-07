@@ -110,7 +110,7 @@ The Graphics session supervisor owns Shell, polkit and its optional audio stack,
 | Real login binding, elogind, system bus or private session bus is lost | Agent reports SessionLost with exit 75; end the session in a controlled way and return to greetd for a new PAM login |
 | Audio stack fails | Report failure and leave desktop usable; retry the stack on a fresh login |
 
-Recovery does not fabricate a replacement session ID or reuse stale authentication. Graphics Minimal intentionally has a smaller Foot lifecycle and does not inherit every full-Graphics monitoring guarantee.
+Recovery does not fabricate a replacement session ID or reuse stale authentication.
 
 ## Limits, source and verification
 
