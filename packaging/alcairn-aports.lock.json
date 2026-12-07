@@ -1,5 +1,5 @@
 {
-  "revision": "465fc5383119137f9c2c3abd7027df184a15a57e",
+  "revision": "66ff8d820953a2fb43ae789cc4fd2ca32fcf3b99",
   "packages": {
     "alcairn-atomic-init": {
       "pkgver": "0.1.0",
@@ -27,7 +27,7 @@
     },
     "alcard-keys": {
       "pkgver": "0.1.0",
-      "pkgrel": "2",
+      "pkgrel": "3",
       "depends": "alpine-keys",
       "makedepends": ""
     },

@@ -9,12 +9,12 @@ step=$(cat "$state" 2>/dev/null || echo 0)
 test -f /run/ostree-booted
 echo "ALCARD_PROBE_STEP $step"
 if [ "$step" = 0 ]; then
-    apk info --exists openssh openssh-server openssh-client-default openssh-sftp-server openssh-server-common-openrc flatpak
+    apk --no-network --repositories-file /dev/null info --exists openssh openssh-server openssh-client-default openssh-sftp-server openssh-server-common-openrc flatpak
     test ! -e /etc/runlevels/default/sshd
     test ! -f /etc/ssh/ssh_host_ed25519_key
     test -d /sysroot/ostree/alcard-factory
-    apk info --exists alcard-shell
-    if apk info --exists alcard-desktop-minimal; then exit 1; fi
+    apk --no-network --repositories-file /dev/null info --exists alcard-shell
+    if apk --no-network --repositories-file /dev/null info --exists alcard-desktop-minimal; then exit 1; fi
     alcard-setupd --needs-hello
     alcard-setupd --arm-firstboot
     password=$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')
@@ -54,8 +54,10 @@ assert status["target"] == target and default in target["channels"]
 assert set(target["channels"]) == {"stable", "dev", "3.25"}
 assert status["channel"] is None
 TARGET
-        apk info --exists "$(apk-ostree target board)"
-        alcard-enroll-rc
+        apk --no-network --repositories-file /dev/null info --exists "$(apk-ostree target board)"
+        alcard-enroll-rc >/tmp/enroll.log 2>&1 || { cat /tmp/enroll.log; exit 1; }
+        cat /tmp/enroll.log
+        if grep -qE 'WARNING: (updating|opening)|DNS:' /tmp/enroll.log; then exit 1; fi
         conf=/etc/ostree/remotes.d/$(apk-ostree target remote).conf
         sha256sum /etc/apk/repositories "$conf" >/tmp/enrolled.sha256
         alcard-enroll-rc
@@ -72,9 +74,9 @@ su -s /bin/sh cardtest -c 'test "$(cat ~/image-probe)" = hello'
 test ! -e /etc/runlevels/default/sshd
 test ! -e /etc/ssh/ssh_host_ed25519_key
 if [ "${1:-0}" = 1 ] && ! grep -qw 'alcard.boot=fat' /proc/cmdline; then
-    apk info --exists alcard-keys
+    apk --no-network --repositories-file /dev/null info --exists alcard-keys
     grep -Fxq alcard-keys /etc/apk/world
-    rsa_keys=$(apk info -L alcard-keys | grep -E '^/?etc/apk/keys/[^/]+[.]rsa[.]pub$')
+    rsa_keys=$(apk --no-network --repositories-file /dev/null info -L alcard-keys | grep -E '^/?etc/apk/keys/[^/]+[.]rsa[.]pub$')
     for key in $rsa_keys; do
         test -s "/${key#/}"
     done
@@ -82,7 +84,7 @@ if [ "${1:-0}" = 1 ] && ! grep -qw 'alcard.boot=fat' /proc/cmdline; then
     echo ALCARD_RELEASE_KEYS_OK
 fi
 test "$(cat /usr/lib/alcard/default-session)" = alcard-shell
-apk info --exists alcard-shell alcard-desktop-shell alcard-meshterm alcard-camera
+apk --no-network --repositories-file /dev/null info --exists alcard-shell alcard-desktop-shell alcard-meshterm alcard-camera
 if ! grep -qw 'alcard.boot=fat' /proc/cmdline; then
     su -s /bin/sh cardtest -c 'flatpak --version && flatpak --user list'
 fi
