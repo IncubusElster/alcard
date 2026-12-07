@@ -53,6 +53,9 @@ for cmd in apk "${format_tools[@]}" python3 sha256sum depmod mkinitfs du awk git
 done
 ABI="$(alcard_package kernel-abi)"
 KERNEL_VERSION="$(alcard_package kernel-version)"
+if [[ "$1" != compose && ! -s "/usr/src/linux-headers-$ABI/.config" ]]; then
+    die "Image verification requires linux-rpi-dev=$KERNEL_VERSION in the builder"
+fi
 alcard_package_array USER_PACKAGES group user
 alcard_package_array ALL_APKS filename "${platform[@]}" alcard-keys alcard-kmods-rpi alcard-firmware-zero \
     alcard-boot-zero alcard-bsp-zero "$board" "${USER_PACKAGES[@]}"
