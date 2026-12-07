@@ -199,11 +199,10 @@ bash build.sh shell-install-verify
 
 ## Сборка первых двух версий OSTree
 
-Используйте существующий сборщик Alpine aarch64 и подписанные APK графического профиля стандартной v5. После изменений меню пересоберите подписанный APK профиля командой `bash build.sh board-v5`. В сборщике нужны пакеты Alpine `ostree` и `patch`. На хосте выполните
+Используйте существующий сборщик Alpine aarch64 и подписанные APK графического профиля стандартной v5. После изменений меню пересоберите подписанный APK профиля командой `bash build.sh board-v5`. Подготовьте подписанный [репозиторий alcairn-aports](packaging.md) и APK платы. Установите в сборщике `ostree` и `patch`. При запуске с хоста укажите абсолютный путь, видимый внутри сборщика.
 
 ```sh
-bash build.sh apk-ostree-oci
-bash build.sh apk-ostree
+export ALCARD_APORTS_REPO=/path/in/builder/packages/alcairn
 bash build.sh ostree-compose-v5
 ```
 
@@ -289,15 +288,12 @@ bash build.sh image-verify-lite
 
 ## Alcard Atomic для стандартного v5
 
-Соберите актуальные APK Hello и платы, затем оба пакета Atomic. При наличии остальных зависимостей классического образа выполните.
+Подготовьте подписанные репозитории профиля v5 по [инструкции по упаковке](packaging.md). После изменения исходных данных пересоберите профиль платы и пакет управления загрузкой.
 
 ```sh
-bash build.sh keys
-bash build.sh hello
+export ALCARD_APORTS_REPO=/path/in/builder/packages/alcairn
 bash build.sh board-v5
 bash build.sh bootctl
-bash build.sh apk-ostree-oci
-bash build.sh apk-ostree
 bash build.sh image-atomic-v5
 ```
 

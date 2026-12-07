@@ -199,11 +199,10 @@ Use `bash build.sh camera-apk` to rebuild just the standalone camera package.
 
 ## Compose the first two OSTree releases
 
-Use the existing Alpine aarch64 builder and the signed APKs for the standard v5 Graphics profile. After a menu change, rebuild its signed profile APK with `bash build.sh board-v5`. Install the Alpine `ostree` and `patch` packages in the builder and run this command from the host:
+Use the existing Alpine aarch64 builder and the signed APKs for the standard v5 Graphics profile. After a menu change, rebuild its signed profile APK with `bash build.sh board-v5`. Prepare the signed [alcairn-aports repository](packaging.md) and the board APK repository. Install `ostree` and `patch` in the builder. Supply the absolute path visible inside the builder when running from the host.
 
 ```sh
-bash build.sh apk-ostree-oci
-bash build.sh apk-ostree
+export ALCARD_APORTS_REPO=/path/in/builder/packages/alcairn
 bash build.sh ostree-compose-v5
 ```
 
@@ -289,15 +288,12 @@ Offline verification checks SHA-256, MBR/partitions, FAT content, ext4 with `e2f
 
 ## Alcard Atomic for standard v5
 
-Build the current Hello and board APKs, then the two Atomic packages. With the remaining classic image prerequisites in place, run.
+Prepare the signed repositories for the standard v5 profile as described in [packaging](packaging.md). Rebuild the board profile and boot control package after changes to their inputs.
 
 ```sh
-bash build.sh keys
-bash build.sh hello
+export ALCARD_APORTS_REPO=/path/in/builder/packages/alcairn
 bash build.sh board-v5
 bash build.sh bootctl
-bash build.sh apk-ostree-oci
-bash build.sh apk-ostree
 bash build.sh image-atomic-v5
 ```
 
