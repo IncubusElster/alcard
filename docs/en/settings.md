@@ -4,7 +4,7 @@
 
 > Scope: current source tree · Updated: 2026-12-05
 
-Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. The application uses the Shell theme, pixel font and selection highlight. Enter/4 opens a row, F/X moves the selection, Tab/6 refreshes a list and Escape returns to the previous page.
+Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. The application uses the Shell theme, pixel font and selection highlight. Enter/4 opens a row, F/X moves the selection, Tab/6 refreshes a list and Escape returns to the previous page. The home page starts with its settings list. Inside a section the header shows its path, such as **Language & keyboard / System language**.
 
 ```sh
 alcard-settings
