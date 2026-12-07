@@ -44,7 +44,7 @@ After ROOT expansion, OpenRC enables a 4 GiB swap file at `/var/alcard.swap`. Cr
 
 ## Installed session
 
-The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up the account, language, keyboard, network and clock. The installed Settings application opens in Foot. Serial login remains available for recovery.
+The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up the account, language, keyboard, network and clock. Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. Serial login remains available for recovery.
 ## Hello lifecycle
 
 On a fresh image, `tty1-dispatch` invokes `firstboot-init`, which arms the first boot through `alcard-setupd --arm-firstboot` and runs:

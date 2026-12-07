@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 case ${2:-all} in
-    all) packages=(alcard-shell alcard-camera alcard-polkit-agent alcard-lock alcard-desktop-shell) ;;
-    shell|camera|lock) packages=("alcard-$2") ;;
+    all) packages=(alcard-settings-gui alcard-shell alcard-camera alcard-polkit-agent alcard-lock alcard-desktop-shell) ;;
+    shell|camera|lock|settings-gui) packages=("alcard-$2") ;;
     session) packages=(alcard-desktop-shell) ;;
     polkit) packages=(alcard-polkit-agent) ;;
     apk-ostree) packages=(apk-ostree) ;;

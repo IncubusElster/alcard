@@ -526,7 +526,7 @@ def inspect_root(fs, profile, identity, variant):
         "/usr/libexec/alcard/growroot", "/etc/init.d/alcard-growroot",
         "/usr/libexec/alcard/swapfile", "/etc/init.d/alcard-swap",
         "/usr/sbin/alcard-diag", "/sbin/poweroff",
-        "/usr/bin/meshterm", "/usr/bin/alcard-meshterm", "/usr/bin/alcard-camera", "/usr/bin/alcard-shell", "/usr/bin/alcard-polkit-agent", "/usr/bin/alcard-lock",
+        "/usr/bin/meshterm", "/usr/bin/alcard-meshterm", "/usr/bin/alcard-camera", "/usr/bin/alcard-settings-gui", "/usr/bin/alcard-shell", "/usr/bin/alcard-polkit-agent", "/usr/bin/alcard-lock",
         "/etc/alcard/labwc-shell/rc.xml",
         "/etc/alcard/labwc-shell/environment",
         "/etc/alcard/labwc-shell/autostart",

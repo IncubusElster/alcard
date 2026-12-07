@@ -18,7 +18,7 @@ Alcard keeps login, administrative authorization and screen unlock separate. She
 | Radio mutation/discovery requiring privilege | Fixed-operation radio helper | Installed pkexec action policy and polkit |
 | Session power operations | Shell login1 client | Verified current session, elogind policy and inhibitors |
 
-The future graphical Settings frontend must reuse the shared settings operations with an appropriate graphical authorization adapter. The existing polkit form is not a Settings frontend. Conversely, the current TUI's doas/su path is intentional and is not routed through an invisible graphical password prompt.
+Graphical Settings uses the same validated operations as terminal Settings. Administrator commands use pkexec and the session polkit agent. Terminal sessions retain the doas/su conversation on their controlling terminal.
 
 ## First boot and administrative access
 

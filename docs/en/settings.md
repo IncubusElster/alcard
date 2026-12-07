@@ -4,7 +4,7 @@
 
 > Scope: current source tree · Updated: 2026-12-05
 
-`alcard-settings` is the working Ratatui settings application. In the graphical application menu, **Settings** launches this same TUI through a `Terminal=true` desktop entry and Foot. A separate graphical Settings frontend is planned; the existing polkit window is an authentication agent, not that application.
+Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. The application uses the Shell theme, pixel font and selection highlight. Enter/4 opens a row, F/X moves the selection, Tab/6 refreshes a list and Escape returns to the previous page.
 
 ```sh
 alcard-settings
@@ -134,7 +134,7 @@ Appearance and Shell policy settings are stored in `$XDG_CONFIG_HOME/alcard/shel
 
 System mutations use the root-only `alcard-setupd --setting KEY VALUE` allowlist. This path cannot perform firstboot account provisioning. The TUI temporarily leaves alternate-screen/raw mode for doas or su; NetworkManager operations similarly request elevation when its reported permissions require it. Permission to perform an operation is still enforced by the target backend. User-controlled values are separate arguments; the fixed su wrapper preserves argument boundaries.
 
-The shared core currently exposes a terminal command adapter. A future GUI must add an appropriate graphical authorization adapter around the same operations, using the existing polkit infrastructure. It must not duplicate the settings rules or run the TUI as its business backend. [Security](security.md) describes the process boundaries.
+Both frontends use the same settings browser and validated operations. Graphical administrator actions request authorization through the session polkit agent. [Security](security.md)
 
 ## Source and verification
 

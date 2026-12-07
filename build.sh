@@ -38,7 +38,7 @@ Commands:
   shell-apk-check   Check native Shell, agent, locker and session APK prerequisites
   meshterm-apk      Build the Cardputer Zero MeshTerm APK
   camera-apk        Build the standalone camera APK
-  shell-apks        Build signed Shell, camera, agent, locker and desktop-shell APKs
+  shell-apks        Build signed Shell, GUI Settings, camera, agent, locker and session APKs
   shell-install-verify Install signed session APKs in a disposable Alpine rootfs
   bsp-check         Check dependency-only BSP metapackage build prerequisites
   keys              Build signed alcard-keys APK

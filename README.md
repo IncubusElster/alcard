@@ -20,11 +20,11 @@ Build the Atomic card for standard v5 with `bash build.sh image-atomic-v5`. Use 
 - Cardputer Zero board profiles, keyboard data, Alcard Pixel fonts and signed APK/image build tooling.
 - Automatic growth of the persistent ROOT partition/filesystem to the card size, a 4 GiB swap file after expansion and an installed hardware diagnostics command.
 
-The user interface currently supports English, Russian and Spanish. MeshTerm 1.0.2 uses English. This documentation has an English primary edition and a maintained Russian translation. The standalone graphical Settings application remains planned; the desktop Settings entry currently opens the same TUI in a terminal.
+The user interface currently supports English, Russian and Spanish. MeshTerm 1.0.2 uses English. This documentation has an English primary edition and a maintained Russian translation. The desktop entry launches `alcard-settings-gui`.
 
 ## Atomic on standard v5
 
-The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up the account, language, keyboard, network and clock. The installed Settings application opens in Foot. Serial login remains available for recovery.
+The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up the account, language, keyboard, network and clock. Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. Serial login remains available for recovery.
 Details: [installation and first boot](docs/en/installation.md), [desktop controls](docs/en/desktop.md), [settings](docs/en/settings.md), [authentication and recovery](docs/en/security.md).
 
 ## Start here

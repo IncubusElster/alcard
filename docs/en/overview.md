@@ -10,7 +10,7 @@ Alcard is a compact Alpine Linux distribution and desktop environment for the **
 
 ## Installation
 
-The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up the account, language, keyboard, network and clock. The installed Settings application opens in Foot. Serial login remains available for recovery.
+The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up the account, language, keyboard, network and clock. The desktop menu launches Settings below the Shell status bar. Serial login remains available for recovery.
 ## Current implementation
 
 | Area | Implemented state | Acceptance boundary |
@@ -24,9 +24,9 @@ The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up 
 | Display, audio and power | Idle lock/output power, brightness controls, PipeWire/WirePlumber volume/mute, sleep coordination and battery policy | Real isolated audio/compositor tests are distinguished from simulated sysfs/login1 and physical power operations |
 | Images and updates | Persistent ext4 ROOT and one FAT boot partition; signed local APK output | Experimental APK and Atomic channel available. Fresh-card enrollment, automatic BOOT activation/rollback and physical image acceptance remain open |
 | Handheld applications | Camera and the MeshTerm terminal launcher | Physical v5 camera and LoRa-1262 checks are described in [hardware](hardware.md). |
-| GUI Settings | Planned separate graphical application using the same operations as TUI | Not implemented; Shell quick settings are a different existing interface |
+| GUI Settings | Wayland window using the shared settings browser, Shell theme and softkeys | Physical acceptance of the graphical frontend on standard v5 is pending |
 
-The settings sections are System, Language and keyboard, Date and time, Network, Bluetooth, Display and power, Sound, and Appearance. The menu entry currently opens the Ratatui application in a terminal. See [Settings and Hello](settings.md), [desktop behavior](desktop.md) and [power and audio](power-audio.md).
+The settings sections are System, Language and keyboard, Date and time, Network, Bluetooth, Display and power, Sound, and Appearance. The menu launches graphical Settings. See [Settings and Hello](settings.md), [desktop behavior](desktop.md) and [power and audio](power-audio.md).
 
 ## Verification scope
 

@@ -108,11 +108,11 @@ Run a bounded acceptance pass on the final SHA and actual APKs after relevant fi
 
 ## 3. Prepare the next graphical application
 
-The next application is **GUI Settings**, separate from Shell quick settings and from the terminal frontend. Keep `alcard-settings --hello` as the first-run entry point; a new GUI must not overwrite the existing binary owned by `alcard-hello`.
+Graphical Settings uses a dedicated Wayland executable and shares navigation and operations with the existing Settings frontend. First boot still enters through `alcard-settings --hello`.
 
-1. Define the GUI executable/package and launch behavior, while preserving all three installation modes.
-2. Give shared operations an explicit result/error/cancellation contract and authorization requirement. Retain the TUI doas/su adapter and connect GUI operations to the existing polkit path; do not copy the terminal application's business logic into the GUI.
-3. Implement and accept the GUI with the same settings semantics, including audio-device selection and service-unavailable states. Keep Console free of GUI dependencies.
+- [x] Package `alcard-settings-gui` with the Shell session and launch it from the Settings menu entry.
+- [x] Share navigation, validation and cancellation with the terminal frontend. Graphical administrator operations invoke the session polkit agent.
+- [ ] Verify navigation, service errors, audio-device selection and an authorized change on the physical Cardputer.
 
 Reuse the common `alcard_l10n::Locale` and settings operations. Keep feature-specific translations with their owning UI, preserve EN/RU/ES and small-screen label constraints, and follow the existing [module responsibilities](overview.md#rust-implementation-map). Independent authentication/lock processes and the five intentional lockfiles remain architecture boundaries.
 

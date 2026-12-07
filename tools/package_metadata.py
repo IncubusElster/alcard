@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
     "base": ("alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console"),
     "graphical": ("alcard-fonts-gui",),
-    "shell": ("alcard-meshterm", "alcard-camera", "alcard-shell", "alcard-polkit-agent", "alcard-lock", "alcard-desktop-shell"),
+    "shell": ("alcard-settings-gui", "alcard-meshterm", "alcard-camera", "alcard-shell", "alcard-polkit-agent", "alcard-lock", "alcard-desktop-shell"),
     "session-roots": ("alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console",
                       "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"),
 }
@@ -28,7 +28,7 @@ GROUPS = {
 # its lock would leave a package without a recipe.
 APORTS_PACKAGES = frozenset((
     "alcairn-atomic-init", "alcard-camera", "alcard-desktop-shell", "alcard-hello", "alcard-keys", "alcard-lock",
-    "alcard-polkit-agent", "alcard-shell", "apk-ostree", "apk-ostree-oci",
+    "alcard-polkit-agent", "alcard-settings-gui", "alcard-shell", "apk-ostree", "apk-ostree-oci",
 ))
 GROUPS["user"] = GROUPS["base"] + GROUPS["graphical"] + GROUPS["shell"]
 
