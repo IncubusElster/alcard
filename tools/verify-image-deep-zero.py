@@ -18,6 +18,7 @@ import sys
 import tempfile
 import uuid
 
+import alcairn_base
 from package_metadata import Catalog, GROUPS
 from image_identity import boot_files, SSH_CONFIG, public_key, validate_root
 
@@ -700,6 +701,10 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
     ensure(identity.get("edition") == "atomic" and identity.get("variant") == "normal",
            "Expected a normal Atomic image")
     ensure(json.loads(fs.text("/boot/alcard-image.json")) == identity, "Atomic identity mismatch")
+    base = alcairn_base.load() if "alcairn_base_revision" in identity else None
+    if base:
+        ensure(identity["alcairn_base_revision"] == base["revision"],
+               "Unexpected Alcairn base revision")
     required = {"alcard-keys", "apk-ostree", "apk-ostree-oci", "alcard-hello", "alcard-board-zero-v5"}
     versions = CATALOG.versions(required)
     if "alcairn_aports_revision" in identity:
@@ -731,7 +736,13 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
         ensure(fs.lstat(target + "/etc/runlevels/default/sshd", required=False) is None,
                "SSH already enabled in factory checkout")
         if row["role"] == "0":
-            ensure("alcard-keys" in fs.text(target + "/etc/apk/world").splitlines(),
+            world = set(fs.text(target + "/etc/apk/world").splitlines())
+            if base:
+                profile = base["profile"]
+                expected = {*profile["bootstrap"], *profile["system"],
+                            *(CATALOG[name].pin for name in profile["deployment"])}
+                ensure(expected <= world, f"Missing shared Atomic roots: {sorted(expected - world)}")
+            ensure("alcard-keys" in world,
                    "Missing alcard-keys in active Atomic APK world")
             verify_release_keys(fs, target + "/etc")
             for name in ("openssh", "openssh-client-default", "openssh-sftp-server", "openssh-server", "openssh-server-common-openrc", "flatpak"):

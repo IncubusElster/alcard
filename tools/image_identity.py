@@ -15,6 +15,7 @@ import re
 import struct
 import subprocess
 
+import alcairn_base
 from package_metadata import Catalog, GROUPS, literal
 
 BOOT_FILES = (
@@ -268,6 +269,7 @@ def main():
                 result["profiles"] = {row["profile"]: row["commit"] for row in csv.DictReader(stream, delimiter="\t")}
             result["factory_key_sha256"] = checksum(args.roles.with_name("factory.pub"))
             result["edition"] = "atomic"
+            result["alcairn_base_revision"] = alcairn_base.load(args.root)["revision"]
             result["boot_sha256"]["cmdline-recovery.txt"] = checksum(args.boot / "cmdline-recovery.txt")
         payload = json.dumps(result, indent=2, sort_keys=True) + "\n"
         args.output.write_text(payload)

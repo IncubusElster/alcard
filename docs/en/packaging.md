@@ -33,6 +33,19 @@ Both apk-ostree packages use the same pinned project commit. The OCI recipe also
 
 The `alcard-session` repository owns the labwc session, its supervisors, portal configuration and `alcard-filechooser`. Its recipe builds the chooser against its pinned `alcairn-libs` submodule. Set `ALCARD_SESSION_SOURCE` in the builder to use a separate local checkout for that repository. Alcard retains the matching source snapshot for integrated workspace tests and the files also consumed by Graphics Minimal. Update the snapshot and `workspace.metadata.alcard-session.revision` together when changing the owner revision.
 
+## Shared Atomic base
+
+Alcairn owns the Alpine series, APK roots and common OpenRC runlevels in `profiles/atomic-base.json`. Alcard stores an offline copy with its source commit in the [base lock](../../packaging/alcairn-base.lock.json). The Cardputer builder adds the board and kernel pins, bootloader, release keys, keyboard and graphical session. It installs Alpine first so package scripts can create service accounts, then installs the system and board packages, then the pinned deployment tools. The Atomic image manifest records `alcairn_base_revision`. Each newly composed OSTree commit records the same value in `org.alcairn.base-revision`.
+
+To update the base, set `ALCAIRN_SOURCE` to its Git checkout and `revision` to the reviewed full commit ID. Generate a temporary lock and install it only after successful export.
+
+```sh
+lock=$(mktemp)
+python3 tools/alcairn_base.py lock "$ALCAIRN_SOURCE" "$revision" > "$lock" &&
+    cp "$lock" packaging/alcairn-base.lock.json
+rm -f "$lock"
+```
+
 ## Independent APK repository
 
 The [alcairn-aports revision](../../packaging/alcairn-aports.rev) pins the application, desktop session, key and deployment recipes. Set `ALCAIRN_SOURCE_DIR` inside the builder to the directory containing the project repositories (default: siblings of Alcard). Use the names `alcairn-aports`, `alcard-session`, `alcairn-libs`, `alcard-settings`, `alcard-camera`, `alcard-shell`, `alcard-lock`, `alcard-polkit-agent` and `apk-ostree`. A worker opens only the repositories needed for the selected package. It exports the pinned Git objects into a fresh directory, compares recipe metadata with the lock, verifies source SHA-512 and the library gitlink, then invokes abuild. For a separate recipe checkout set `ALCARD_APORTS_SOURCE`. To fetch missing commits from Git, set `ALCAIRN_GIT_BASE` to the parent URL serving `<name>.git`. Manual acceptance uses the GitHub repository owner by default or the repository variable of the same name. The pinned commits must be available there.

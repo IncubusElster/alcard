@@ -394,6 +394,7 @@ class ReceiptTests(unittest.TestCase):
         self.write(self.repo / "rust/app.rs", "fn main() {}\n")
         tool = Path(__file__).resolve().parents[2] / "tools/package_metadata.py"
         self.write(self.repo / "tools/package_metadata.py", tool.read_text())
+        self.write(self.repo / "tools/alcairn_base.py", tool.with_name("alcairn_base.py").read_text())
         shutil.copytree(tool.parents[1] / "packaging", self.repo / "packaging")
         self.git("add", "--all")
         self.git("commit", "-q", "-m", "Synthetic receipt inputs")

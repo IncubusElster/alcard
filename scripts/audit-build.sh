@@ -27,8 +27,16 @@ import ast, json, pathlib, re, sys
 import xml.etree.ElementTree as ET
 root = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(root / "tools"))
+import alcairn_base
 from package_metadata import Catalog, GROUPS
 catalog = Catalog(root)
+base = alcairn_base.load(root)["profile"]
+roots = {name for phase in alcairn_base.PHASES for name in base[phase]}
+if roots & ({"linux-rpi", "raspberrypi-bootloader", "greetd", "labwc"} | set(GROUPS["user"])) or any(
+        name.startswith("alcard-") for name in roots):
+    raise SystemExit("Cardputer or session package in the shared Atomic base")
+if not {"apk-ostree", "apk-ostree-oci"} <= set(base["deployment"]) <= catalog.aports.keys():
+    raise SystemExit("Atomic deployment roots must resolve from the pinned APK catalog")
 for path in (list(root.glob("tools/**/*.py")) + list(root.glob("scripts/**/*.py"))
              + list(root.glob("keyboard-zero/*.py"))):
     ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

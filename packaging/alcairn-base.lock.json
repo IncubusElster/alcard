@@ -1,0 +1,63 @@
+{
+  "revision": "8cce3cb355b43e072e873397c7b8889eefe1bd7f",
+  "profile": {
+    "alpine_series": "3.25",
+    "bootstrap": [
+      "alpine-base"
+    ],
+    "system": [
+      "e2fsprogs",
+      "kmod",
+      "util-linux",
+      "eudev",
+      "eudev-openrc",
+      "udev-init-scripts-openrc"
+    ],
+    "deployment": [
+      "apk-ostree",
+      "apk-ostree-oci"
+    ],
+    "runlevels": {
+      "sysinit": [
+        "devfs",
+        "udev",
+        "udev-trigger",
+        "udev-settle"
+      ],
+      "boot": [
+        "modules",
+        "fsck",
+        "root",
+        "localmount"
+      ],
+      "default": [
+        "udev-postmount",
+        "cgroups",
+        "dbus"
+      ],
+      "shutdown": [
+        "mount-ro",
+        "killprocs"
+      ]
+    },
+    "deployment_runlevels": {
+      "boot": [
+        "apk-ostree-finalize"
+      ],
+      "default": [
+        "crond",
+        "apk-ostreed"
+      ]
+    },
+    "optional_runlevels": {
+      "sysinit": [
+        "dmesg"
+      ],
+      "boot": [
+        "sysctl",
+        "hostname",
+        "bootmisc"
+      ]
+    }
+  }
+}

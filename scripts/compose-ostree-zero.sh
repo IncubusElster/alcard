@@ -83,6 +83,8 @@ if "$profiles"; then
 else
     sign=()
 fi
+base_revision=$(alcard_package alcairn-base revision)
+base_metadata="--add-metadata-string=org.alcairn.base-revision=$base_revision"
 reserve_binding=()
 active_binding=()
 if "$profiles"; then
@@ -113,11 +115,11 @@ if [[ -n "$previous" ]]; then
     reserve=$(prior_commit alcard-shell)
 else
     write_release "$tree/usr/lib/os-release" "$reserve_version"
-    reserve=$("${store[@]}" commit --branch="$reserve_ref" "${sign[@]}" "${reserve_binding[@]}" \
+    reserve=$("${store[@]}" commit "$base_metadata" --branch="$reserve_ref" "${sign[@]}" "${reserve_binding[@]}" \
         --subject="Alcard $reserve_version" --add-metadata-string="version=$reserve_version" --tree="dir=$tree")
 fi
 write_release "$tree/usr/lib/os-release" "$active_version"
-active=$("${store[@]}" commit --branch="$active_ref" "${sign[@]}" "${active_binding[@]}" --parent="$reserve" \
+active=$("${store[@]}" commit "$base_metadata" --branch="$active_ref" "${sign[@]}" "${active_binding[@]}" --parent="$reserve" \
     --subject="Alcard $active_version" --add-metadata-string="version=$active_version" --tree="dir=$tree")
 if "$profiles"; then
     "${store[@]}" refs --create=alcard/v5/0 "$active"
@@ -173,7 +175,7 @@ if "$profiles"; then
             prior=$(prior_commit "$profile")
             parent=(--parent="$prior")
         fi
-        commit=$("${store[@]}" commit --branch="releases/v5/$profile" "${parent[@]}" "${sign[@]}" \
+        commit=$("${store[@]}" commit "$base_metadata" --branch="releases/v5/$profile" "${parent[@]}" "${sign[@]}" \
             --add-metadata-string="version=$active_version" --subject="Alcard $profile $active_version" \
             --tree="dir=$reduced")
         printf '%s\t%s\n' "$profile" "$commit" >> "$output/profiles.tsv"

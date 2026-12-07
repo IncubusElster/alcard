@@ -77,10 +77,16 @@ alcard_package_array ALL_APKS filename alcard-bootctl alcard-keys alcard-kmods-r
 alcard_package_array SESSION_PINS pin --group session-roots
 BOARD_PIN="$(alcard_package pin "$board")"
 IMAGE_VERSION="$(alcard_package pkgver "$board")"
+alcard_package_array bootstrap alcairn-base bootstrap
+alcard_package_array system_packages alcairn-base system
+alpine_series=$(alcard_package alcairn-base alpine_series)
+cardputer_packages=("linux-rpi=$KERNEL_VERSION" raspberrypi-bootloader alcard-bootctl alcard-keys
+                    "$BOARD_PIN" "${SESSION_PINS[@]}" greetd greetd-agreety)
 atomic_pins=()
 if "$atomic_tree"; then
-    alcard_package_array atomic_pins pin apk-ostree apk-ostree-oci
-    for package in apk-ostree apk-ostree-oci; do
+    alcard_package_array deployment alcairn-base deployment
+    alcard_package_array atomic_pins pin "${deployment[@]}"
+    for package in "${deployment[@]}"; do
         ALL_APKS+=("$(alcard_package filename "$package")")
     done
 fi
@@ -109,7 +115,7 @@ mkdir -p "$SYSROOT/usr/lib"
 ln -s usr/lib "$SYSROOT/lib"
 # --keys-dir selects builder trust for these transactions. The target receives
 # its own release anchors from alpine-keys and alcard-keys.
-alpine_base=${ALCARD_ALPINE_REPOSITORY_BASE:-https://dl-cdn.alpinelinux.org/alpine/v3.25}
+alpine_base=${ALCARD_ALPINE_REPOSITORY_BASE:-https://dl-cdn.alpinelinux.org/alpine/v$alpine_series}
 cat > "$WORK/repositories" <<EOF
 ${alpine_base%/}/main
 ${alpine_base%/}/community
@@ -122,13 +128,10 @@ EOF
 # installed account databases and applet links to create their service users.
 apk --root "$SYSROOT" --arch aarch64 \
   --keys-dir /etc/apk/keys --repositories-file "$WORK/repositories" \
-  add --initdb alpine-base || die 'Base system APK install failed'
+  add --initdb "${bootstrap[@]}" || die 'Base system APK install failed'
 apk --root "$SYSROOT" --arch aarch64 \
   --keys-dir /etc/apk/keys --repositories-file "$WORK/repositories" \
-  add "linux-rpi=$KERNEL_VERSION" raspberrypi-bootloader \
-  alcard-bootctl alcard-keys "$BOARD_PIN" "${SESSION_PINS[@]}" \
-  e2fsprogs kmod util-linux eudev eudev-openrc udev-init-scripts-openrc \
-  greetd greetd-agreety ||
+  add "${system_packages[@]}" "${cardputer_packages[@]}" ||
   die 'Real sys-mode apk installation failed'
 if "$atomic_tree"; then
     apk --root "$SYSROOT" --arch aarch64 --keys-dir /etc/apk/keys \
@@ -163,9 +166,9 @@ if [[ "$1" == build ]]; then
     [[ "$ROOT_MIB" =~ ^[0-9]+$ && "$ROOT_MIB" -ge 1024 ]] ||
         die "ALCARD_ROOT_MIB must be an integer >=1024 for full images"
 fi
-cat > "$SYSROOT/etc/apk/repositories" <<'EOF'
-https://dl-cdn.alpinelinux.org/alpine/v3.25/main
-https://dl-cdn.alpinelinux.org/alpine/v3.25/community
+cat > "$SYSROOT/etc/apk/repositories" <<EOF
+https://dl-cdn.alpinelinux.org/alpine/v$alpine_series/main
+https://dl-cdn.alpinelinux.org/alpine/v$alpine_series/community
 # Enroll the experimental Alcard repository separately.
 EOF
 # Keep all roots recorded by APK, including keys and Atomic packages. Only
@@ -210,56 +213,11 @@ PY
 
 
 
-# A fresh apk --root install provides init scripts but does not populate
-# runlevels as Alpine setup scripts normally would. Configure the TARGET
-# OpenRC runlevels, without starting any service or touching host OpenRC.
-python3 - "$SYSROOT" <<'PY'
-from pathlib import Path
-import posixpath
-import sys
-
-root = Path(sys.argv[1])
-# Only the board's essential boot services are mandatory; Alpine releases
-# can relocate or omit other init scripts. Preserve whichever optional
-# services are actually installed.
-required = {
-    "sysinit": ("devfs",),
-    "boot": ("modules", "fsck", "root", "localmount", "alcard-growroot", "alcard-swap"),
-    "shutdown": ("mount-ro", "killprocs"),
-}
-optional = {
-    "sysinit": ("dmesg",),
-    "boot": ("sysctl", "hostname", "bootmisc"),
-}
-services = {level: [(name, True) for name in names]
-            for level, names in required.items()}
-for level, names in optional.items():
-    services.setdefault(level, []).extend((name, False) for name in names)
-for level, names in services.items():
-    level_dir = root / "etc/runlevels" / level
-    level_dir.mkdir(parents=True, exist_ok=True)
-    for name, mandatory in names:
-        service = root / "etc/init.d" / name
-        if not service.is_file():
-            if mandatory:
-                raise SystemExit(f"Required OpenRC init script missing: {service}")
-            continue
-        link = level_dir / name
-        target = "../../init.d/" + name
-        if link.is_symlink():
-            actual = posixpath.normpath(
-                posixpath.join("/etc/runlevels/" + level, link.readlink())
-            )
-            if actual != "/etc/init.d/" + name:
-                raise SystemExit(f"Unexpected OpenRC service link: {link} -> {link.readlink()}")
-        elif link.exists():
-            raise SystemExit(f"Refusing to overwrite non-symlink OpenRC service: {link}")
-        else:
-            link.symlink_to(target)
-        print(f"==> Enable OpenRC: {name} in {level}")
-PY
-# Device management belongs to the common image base and survives Console.
-# Graphical logins use this same eudev/cgroups/elogind setup as the VM gate.
+# The base owns Alpine runlevels. Cardputer adds its storage services and login policy.
+base_options=()
+"$atomic_tree" || base_options+=(--system-only)
+python3 "$ROOT/tools/alcairn_base.py" configure "$SYSROOT" "${base_options[@]}" \
+    --boot-service alcard-growroot --boot-service alcard-swap
 python3 "$ROOT/tools/configure-session-services.py" "$SYSROOT"
 [[ -x "$SYSROOT/usr/libexec/alcard/wayland-session" &&
    -s "$SYSROOT/etc/alcard/foot.ini" ]] ||
@@ -280,11 +238,6 @@ python3 "$ROOT/tools/image_identity.py" credentials "${CREDENTIAL_ARGS[@]}"
 
 initfs_args=()
 if "$atomic_tree"; then
-    if [[ ! -e "$SYSROOT/etc/runlevels/default/crond" && ! -L "$SYSROOT/etc/runlevels/default/crond" ]]; then
-        ln -s /etc/init.d/crond "$SYSROOT/etc/runlevels/default/crond"
-    fi
-    ln -s /etc/init.d/apk-ostreed "$SYSROOT/etc/runlevels/default/apk-ostreed"
-    ln -s /etc/init.d/apk-ostree-finalize "$SYSROOT/etc/runlevels/boot/apk-ostree-finalize"
     # The initramfs mounts the physical root and prepare-root supplies the deployment mounts.
     printf '# OSTree deployment mounts are prepared by the initramfs.\n' > "$SYSROOT/etc/fstab"
     patch --fuzz=0 -o "$WORK/ostree-init" "$SYSROOT/usr/share/mkinitfs/initramfs-init" \

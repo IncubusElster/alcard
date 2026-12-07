@@ -13,6 +13,8 @@ from pathlib import Path
 import re
 import sys
 
+import alcairn_base
+
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
@@ -177,6 +179,8 @@ def main():
         command = commands.add_parser(name)
         command.add_argument("packages", nargs="*")
         command.add_argument("--group", choices=sorted(GROUPS))
+    base = commands.add_parser("alcairn-base", help="Read the pinned architecture-independent base")
+    base.add_argument("field", choices=(*alcairn_base.PHASES, "alpine_series", "revision"))
     archives = commands.add_parser("check-archives", help="Verify exact APK filenames in a CI artifact")
     archives.add_argument("group", choices=sorted(GROUPS))
     archives.add_argument("directory", type=Path)
@@ -204,6 +208,10 @@ def main():
                                  f"unexpected {sorted(actual - expected)}")
         elif args.command == "aports-filenames":
             print("\n".join(catalog[n].filename for n in catalog.aports))
+        elif args.command == "alcairn-base":
+            lock = alcairn_base.load(Path(args.root))
+            value = lock["revision"] if args.field == "revision" else lock["profile"][args.field]
+            print(value if args.field == "alpine_series" else "\n".join(value))
         elif args.command == "group":
             print("\n".join(GROUPS[args.name]))
         elif args.command == "kernel-version":
