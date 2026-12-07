@@ -146,7 +146,26 @@ pub fn run(args: &[String]) -> Result<()> {
     {
         return Err("commit version differs from the deployed os-release".into());
     }
-    let channels = publish_channels(branch, &alpine, release)?;
+    let descriptor = crate::target::from_commit(&repo, &checksum)?;
+    let channels = if let Some(target) = &descriptor {
+        let (prefix, profile) = target
+            .factory_ref
+            .rsplit_once('/')
+            .ok_or("invalid target factory ref")?;
+        let (series, _) = alpine.rsplit_once('.').ok_or("invalid Alpine series")?;
+        let canonical = format!("{prefix}/alpine-{series}/{profile}");
+        if branch != &canonical && branch != &target.factory_ref {
+            return Err("publisher ref does not belong to the committed target".into());
+        }
+        target
+            .channels
+            .iter()
+            .filter(|(name, _)| crate::transaction::channel_accepts(name, release))
+            .map(|(_, channel)| channel.branch.clone())
+            .collect()
+    } else {
+        publish_channels(branch, &alpine, release)?
+    };
     // Serialize the canonical ref and its channel tips in this staging repository.
     let guard = std::fs::File::open(repository)?;
     guard.try_lock()?;
@@ -216,8 +235,18 @@ pub fn run(args: &[String]) -> Result<()> {
         "--sign-type=ed25519".into(),
         key,
     ];
+    if let Some(target) = &descriptor {
+        let release = ostree(&[&repo, "cat", &checksum, "/usr/lib/os-release"])?;
+        if !crate::target::os_matches(&release, &target.os_id) {
+            return Err("target and os-release disagree".into());
+        }
+        commit_args.push(format!(
+            "--add-metadata-string=org.alcairn.target={}",
+            target.name
+        ));
+    }
     for name in ostree(&[&repo, "show", "--list-metadata-keys", &checksum])?.lines() {
-        if name.starts_with("ostree.") {
+        if name.starts_with("ostree.") || (descriptor.is_some() && name == "org.alcairn.target") {
             continue;
         }
         let value = ostree(&[

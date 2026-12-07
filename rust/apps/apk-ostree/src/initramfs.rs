@@ -137,8 +137,15 @@ impl Settings {
                 ),
             )?;
             let init = work.join("init");
-            let patch_path = work.join("init.patch");
-            fs::write(&patch_path, include_bytes!("../data/initramfs-init.patch"))?;
+            let policy = tree.join("usr/lib/apk-ostree/initramfs-init.patch");
+            // A pre-policy deployment must regenerate its original boot behavior.
+            let patch_path = if policy.try_exists()? {
+                policy
+            } else {
+                let legacy = work.join("init.patch");
+                fs::write(&legacy, include_bytes!("../data/initramfs-init.patch"))?;
+                legacy
+            };
             let patch = Command::new("/usr/bin/patch")
                 .args(["--batch", "--fuzz=0", "-o"])
                 .arg(&init)

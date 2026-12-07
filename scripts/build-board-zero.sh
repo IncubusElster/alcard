@@ -20,9 +20,7 @@ check_env() {
     [[ "$(apk --print-arch)" == aarch64 ]] || fail 'Requires Alpine aarch64 Distrobox'
     [[ "$(id -u)" != 0 ]] || fail 'Use unprivileged user'
     for cmd in abuild python3 apk sed tar gzip; do command -v "$cmd" >/dev/null || fail "Missing $cmd"; done
-    if [[ "$profile" == v5 ]]; then
-        command -v mkimage >/dev/null || fail 'Install u-boot-tools in the Alpine builder'
-    fi
+    command -v mkimage >/dev/null || fail 'Install u-boot-tools in the Alpine builder'
     apk info -e alpine-sdk >/dev/null 2>&1 || fail 'Missing alpine-sdk'
     [[ -s "$RECIPE" && -s "$ROOT/board/cardputer-zero/boot/$config" ]] ||
         fail "Missing board profile input for $pkg"
@@ -42,21 +40,20 @@ build() {
     local files="$WORK/inputs"
     mkdir "$files"
     cp "$ROOT/board/cardputer-zero/boot/$config" "$files/alcard.cfg"
-    local inputs=(alcard.cfg)
-    if [[ "$profile" == v5 ]]; then
-        sed "s/@KERNEL_ABI@/$(alcard_package kernel-abi)/g" \
-            "$ROOT/board/cardputer-zero/boot/boot.cmd.in" > "$files/boot.cmd"
-        local panel="$files/cardputerzero,st7789v.bin"
-        local menu="$ROOT/board/cardputer-zero/boot/menu"
-        python3 "$ROOT/tools/mipi-dbi-firmware.py" build \
-            "$ROOT/board/cardputer-zero/firmware/st7789v3.toml" "$panel"
-        python3 "$menu/assets.py" "$ROOT/fonts/alcard-pixel/source/AlcardPixel-Regular.hex" \
-            "$panel" "$files/assets.h"
-        cp "$menu"/{menu.c,menu.ld} "$files/"
-        cp "$ROOT/licenses"/{UNSCII-CC0-notice.txt,CC0-1.0.txt,GPL-2.0.txt} "$files/"
-        cp "$ROOT/board/cardputer-zero/firmware/st7789v3.toml" "$files/"
-        inputs+=(boot.cmd menu.c menu.ld assets.h UNSCII-CC0-notice.txt CC0-1.0.txt GPL-2.0.txt st7789v3.toml)
-    fi
+    cp "$ROOT/board/cardputer-zero/targets/alcairn-alcard-$profile.json" "$files/target.json"
+    local inputs=(alcard.cfg target.json)
+    sed "s/@KERNEL_ABI@/$(alcard_package kernel-abi)/g" \
+        "$ROOT/board/cardputer-zero/boot/boot.cmd.in" > "$files/boot.cmd"
+    local panel="$files/cardputerzero,st7789v.bin"
+    local menu="$ROOT/board/cardputer-zero/boot/menu"
+    python3 "$ROOT/tools/mipi-dbi-firmware.py" build \
+        "$ROOT/board/cardputer-zero/firmware/st7789v3.toml" "$panel"
+    python3 "$menu/assets.py" "$ROOT/fonts/alcard-pixel/source/AlcardPixel-Regular.hex" \
+        "$panel" "$files/assets.h"
+    cp "$menu"/{menu.c,menu.ld,package.sh} "$files/"
+    cp "$ROOT/licenses"/{UNSCII-CC0-notice.txt,CC0-1.0.txt,GPL-2.0.txt} "$files/"
+    cp "$ROOT/board/cardputer-zero/firmware/st7789v3.toml" "$files/"
+    inputs+=(boot.cmd menu.c menu.ld package.sh assets.h UNSCII-CC0-notice.txt CC0-1.0.txt GPL-2.0.txt st7789v3.toml)
     tar -C "$files" --format=ustar --owner=0 --group=0 --mtime=@0 --mode=0644 \
         --transform="s|^|$pkg-$ver/|" -cf - "${inputs[@]}" | gzip -n > "$WORK/$pkg-$ver.tar.gz"
     rm -r -- "$files"

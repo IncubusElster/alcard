@@ -57,7 +57,7 @@ def test(image, work, enroll_rc=False, interrupt_from=None):
     ops = [f"mkdir {upper_parent}", f"set_inode_field {upper_parent} mode 040700", f"mkdir {dest}"]
     ops.extend([f'write "{inittab}" {dest}/inittab', f'write "{fixture}" {dest}/alcard-image-probe'])
     if enroll_rc:
-        ops.append(f'write "{tools.parent / "packaging/apk/apk-ostree/alcard-enroll-rc"}" {dest}/alcard-enroll-rc')
+        ops.append(f'write "{tools.parent / "packaging/apk/alcard-keys/alcard-enroll-rc"}" {dest}/alcard-enroll-rc')
     if interrupt_from:
         ops.append(f'write "{tools / "fixtures/image-upgrade-retry.py"}" {dest}/alcard-upgrade-check.py')
         ops.append(f'write "{tools.parent / "packaging/apk/alcard-keys/alcard-rc.pub"}" {dest}/alcard-probe-rc.pub')

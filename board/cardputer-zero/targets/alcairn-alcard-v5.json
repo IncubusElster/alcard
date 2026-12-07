@@ -1,0 +1,29 @@
+{
+  "name": "alcairn-alcard-v5",
+  "architecture": "aarch64",
+  "os_id": "alcard",
+  "stateroot": "alcard",
+  "board": "alcard-board-zero-v5",
+  "desktop": "alcard-shell",
+  "boot": "uboot",
+  "recovery": "fat-recovery",
+  "remote": "alcard-rc",
+  "key": "/etc/apk-ostree/keys/alcard-rc.pub",
+  "factory_ref": "releases/v5/alcard-shell",
+  "history_url": "https://alcard.166-1-227-122.sslip.io/ostree/v5/",
+  "apk_url": "https://alcard.166-1-227-122.sslip.io/apk/v3.25/alcard",
+  "channels": {
+    "dev": {
+      "branch": "releases/v5/channels/dev/alcard-shell",
+      "image": "registry:ghcr.io/incubuselster/alcairn-alcard-v5:dev"
+    },
+    "stable": {
+      "branch": "releases/v5/channels/stable/alcard-shell",
+      "image": "registry:ghcr.io/incubuselster/alcairn-alcard-v5:stable"
+    },
+    "3.25": {
+      "branch": "releases/v5/channels/3.25/alcard-shell",
+      "image": "registry:ghcr.io/incubuselster/alcairn-alcard-v5:3.25"
+    }
+  }
+}

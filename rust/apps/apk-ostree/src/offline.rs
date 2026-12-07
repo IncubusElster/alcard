@@ -59,9 +59,9 @@ pub fn enter(cmd: &str, args: &[String]) -> Result<()> {
     let default = status
         .deployments
         .iter()
-        .find(|d| d.default && d.stateroot == "alcard")
+        .find(|d| d.default && d.stateroot == crate::cli::stateroot())
         .ok_or("missing default Alcard deployment")?;
-    let state = root.join("ostree/deploy/alcard");
+    let state = root.join("ostree/deploy").join(cli::stateroot());
     let checkout = state
         .join(format!("deploy/{}.{}", default.checksum, default.serial))
         .canonicalize()?;
@@ -74,19 +74,6 @@ pub fn enter(cmd: &str, args: &[String]) -> Result<()> {
         return Err("invalid target vendor configuration".into());
     }
     let configuration = var.join("lib/alcard-etc");
-    for dir in [
-        &configuration,
-        &configuration.join("upper"),
-        &configuration.join("work"),
-    ] {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir)?;
-        if dir.canonicalize()? != *dir || dir.metadata()?.uid() != 0 {
-            return Err("invalid offline configuration store".into());
-        }
-    }
     let mut bubble = Command::new("/usr/bin/bwrap");
     bubble
         .args([
@@ -104,22 +91,39 @@ pub fn enter(cmd: &str, args: &[String]) -> Result<()> {
         .args(["/sysroot", "--bind"])
         .arg(&var)
         .args([
-            "/var",
-            "--tmpfs",
-            "/run",
-            "--tmpfs",
-            "/tmp",
-            "--dev",
-            "/dev",
-            "--proc",
-            "/proc",
-            "--overlay-src",
-        ])
-        .arg(vendor)
-        .arg("--overlay")
-        .arg(configuration.join("upper"))
-        .arg(configuration.join("work"))
-        .args(["/etc", "--dir", "/run/apk-ostree-offline", "--ro-bind"])
+            "/var", "--tmpfs", "/run", "--tmpfs", "/tmp", "--dev", "/dev", "--proc", "/proc",
+        ]);
+    let legacy = !checkout
+        .join("usr/lib/apk-ostree/initramfs-init.patch")
+        .try_exists()?
+        || ((configuration.try_exists()? || configuration.is_symlink())
+            && !vendor.join(".alcairn-deployment-etc").try_exists()?);
+    if legacy {
+        for dir in [
+            &configuration,
+            &configuration.join("upper"),
+            &configuration.join("work"),
+        ] {
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir)?;
+            if dir.canonicalize()? != *dir || dir.metadata()?.uid() != 0 {
+                return Err("invalid offline configuration store".into());
+            }
+        }
+        bubble
+            .arg("--overlay-src")
+            .arg(&vendor)
+            .arg("--overlay")
+            .arg(configuration.join("upper"))
+            .arg(configuration.join("work"))
+            .arg("/etc");
+    } else {
+        bubble.arg("--bind").arg(&vendor).arg("/etc");
+    }
+    bubble
+        .args(["--dir", "/run/apk-ostree-offline", "--ro-bind"])
         .arg(std::env::current_exe()?)
         .args([
             "/usr/bin/apk-ostree",
@@ -148,7 +152,13 @@ pub fn enter(cmd: &str, args: &[String]) -> Result<()> {
         }
     }
     let result = bubble
-        .args(["--", "/usr/bin/apk-ostree", cmd])
+        .args([
+            "--",
+            "/usr/bin/apk-ostree",
+            "--stateroot",
+            cli::stateroot(),
+            cmd,
+        ])
         .args(operands)
         .status()?;
     match result.code() {

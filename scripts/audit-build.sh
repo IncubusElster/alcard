@@ -27,6 +27,7 @@ import ast, json, pathlib, re, sys
 import xml.etree.ElementTree as ET
 root = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(root / "tools"))
+import re
 import alcairn_base
 from package_metadata import Catalog, GROUPS
 catalog = Catalog(root)
@@ -44,7 +45,7 @@ main = (root/"build.sh").read_text()
 for name in ("all-v5", "keyboard", "keyboard-check", "bootctl", "hello", "fonts", "fonts-gui", "qemu-hello",
              "shell-apk-check", "shell-apks", "shell-install-verify",
              "image-check-v5", "image-atomic-v5", "apk-ostree", "apk-ostree-oci"):
-    if f"{name})" not in main:
+    if not re.search(r"(?:^  |\|)" + re.escape(name) + r"(?:\||\))", main, re.M):
         raise SystemExit(f"Missing build command: {name}")
 required = [
     "tools/build-alcard-fonts.py", "tools/ensure-greetd-user.py",

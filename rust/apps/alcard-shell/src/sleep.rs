@@ -682,7 +682,8 @@ impl<'a> Budget<'a> {
         future: impl Future<Output = zbus::Result<T>>,
         mutating: bool,
     ) -> Result<T, Failure> {
-        self.check(false)?;
+        // The suspend caller has already moved the intent across its dispatch gate.
+        self.check(mutating)?;
         let runtime = zruntime::SharedRuntime::current().map_err(|_| Failure::Unavailable)?;
         future::or(
             async {

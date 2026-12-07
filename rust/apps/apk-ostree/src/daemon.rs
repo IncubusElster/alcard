@@ -432,8 +432,8 @@ impl Service {
         #[zbus(header)] header: Header<'_>,
     ) -> fdo::Result<String> {
         authorize(conn, &header).await?;
-        let out = Command::new("/usr/bin/alcard-bootctl")
-            .args(["status", "--json"])
+        let out = Command::new("/usr/libexec/apk-ostree/platform-boot")
+            .arg("status")
             .current_dir("/")
             .output()
             .map_err(failure)?;
@@ -451,7 +451,7 @@ impl Service {
             st.transaction =
                 transaction_summary(&serde_json::from_str(&self.progress()?).map_err(failure)?);
         }
-        serde_json::to_string(&st).map_err(failure)
+        serde_json::to_string(&st.json().map_err(failure)?).map_err(failure)
     }
 
     async fn start(

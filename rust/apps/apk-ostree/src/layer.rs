@@ -423,7 +423,9 @@ impl Requests {
         }
         let lower = work.join("lower");
         let alias = physical
-            .join("ostree/deploy/alcard/var")
+            .join("ostree/deploy")
+            .join(crate::cli::stateroot())
+            .join("var")
             .join(lower.strip_prefix("/var")?);
         let src_meta = work.metadata()?;
         let alias_meta = alias.parent().unwrap().metadata()?;
@@ -674,7 +676,7 @@ pub fn run(action: &str, args: &[String]) -> Result<()> {
     let default = status
         .deployments
         .iter()
-        .find(|d| d.default && d.stateroot == "alcard")
+        .find(|d| d.default && d.stateroot == crate::cli::stateroot())
         .ok_or("missing default Alcard deployment")?;
     let old = Requests::load(default)?;
     let mut next = old.clone();

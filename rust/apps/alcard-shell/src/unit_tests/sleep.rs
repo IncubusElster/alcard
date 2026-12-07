@@ -704,6 +704,12 @@ fn uncertain_rpc_timeout_keeps_the_dispatched_intent_and_read_deadline_is_distin
     let runtime = zruntime::SharedRuntime::current().unwrap();
     let (shared, _reader) = shared_with_delay();
     let (cancel, permit) = queue_intent(&shared, 9);
+    let expired = Budget::new(&shared, Some(&cancel), Duration::ZERO);
+    assert_eq!(expired.check(false), Err(Failure::Timeout));
+    assert_eq!(
+        shared.lock().pending.as_ref().unwrap().phase,
+        PendingPhase::Queued
+    );
     Gate {
         shared: &shared,
         request: 9,
@@ -712,7 +718,7 @@ fn uncertain_rpc_timeout_keeps_the_dispatched_intent_and_read_deadline_is_distin
     }
     .dispatch()
     .unwrap();
-    let budget = Budget::new(&shared, Some(&cancel), Duration::from_millis(2));
+    let budget = Budget::new(&shared, Some(&cancel), Duration::ZERO);
     assert_eq!(
         runtime.block_on(budget.dbus(future::pending::<zbus::Result<()>>(), true)),
         Err(Failure::Unknown)

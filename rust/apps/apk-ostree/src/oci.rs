@@ -31,27 +31,47 @@ pub fn valid_image(s: &str) -> bool {
 }
 
 pub fn cache_ref(source: &Source<'_>) -> Result<String> {
+    let id = format!(
+        "{}:{}@{}\n",
+        source.remote,
+        source.branch,
+        source.image.ok_or("missing image")?
+    );
+    Ok(format!("apk-ostree/images/{}", sha256(id.as_bytes())?))
+}
+
+fn sha256(bytes: &[u8]) -> Result<String> {
     let mut digest = Command::new("/usr/bin/sha256sum")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    writeln!(
-        digest.stdin.take().unwrap(),
-        "{}:{}@{}",
-        source.remote,
-        source.branch,
-        source.image.ok_or("missing image")?
-    )?;
+    digest
+        .stdin
+        .take()
+        .ok_or("missing checksum input")?
+        .write_all(bytes)?;
     let out = digest.wait_with_output()?;
-    let sha = std::str::from_utf8(&out.stdout)?
-        .split_ascii_whitespace()
+    let value = std::str::from_utf8(&out.stdout)?
+        .split_whitespace()
         .next()
-        .filter(|s| checksum(s))
-        .ok_or("missing image source digest")?;
+        .filter(|v| checksum(v))
+        .ok_or("invalid SHA-256 output")?;
     if !out.status.success() {
-        return Err("cannot identify image source".into());
+        return Err("SHA-256 failed".into());
     }
-    Ok(format!("apk-ostree/images/{sha}"))
+    Ok(value.into())
+}
+
+fn pinned_registry(registry: &str, digest: &str) -> Result<String> {
+    let name = registry.split_once('@').map_or(registry, |(name, _)| name);
+    let (prefix, tail) = name
+        .rsplit_once('/')
+        .ok_or("expected a registry repository path")?;
+    let repository = tail.split_once(':').map_or(tail, |(name, _)| name);
+    if repository.is_empty() || !checksum(digest) {
+        return Err("invalid registry reference or digest".into());
+    }
+    Ok(format!("docker://{prefix}/{repository}@sha256:{digest}"))
 }
 
 pub fn head(source: &Source<'_>, cached: bool) -> Result<String> {
@@ -74,6 +94,29 @@ pub fn head_at(
         return Ok(rev);
     }
     std::fs::create_dir_all(cache)?;
+    let image = source.image.ok_or("missing image")?;
+    let receipt = cache.join(format!(
+        "{}.verified",
+        reference.rsplit('/').next().unwrap()
+    ));
+    let manifest = if image.starts_with("registry:") {
+        crate::events::phase("Checking release metadata");
+        let digest = sha256(&image_manifest(image)?)?;
+        if let Ok(saved) = std::fs::read_to_string(&receipt) {
+            if let Some((old, rev)) = saved.trim_end().split_once(' ') {
+                if digest == old
+                    && checksum(rev)
+                    && at(repo, &["rev-parse", &reference]).is_ok_and(|r| r == rev)
+                {
+                    source.verify_at(repo, key, rev)?;
+                    return Ok(rev.to_owned());
+                }
+            }
+        }
+        Some(digest)
+    } else {
+        None
+    };
     let temp = tempfile::tempdir_in(cache)?;
     let dest = temp.path().join("repo");
     let destarg = format!("--repo={}", dest.display());
@@ -90,7 +133,7 @@ pub fn head_at(
         source.remote,
         "file:///",
     ])?;
-    let image = source.image.ok_or("missing image source")?;
+
     let local;
     let image = if let Some(registry) = image.strip_prefix("registry:") {
         // OCI blobs are content-addressed. Skopeo reuses existing blobs when
@@ -99,11 +142,15 @@ pub fn head_at(
         let dir = cache.join(digest);
         std::fs::create_dir_all(&dir)?;
         local = format!("oci:{}:release", dir.display());
+        crate::events::phase("Downloading system content");
         if !Command::new("/usr/bin/skopeo")
             .args([
                 "copy",
                 "--preserve-digests",
-                &format!("docker://{registry}"),
+                &pinned_registry(
+                    registry,
+                    manifest.as_deref().ok_or("missing manifest digest")?,
+                )?,
                 &local,
             ])
             .status()?
@@ -135,6 +182,11 @@ pub fn head_at(
         repo,
         &["refs", "--force", &format!("--create={reference}"), &commit],
     )?;
+    if let Some(digest) = manifest {
+        let mut file = tempfile::NamedTempFile::new_in(cache)?;
+        writeln!(file, "{digest} {commit}")?;
+        file.persist(receipt)?;
+    }
     Ok(commit)
 }
 
@@ -502,11 +554,9 @@ pub fn compose(args: &[String], chunked: bool) -> Result<()> {
 fn validate_bootable(repo: &str, revision: &str) -> Result<()> {
     let repo = format!("--repo={}", Path::new(repo).canonicalize()?.display());
     let os = ostree(&[&repo, "cat", revision, "/usr/lib/os-release"])?;
-    if !os
-        .lines()
-        .any(|l| matches!(l, "ID=alcard" | "ID=\"alcard\""))
-    {
-        return Err("expected a bootable Alcard root".into());
+    let target = crate::target::from_commit(&repo, revision)?;
+    if !crate::target::os_matches(&os, target.as_ref().map_or("alcard", |t| &t.os_id)) {
+        return Err("bootable OS identity differs from target".into());
     }
     let listing = ostree(&[&repo, "ls", revision, "/usr/lib/modules"])?;
     let abis: Vec<_> = listing

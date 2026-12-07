@@ -7,10 +7,12 @@ source "$ROOT/scripts/package-metadata.sh"
 tree=${1:?expected staging root}
 output=${2:?expected output directory}
 abi=${3:?expected kernel ABI}
+profile=${5:-v5}
+[[ $profile == v5 || $profile == v5-lite ]] || exit 2
 profiles=false
 [[ ${4:-compose} != atomic ]] || profiles=true
 work=$(dirname "$tree")
-[[ "$(realpath "$work")" == "$ROOT"/.alcard-local/ostree-v5/.compose.* &&
+[[ "$(realpath "$work")" == "$ROOT"/.alcard-local/ostree-"$profile"/.compose.* &&
    "$tree" == "$work/rootfs" && ! -L "$tree" && "$output" == "$work/result" &&
    ! -e "$output" && ! -L "$output" ]] || { echo 'Expected a new compose workspace' >&2; exit 1; }
 
@@ -19,8 +21,8 @@ base_version=$(cat "$tree/etc/alpine-release")
 [[ "$base_version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
 active_version="$base_version-$ALCARD_ACTIVE_RELEASE"
 reserve_version="$base_version-$ALCARD_RESERVE_RELEASE"
-active_ref=alcard/v5/0
-reserve_ref=alcard/v5/1
+active_ref=alcard/$profile/0
+reserve_ref=alcard/$profile/1
 mkdir "$output"
 store=(ostree --repo="$output/repo")
 "${store[@]}" init --mode=archive
@@ -31,8 +33,10 @@ database=usr/lib/apk/db/installed
 [[ -s "$tree/$database" && "$(readlink "$tree/lib")" == usr/lib ]]
 expected=()
 hardware=()
+platform=()
+[[ $profile != v5 ]] || platform+=(alcard-bootctl)
 alcard_package_array expected pin --group user
-alcard_package_array hardware pin alcard-bootctl alcard-board-zero-v5 alcard-bsp-zero alcard-kmods-rpi alcard-firmware-zero alcard-boot-zero
+alcard_package_array hardware pin "${platform[@]}" "alcard-board-zero-$profile" alcard-bsp-zero alcard-kmods-rpi alcard-firmware-zero alcard-boot-zero
 apk --root "$tree" info --exists "$(alcard_package pin alcard-keys)" "linux-rpi=$(alcard_package kernel-version)" "${hardware[@]}" "${expected[@]}" >/dev/null
 # Store the public package inventory once for both releases.
 LC_ALL=C apk --root "$tree" list --installed --manifest | LC_ALL=C sort > "$output/packages.txt"
@@ -61,7 +65,7 @@ ID=alcard
 ID_LIKE=alpine
 VERSION_ID=$2
 VARIANT_ID=atomic
-PRETTY_NAME="Alcard Atomic $2 (Cardputer Zero v5)"
+PRETTY_NAME="Alcard Atomic $2 (Cardputer Zero $profile)"
 EOF
 }
 # Hello checks the vendor session on every booted OSTree deployment.
@@ -71,6 +75,23 @@ ln -sfn /usr/lib/alcard/default-session "$tree/usr/etc/alcard/default-session"
 
 # Atomic cards carry a signed, read-only file remote for offline profile changes.
 # An optional release signing key is read by the builder only.
+target="$tree/usr/lib/apk-ostree/target.json"
+cmp "$target" "$ROOT/board/cardputer-zero/targets/alcairn-alcard-$profile.json"
+channel=$(python3 - "$target" "$tree" "$active_version" <<'TARGET'
+import json, sys
+from pathlib import Path
+target = json.loads(Path(sys.argv[1]).read_text())
+tree = Path(sys.argv[2])
+channel = "dev" if "-rc" in sys.argv[3] else "stable"
+assert channel in target["channels"] and (tree / ("usr" + target["key"])).is_file()
+(tree / "usr/lib/apk-ostree/default-channel").write_text(channel + "\n")
+conf = tree / "usr/etc/ostree/remotes.d" / (target["remote"] + ".conf")
+conf.parent.mkdir(exist_ok=True, parents=True)
+conf.write_text(f'[remote "{target["remote"]}"]\nurl={target["history_url"]}\ngpg-verify=false\n'
+                f'verification-ed25519-file={target["key"]}\nsign-verify=ed25519\n')
+print(target["factory_ref"])
+TARGET
+)
 if "$profiles"; then
     keydir="$work/signing"
     mkdir -m 700 "$keydir"
@@ -79,7 +100,6 @@ if "$profiles"; then
     mkdir -p "$tree/usr/etc/apk-ostree/keys"
     python3 "$ROOT/tools/atomic-factory-key.py" "$key" "$public"
     ln -s /sysroot/ostree/alcard-factory.pub "$tree/usr/etc/apk-ostree/keys/factory.pub"
-    channel=releases/v5/alcard-shell
     sign=(--sign-type=ed25519 "--sign-from-file=$key")
     reserve_ref=$channel
     active_ref=$channel
@@ -92,14 +112,14 @@ base_metadata="--add-metadata-string=org.alcairn.base-revision=$base_revision"
 reserve_binding=()
 active_binding=()
 if "$profiles"; then
-    reserve_binding=(--bind-ref=alcard/v5/1)
-    active_binding=(--bind-ref=alcard/v5/0)
+    reserve_binding=(--bind-ref=alcard/$profile/1)
+    active_binding=(--bind-ref=alcard/$profile/0)
 fi
 # A published card can seed the next generation without relabelling old trees.
 previous=${ALCARD_PREVIOUS_RELEASE:-}
 prior_commit() {
     set -e
-    local branch="releases/v5/$1" commit ancestor history
+    local branch="releases/$profile/$1" commit ancestor history
     commit=$(ostree --repo="$previous/repo" rev-parse "$branch")
     [[ "$(ostree --repo="$previous/repo" show --print-metadata-key=version "$commit")" == "'$reserve_version'" ]] || return 1
     "${store[@]}" pull-local --depth=-1 "$previous/repo" "$branch" >&2
@@ -119,17 +139,17 @@ if [[ -n "$previous" ]]; then
     reserve=$(prior_commit alcard-shell)
 else
     write_release "$tree/usr/lib/os-release" "$reserve_version"
-    reserve=$("${store[@]}" commit "$base_metadata" --branch="$reserve_ref" "${sign[@]}" "${reserve_binding[@]}" \
+    reserve=$("${store[@]}" commit "$base_metadata" "--add-metadata-string=org.alcairn.target=alcairn-alcard-$profile" --branch="$reserve_ref" "${sign[@]}" "${reserve_binding[@]}" \
         --subject="Alcard $reserve_version" --add-metadata-string="version=$reserve_version" --tree="dir=$tree")
 fi
 write_release "$tree/usr/lib/os-release" "$active_version"
-active=$("${store[@]}" commit "$base_metadata" --branch="$active_ref" "${sign[@]}" "${active_binding[@]}" --parent="$reserve" \
+active=$("${store[@]}" commit "$base_metadata" "--add-metadata-string=org.alcairn.target=alcairn-alcard-$profile" --branch="$active_ref" "${sign[@]}" "${active_binding[@]}" --parent="$reserve" \
     --subject="Alcard $active_version" --add-metadata-string="version=$active_version" --tree="dir=$tree")
 if "$profiles"; then
-    "${store[@]}" refs --create=alcard/v5/0 "$active"
-    "${store[@]}" refs --create=alcard/v5/1 "$reserve"
-    active_ref=alcard/v5/0
-    reserve_ref=alcard/v5/1
+    "${store[@]}" refs --create=alcard/$profile/0 "$active"
+    "${store[@]}" refs --create=alcard/$profile/1 "$reserve"
+    active_ref=alcard/$profile/0
+    reserve_ref=alcard/$profile/1
 fi
 [[ "$("${store[@]}" rev-parse "$active_ref^")" == "$reserve" ]]
 "${store[@]}" cat "$active" /usr/lib/alcard/default-session | grep -Fxq alcard-shell
@@ -171,8 +191,8 @@ touch "$sysroot/boot/loader/uEnv.txt"
 # Historical commits retain their original signed branch bindings. Role aliases
 # are local menu labels and can change independently of the publisher's refs.
 "${repo[@]}" pull-local "$output/repo" "$active" "$reserve"
-"${repo[@]}" refs --create=alcard/v5/0 "$active"
-"${repo[@]}" refs --create=alcard/v5/1 "$reserve"
+"${repo[@]}" refs --create=alcard/$profile/0 "$active"
+"${repo[@]}" refs --create=alcard/$profile/1 "$reserve"
 if "$profiles"; then
     "${repo[@]}" remote add --no-gpg-verify --sign-verify=ed25519=file:/etc/apk-ostree/keys/factory.pub \
         factory file:///sysroot/ostree/alcard-factory-repo
@@ -185,10 +205,11 @@ else
 fi
 admin=(ostree admin --sysroot="$sysroot")
 "${admin[@]}" os-init alcard
+install -d -m700 "$sysroot/ostree/deploy/alcard/var/lib/alcard-etc"
 for role in 1 0; do
     version=$reserve_version
     [[ "$role" != 0 ]] || version=$active_version
     "${admin[@]}" deploy --os=alcard --retain "${origin[@]}" --karg-none --karg=rootflags=rw \
-        --karg="alcard.version=$version" "alcard/v5/$role"
+        --karg="alcard.version=$version" "alcard/$profile/$role"
 done
 python3 "$ROOT/tools/verify-ostree-boot.py" "$output"

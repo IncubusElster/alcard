@@ -231,7 +231,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let d = st
         .deployments
         .iter()
-        .find(|d| d.menu_entry == Some(index) && d.stateroot == "alcard")
+        .find(|d| d.menu_entry == Some(index) && d.stateroot == crate::cli::stateroot())
         .ok_or("missing Alcard deployment")?;
     if locked {
         let current = st

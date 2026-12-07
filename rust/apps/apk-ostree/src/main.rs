@@ -21,6 +21,7 @@ mod offline;
 mod prepared;
 mod repositories;
 mod system_update;
+mod target;
 mod transaction;
 mod treefile;
 mod weak;
@@ -80,7 +81,7 @@ fn status(args: &[String]) -> Result<()> {
     }
     let mut out = io::stdout().lock();
     if json {
-        let mut value = serde_json::to_value(&status)?;
+        let mut value = status.json()?;
         if verbose {
             for (entry, d) in value["deployments"]
                 .as_array_mut()
@@ -252,6 +253,7 @@ fn main() -> ExitCode {
         "reload" if args.is_empty() => automation::reload(),
         "daemon" if args.is_empty() => daemon::serve(),
         "history" => automation::history(args),
+        "target" => target::query(args),
         "repos" => repositories::run(args),
         "countme" if args.is_empty() => automation::countme(),
         "automatic" if args.is_empty() => automation::automatic(),

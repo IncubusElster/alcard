@@ -4,11 +4,13 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 if [[ ${1:-build} == build ]]; then
-    exec bash "$ROOT/scripts/build-image-zero.sh" atomic v5
+    exec bash "$ROOT/scripts/build-image-zero.sh" atomic "${2:-v5}"
 fi
 [[ ${1:-} == assemble && ${ALCARD_IMAGE_CONTAINER_ROOT:-} == 1 && $(id -u) == 0 ]]
+profile=${3:-v5}
+[[ $profile == v5 || $profile == v5-lite ]] || exit 2
 work=$(realpath -e "${2:?expected isolated compose workspace}")
-[[ "$work" == "$ROOT"/.alcard-local/ostree-v5/.compose.* ]]
+[[ "$work" == "$ROOT"/.alcard-local/ostree-"$profile"/.compose.* ]]
 result="$work/result"
 stage="$work/card"
 mkdir "$stage"
@@ -50,23 +52,23 @@ args="console=tty1 root=UUID=$uuid rootfstype=ext4 rootwait rw fbcon=map:0"
 echo "$args" > "$boot/cmdline.txt"
 echo "$args rootflags=rw ostree=/ostree/alcard-factory alcard.boot=fat" > "$boot/cmdline-recovery.txt"
 disk_id=$(python3 -c 'import secrets; print("%08x" % (secrets.randbelow(0xfffffffe)+1))')
-name="alcard-atomic-zero-v5-$release"
+name="alcard-atomic-zero-$profile-$release"
 identity="$root/boot/alcard-image.json"
 active=$(awk '$1 == 0 { print $3 }' "$result/roles.tsv")
 python3 "$ROOT/tools/image_identity.py" manifest --root "$ROOT" --sysroot "$root/ostree/deploy/alcard/deploy/$active.0" \
-    --boot "$boot" --profile v5 --variant normal --roles "$result/roles.tsv" \
+    --boot "$boot" --profile "$profile" --variant normal --roles "$result/roles.tsv" \
     --repo "$ROOT/.alcard-local/packages/alcard/aarch64" --aports-repo "$ALCARD_APORTS_REPO/aarch64" --output "$identity"
-python3 "$ROOT/tools/image-zero.py" pack --work "$stage" --profile v5 \
+python3 "$ROOT/tools/image-zero.py" pack --work "$stage" --profile "$profile" \
     --disk-id "$disk_id" --root-uuid "$uuid" --identity "$identity" \
     --boot-mib "$ALCARD_BOOT_MIB" --root-mib "$ALCARD_ROOT_MIB" --output "$work/$name.img"
-python3 "$ROOT/tools/verify-image-deep-zero.py" --image "$work/$name.img" --profile v5 --atomic
+python3 "$ROOT/tools/verify-image-deep-zero.py" --image "$work/$name.img" --profile "$profile" --atomic
 (cd "$work" && sha256sum "$name.img" > "$name.img.sha256")
 dest="$ROOT/.alcard-local/images"
 [[ ! -L "$dest" ]]
 mkdir -p "$dest"
 exec 9>"$dest/.$name.lock"
 flock -x 9
-publish="$ROOT/.alcard-local/ostree-v5/publish-${work##*.}"
+publish="$ROOT/.alcard-local/ostree-"$profile"/publish-${work##*.}"
 for suffix in json img.sha256 img; do
     target="$dest/$name.$suffix"
     [[ ! -L "$target" && ( ! -e "$target" || -f "$target" ) ]] || { echo "ERROR: invalid output: $target" >&2; exit 1; }

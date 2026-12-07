@@ -274,7 +274,7 @@ def main():
     p.add_argument("--disk-id", required=True)
     p.add_argument("--root-uuid", required=True)
     p.add_argument("--identity", required=True, type=Path)
-    p.add_argument("--profile", choices=("v5",), required=True)
+    p.add_argument("--profile", choices=("v5", "v5-lite"), required=True)
     p.add_argument("--boot-mib", type=int, default=128)
     p.add_argument("--root-mib", type=int, default=3072)
     v = commands.add_parser("verify")

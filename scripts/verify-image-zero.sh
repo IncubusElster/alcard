@@ -4,14 +4,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 LOCAL="$ROOT/.alcard-local"
 release=${1:-}
+profile=${2:-v5}
+[[ $profile == v5 || $profile == v5-lite ]] || exit 2
 [[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(rc|r)[1-9][0-9]*$ ]] || {
   echo 'Expected the Atomic release ID, for example 3.25.0-r1' >&2; exit 2;
 }
-image="$LOCAL/images/alcard-atomic-zero-v5-$release.img"
+image="$LOCAL/images/alcard-atomic-zero-$profile-$release.img"
 if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
   box="$(printenv ALCARD_BUILD_BOX || echo alcard-arm64)"
   exec podman exec --user 0 -e ALCARD_IMAGE_CONTAINER_ROOT=1 \
-    "$box" /bin/bash "$ROOT/scripts/verify-image-zero.sh" "$release"
+    "$box" /bin/bash "$ROOT/scripts/verify-image-zero.sh" "$release" "$profile"
 fi
 [[ -d "$LOCAL/images" ]] || { echo "ERROR: image missing: $image" >&2; exit 1; }
 exec 9>"$LOCAL/images/.$(basename "$image" .img).lock"
@@ -29,6 +31,6 @@ for required in python3 e2fsck debugfs cpio mcopy mtype mdir sha256sum; do
   }
 done
 python3 "$ROOT/tools/image-zero.py" verify "$image"
-python3 "$ROOT/tools/verify-image-deep-zero.py" --image "$image" --profile v5 --atomic
-echo "==> PASS: $release Atomic v5 image SHA256, partition structure, ext4, rootfs and initramfs"
+python3 "$ROOT/tools/verify-image-deep-zero.py" --image "$image" --profile "$profile" --atomic
+echo "==> PASS: $release Atomic $profile image SHA256, partition structure, ext4, rootfs and initramfs"
 echo '==> Does not prove first hardware boot or physical peripheral readiness'

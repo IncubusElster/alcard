@@ -53,7 +53,10 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
     ])
     .split(area);
 
-    let title = t("app.hello");
+    let title = match &app.target {
+        Some(name) => clipped(&format!("{} · {name}", t("app.hello")), 35),
+        None => t("app.hello").to_owned(),
+    };
     frame.render_widget(
         Paragraph::new(title).style(Style::default().fg(style.color(palette.text))),
         sections[0],

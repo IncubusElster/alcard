@@ -1,6 +1,12 @@
 {
-  "revision": "012d146628b4630378f724b7939587f95f109b61",
+  "revision": "4107245fab62573a063035d54deb372ed152bee2",
   "packages": {
+    "alcairn-atomic-init": {
+      "pkgver": "0.1.0",
+      "pkgrel": "0",
+      "depends": "",
+      "makedepends": "mkinitfs patch"
+    },
     "alcard-camera": {
       "pkgver": "0.1.0",
       "pkgrel": "13",
@@ -9,19 +15,19 @@
     },
     "alcard-desktop-shell": {
       "pkgver": "0.1.0",
-      "pkgrel": "42",
-      "depends": "xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r26 alcard-polkit-agent=0.1.0-r11 alcard-lock=0.1.0-r10 mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa",
+      "pkgrel": "43",
+      "depends": "xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r27 alcard-polkit-agent=0.1.0-r11 alcard-lock=0.1.0-r10 mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa",
       "makedepends": "cargo pkgconf"
     },
     "alcard-hello": {
       "pkgver": "0.1.0",
-      "pkgrel": "35",
+      "pkgrel": "36",
       "depends": "openssh openssh-server-common-openrc xdg-user-dirs alpine-base alpine-conf openrc doas shadow tzdata kbd-bkeymaps musl-locales kbd dbus>=1.16.2 dbus-openrc networkmanager networkmanager-openrc networkmanager-cli networkmanager-wifi bluez brightnessctl chrony chrony-openrc",
       "makedepends": "cargo pkgconf"
     },
     "alcard-keys": {
       "pkgver": "0.1.0",
-      "pkgrel": "1",
+      "pkgrel": "2",
       "depends": "alpine-keys",
       "makedepends": ""
     },
@@ -39,7 +45,7 @@
     },
     "alcard-shell": {
       "pkgver": "0.1.0",
-      "pkgrel": "26",
+      "pkgrel": "27",
       "depends": "alcard-hello>=0.1.0-r30 libxkbcommon wireplumber pipewire-tools networkmanager-cli bluez dbus>=1.16.2 polkit-elogind",
       "makedepends": "cargo pkgconf libxkbcommon-dev"
     },
@@ -51,7 +57,7 @@
     },
     "apk-ostree": {
       "pkgver": "0.1.0",
-      "pkgrel": "18",
+      "pkgrel": "19",
       "depends": "ostree apk-tools openrc dbus dbus-daemon-launch-helper patch mkinitfs cpio bubblewrap coreutils util-linux curl",
       "makedepends": "cargo pkgconf"
     }

@@ -96,6 +96,34 @@ impl Deployment {
 }
 
 impl Status {
+    pub fn json(&self) -> Result<serde_json::Value> {
+        let mut value = serde_json::to_value(self)?;
+        let target = if crate::cli::offline() {
+            let Some(default) = self.deployments.iter().find(|d| d.default) else {
+                return Ok(value);
+            };
+            let file = crate::cli::sysroot()
+                .join("ostree/deploy")
+                .join(&default.stateroot)
+                .join("deploy")
+                .join(format!("{}.{}", default.checksum, default.serial))
+                .join("usr/lib/apk-ostree/target.json");
+            crate::target::Target::at(&file)?
+        } else {
+            crate::target::Target::installed()?
+        };
+        if let Some(target) = target {
+            let origin = self
+                .deployments
+                .iter()
+                .find(|d| d.default)
+                .and_then(|d| d.origin.as_deref())
+                .and_then(|s| crate::transaction::Source::parse(s).ok());
+            value["channel"] = serde_json::to_value(origin.and_then(|s| target.channel(&s)))?;
+            value["target"] = serde_json::to_value(target)?;
+        }
+        Ok(value)
+    }
     pub fn busy(&self) -> bool {
         self.state == "busy"
     }

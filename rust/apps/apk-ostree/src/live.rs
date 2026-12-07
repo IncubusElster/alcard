@@ -146,9 +146,10 @@ pub fn unlock(args: &[String]) -> Result<()> {
             return Err(std::io::Error::last_os_error().into());
         }
         let checkout = format!(
-            "/proc/{}/fd/{}/ostree/deploy/alcard/deploy/{}.{}",
+            "/proc/{}/fd/{}/ostree/deploy/{}/deploy/{}.{}",
             std::process::id(),
             fd.as_raw_fd(),
+            booted.stateroot,
             booted.checksum,
             booted.serial
         );
@@ -239,7 +240,9 @@ pub fn run(args: &[String]) -> Result<()> {
         .deployments
         .iter()
         .find(|d| revision.map_or(d.default, |v| v == d.checksum));
-    if booted.stateroot != "alcard" || installed.is_some_and(|d| d.stateroot != "alcard") {
+    if booted.stateroot != crate::cli::stateroot()
+        || installed.is_some_and(|d| d.stateroot != crate::cli::stateroot())
+    {
         return Err("expected Alcard deployments".into());
     }
     let sha = if let Some(d) = installed {
@@ -324,8 +327,8 @@ pub fn run(args: &[String]) -> Result<()> {
         .tempdir_in("/run")?;
     let lower = if let Some(d) = installed {
         std::path::PathBuf::from(format!(
-            "/sysroot/ostree/deploy/alcard/deploy/{}.{}/usr",
-            d.checksum, d.serial
+            "/sysroot/ostree/deploy/{}/deploy/{}.{}/usr",
+            d.stateroot, d.checksum, d.serial
         ))
     } else {
         let root = live_cache()?;

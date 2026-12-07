@@ -4,11 +4,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
-DEST="$LOCAL/ostree-v5"
+profile=${2:-}
+[[ $profile == v5 || $profile == v5-lite ]] || exit 2
+DEST="$LOCAL/ostree-$profile"
 REPO="$LOCAL/packages/alcard"
 die() { echo "ERROR: $*" >&2; exit 1; }
-board=alcard-board-zero-v5
-[[ ${2:-} == v5 ]] || die 'Atomic card composition currently supports standard v5'
+board=alcard-board-zero-$profile
+platform=()
+[[ $profile != v5 ]] || platform+=(alcard-bootctl)
 case ${1:-} in check|compose|atomic) ;; *) die 'Expected check, compose or atomic' ;; esac
 [[ ${ALCARD_DEV_ROOT:-0} == 0 && -z ${ALCARD_DEV_SSH_KEY:-} ]] ||
     die 'Atomic images require a locked root and Hello setup'
@@ -35,8 +38,6 @@ fi
 export ALCARD_APORTS_REPO="${ALCARD_APORTS_REPO:-$LOCAL/packages/alcairn}"
 [[ "$ALCARD_APORTS_REPO" == /* && -s "$ALCARD_APORTS_REPO/aarch64/APKINDEX.tar.gz" ]] ||
     die 'Provide the signed alcairn-aports repository in ALCARD_APORTS_REPO'
-init_patch="${ALCARD_APK_OSTREE_SOURCE:-$ROOT}/rust/apps/apk-ostree/data/initramfs-init.patch"
-[[ -s "$init_patch" ]] || die "Missing OSTree mkinitfs patch: $init_patch"
 export ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-r1} ALCARD_RESERVE_RELEASE=${ALCARD_RESERVE_RELEASE:-rc2}
 format_tools=(ostree patch)
 if [[ "$1" != compose ]]; then
@@ -53,14 +54,14 @@ done
 ABI="$(alcard_package kernel-abi)"
 KERNEL_VERSION="$(alcard_package kernel-version)"
 alcard_package_array USER_PACKAGES group user
-alcard_package_array ALL_APKS filename alcard-bootctl alcard-keys alcard-kmods-rpi alcard-firmware-zero \
+alcard_package_array ALL_APKS filename "${platform[@]}" alcard-keys alcard-kmods-rpi alcard-firmware-zero \
     alcard-boot-zero alcard-bsp-zero "$board" "${USER_PACKAGES[@]}"
 alcard_package_array SESSION_PINS pin --group session-roots
 BOARD_PIN="$(alcard_package pin "$board")"
 alpine_series=$(alcard_package alcairn-base alpine_series)
 alcard_package_array bootstrap alcairn-base bootstrap
 alcard_package_array system_packages alcairn-base system
-cardputer_packages=("linux-rpi=$KERNEL_VERSION" raspberrypi-bootloader alcard-bootctl alcard-keys
+cardputer_packages=("linux-rpi=$KERNEL_VERSION" raspberrypi-bootloader "${platform[@]}" alcard-keys
                     "$BOARD_PIN" "${SESSION_PINS[@]}" greetd greetd-agreety)
 alcard_package_array deployment alcairn-base deployment
 alcard_package_array atomic_pins pin "${deployment[@]}"
@@ -183,7 +184,7 @@ python3 "$ROOT/tools/image_identity.py" credentials --root "$SYSROOT" --variant 
 [[ -x "$SYSROOT/sbin/poweroff" ]] || die 'Missing orderly shutdown /sbin/poweroff'
 
 patch --fuzz=0 -o "$WORK/ostree-init" "$SYSROOT/usr/share/mkinitfs/initramfs-init" \
-    < "$init_patch"
+    < "$SYSROOT/usr/lib/apk-ostree/initramfs-init.patch"
 features="$SYSROOT/etc/mkinitfs/features.d"
 [[ -s "$features/ostree.files" ]] || die 'Target lacks the Alpine ostree-mkinitfs feature'
 cp "$SYSROOT/etc/mkinitfs/mkinitfs.conf" "$WORK/mkinitfs.conf"
@@ -196,9 +197,9 @@ for f in vmlinuz-rpi initramfs-rpi bcm2710-rpi-cm0.dtb \
     [[ -s "$BOOT/$f" ]] || die "Boot file missing: $f; inspect Alpine package contents"
 done
 
-bash "$ROOT/scripts/compose-ostree-zero.sh" "$SYSROOT" "$WORK/result" "$ABI" "$1"
+bash "$ROOT/scripts/compose-ostree-zero.sh" "$SYSROOT" "$WORK/result" "$ABI" "$1" "$profile"
 if [[ "$1" == atomic ]]; then
-    bash "$ROOT/scripts/build-image-atomic.sh" assemble "$WORK"
+    bash "$ROOT/scripts/build-image-atomic.sh" assemble "$WORK" "$profile"
     exit 0
 fi
 result="$DEST/compose-${WORK##*.}"

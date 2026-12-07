@@ -188,17 +188,20 @@ fn number(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && (s == "0" || !s.starts_with('0'))
 }
 
-fn valid_series(s: &str) -> bool {
+pub(crate) fn valid_series(s: &str) -> bool {
     s.split_once('.')
         .is_some_and(|(a, b)| number(a) && number(b))
 }
 
-fn valid_channel(s: &str) -> bool {
+pub(crate) fn valid_channel(s: &str) -> bool {
     matches!(s, "dev" | "stable") || valid_series(s)
 }
 
 fn channel_ref(origin: &str, channel: &str) -> Result<String> {
     let source = Source::parse(origin)?;
+    if let Some(target) = crate::target::Target::installed()? {
+        return target.switch(&source, channel);
+    }
     let (prefix, profile) = source
         .branch
         .rsplit_once('/')
@@ -305,10 +308,13 @@ impl<'a> Source<'a> {
         {
             return Err(format!("signed commit is not bound to {}", self.branch).into());
         }
-        if let Some((channel, _)) = self
+        if let Some(channel) = self
             .branch
-            .strip_prefix("releases/v5/channels/")
+            .strip_prefix("releases/")
             .and_then(|v| v.split_once('/'))
+            .and_then(|(_, v)| v.strip_prefix("channels/"))
+            .and_then(|v| v.split_once('/'))
+            .map(|(channel, _)| channel)
         {
             let release = version_at(repository, commit)?;
             if !channel_accepts(channel, &release) {
@@ -446,12 +452,34 @@ fn resolve(
     } else {
         repo(&["rev-parse", refspec])?
     };
+    let head = current.clone();
+    let mut history_fetched = false;
     while checksum(&current) {
+        if source.image.is_some()
+            && !mode.cached
+            && !history_fetched
+            && repo(&["show", &current]).is_err()
+        {
+            crate::events::pull(source.remote, &head, "metadata")?;
+            history_fetched = true;
+        }
+        source.verify(&current)?;
         if revision.is_none()
             || revision == Some(&current)
             || revision == Some(version(&current)?.as_str())
         {
-            source.verify(&current)?;
+            if let Some(target) = crate::target::Target::installed()? {
+                if source.image.is_some() && source.remote == target.remote {
+                    let id = repo(&["show", "--print-metadata-key=org.alcairn.target", &current])?;
+                    if target.channel(source).is_none() || id != format!("'{}'", target.name) {
+                        return Err("signed OCI release belongs to a different target".into());
+                    }
+                }
+            }
+            if source.image.is_some() && current != head && !mode.cached && !mode.check {
+                crate::events::pull(source.remote, &current, "all")?;
+                source.verify(&current)?;
+            }
             let needs_database = !mode.install.is_empty() || !mode.uninstall.is_empty();
             if !mode.cached && source.image.is_none() && (!mode.check || needs_database) {
                 crate::events::pull(
@@ -492,7 +520,7 @@ pub fn publish_with_args(
     let mut args = vec![
         "admin".to_owned(),
         "deploy".into(),
-        "--os=alcard".into(),
+        format!("--os={}", crate::cli::stateroot()),
         arg,
         "--karg-none".into(),
     ];
@@ -571,7 +599,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
             }
         })
         .ok_or("missing deployment")?;
-    if default.stateroot != "alcard" || booted.stateroot != "alcard" {
+    if default.stateroot != crate::cli::stateroot() || booted.stateroot != crate::cli::stateroot() {
         return Err("expected the Alcard stateroot".into());
     }
     if command == "cancel" || command == "finalize-deployment" {
@@ -691,8 +719,24 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         if mode.branch.is_some() || mode.remote.is_some() {
             return Err("channel options require rebase".into());
         }
+        let source = Source::parse(&old_origin)?;
+        let target = crate::target::Target::installed()?;
+        let update_channel = Path::new("/usr/lib/apk-ostree/default-channel");
         let path = Path::new("/usr/lib/apk-ostree/upgrade-ref");
-        if matches!(command, "upgrade" | "update") && path.try_exists()? {
+        if let Some(target) = target.filter(|_| matches!(command, "upgrade" | "update")) {
+            if let Some(channel) = target.channel(&source) {
+                derived = target.switch(&source, channel)?;
+                derived.as_str()
+            } else if source.image.is_none()
+                && update_channel.try_exists()?
+                && (source.remote == "factory" || source.remote == target.remote)
+            {
+                derived = target.switch(&source, fs::read_to_string(update_channel)?.trim())?;
+                derived.as_str()
+            } else {
+                old_origin.as_str()
+            }
+        } else if matches!(command, "upgrade" | "update") && path.try_exists()? {
             let mapping = fs::read_to_string(path)?;
             let mut fields = mapping.split_whitespace();
             let (Some(from), Some(to), None) = (fields.next(), fields.next(), fields.next()) else {
@@ -744,7 +788,16 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
     if matches!(command, "upgrade" | "update") && target != requests.base() && !mode.allow_downgrade
     {
         let mut ancestor = target.clone();
+        let source = Source::parse(refspec)?;
+        let mut refreshed = false;
         while ancestor != requests.base() {
+            if source.image.is_some() && ancestor != target {
+                if !mode.cached && !refreshed && repo(&["show", &ancestor]).is_err() {
+                    crate::events::pull(source.remote, &target, "metadata")?;
+                    refreshed = true;
+                }
+                source.verify(&ancestor)?;
+            }
             ancestor = repo(&["rev-parse", &format!("{ancestor}^")]).map_err(|_| {
                 "channel change is not a fast-forward; select an explicit revision with deploy"
             })?;

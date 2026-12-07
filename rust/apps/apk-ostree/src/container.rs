@@ -7,9 +7,10 @@ pub fn in_build() -> bool {
     !crate::cli::offline()
         && !Path::new("/run/ostree-booted").exists()
         && (Path::new("/run/.containerenv").exists() || Path::new("/.dockerenv").exists())
-        && fs::read_to_string("/usr/lib/os-release").is_ok_and(|s| {
-            s.lines()
-                .any(|l| matches!(l, "ID=alcard" | "ID=\"alcard\""))
+        && fs::read_to_string("/usr/lib/os-release").is_ok_and(|release| {
+            crate::target::Target::installed().is_ok_and(|t| {
+                crate::target::os_matches(&release, t.as_ref().map_or("alcard", |t| &t.os_id))
+            })
         })
 }
 
@@ -202,8 +203,26 @@ pub fn deploy_from_self(args: &[String]) -> Result<()> {
     let mut origin = tempfile::NamedTempFile::new()?;
     writeln!(origin, "[origin]\nrefspec={channel}")?;
     let mut cmd = Command::new("/usr/bin/ostree");
-    cmd.args(["admin", &sysroot, "deploy", "--os=alcard", "--karg-none"])
-        .arg(format!("--origin-file={}", origin.path().display()));
+    let entry = crate::kargs::tokens(original)?;
+    let os = entry
+        .iter()
+        .find_map(|arg| arg.strip_prefix("ostree=/ostree/"))
+        .and_then(|path| {
+            let (slot, rest) = path.split_once('/')?;
+            matches!(slot, "boot.0" | "boot.1")
+                .then(|| rest.split('/').next())
+                .flatten()
+        })
+        .filter(|n| crate::transaction::component(n))
+        .ok_or("invalid target boot entry")?;
+    cmd.args([
+        "admin",
+        &sysroot,
+        "deploy",
+        &format!("--os={os}"),
+        "--karg-none",
+    ])
+    .arg(format!("--origin-file={}", origin.path().display()));
     for arg in crate::kargs::tokens(original)?
         .into_iter()
         .filter(|s| !s.starts_with("ostree=") && !s.starts_with("alcard.version="))

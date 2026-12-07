@@ -698,7 +698,8 @@ def verify_release_keys(fs, etc):
            "Incorrect OSTree release key list")
 
 
-def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
+def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
+    ensure(identity.get("profile") == board_profile, "Wrong Atomic board identity")
     ensure(identity.get("edition") == "atomic" and identity.get("variant") == "normal",
            "Expected a normal Atomic image")
     ensure(json.loads(fs.text("/boot/alcard-image.json")) == identity, "Atomic identity mismatch")
@@ -706,7 +707,7 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
     if base:
         ensure(identity["alcairn_base_revision"] == base["revision"],
                "Unexpected Alcairn base revision")
-    required = {"alcard-keys", "apk-ostree", "apk-ostree-oci", "alcard-hello", "alcard-board-zero-v5"}
+    required = {"alcard-keys", "apk-ostree", "apk-ostree-oci", "alcard-hello", "alcard-board-zero-" + board_profile}
     versions = CATALOG.versions(required)
     if "alcairn_aports_revision" in identity:
         ensure(identity["alcairn_aports_revision"] == CATALOG.aports_revision,
@@ -771,23 +772,27 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
     ensure(profiles == {"alcard-shell": rows[0]["commit"]}, "Expected the active Shell profile")
     for obsolete in ("alcard-base", "alcard-console"):
         for prefix in ("/ostree/alcard-factory-repo/refs/heads/", "/ostree/repo/refs/remotes/factory/"):
-            ensure(fs.lstat(prefix + "releases/v5/" + obsolete, required=False) is None,
+            ensure(fs.lstat(prefix + f"releases/{board_profile}/" + obsolete, required=False) is None,
                    "Obsolete factory profile: " + obsolete)
     ensure('"/sysroot/ostree/alcard-factory.pub"' in fs.lstat(target + "/usr/etc/apk-ostree/keys/factory.pub"),
            "Deployment must trust the factory key installed with the card")
     ensure(hashlib.sha256(fs.cat("/ostree/alcard-factory.pub")).hexdigest()
            == identity["factory_key_sha256"], "Wrong factory signing key")
     for profile, commit in profiles.items():
-        branch = "releases/v5/" + profile
+        branch = f"releases/{board_profile}/" + profile
         ensure(fs.text("/ostree/alcard-factory-repo/refs/heads/" + branch).strip() == commit
                and fs.text("/ostree/repo/refs/remotes/factory/" + branch).strip() == commit,
                "Offline factory repository or cached profile mismatch")
-    ensure("refspec=factory:releases/v5/alcard-shell" in fs.text(target + ".origin").splitlines(),
+    ensure(f"refspec=factory:releases/{board_profile}/alcard-shell" in fs.text(target + ".origin").splitlines(),
            "Factory recovery has the wrong update origin")
     ensure(fs._resolve("/ostree/alcard-factory") == target, "Factory recovery checkout mismatch")
     ensure("pinned=true" in fs.text(target + ".origin").splitlines(), "Factory checkout is unpinned")
     fat_start = parts[0][0]
-    for name in (*boot_files("v5"), "cmdline-recovery.txt"):
+    profile_valid(fat_text(img, fat_start, "/alcard.cfg"), board_profile)
+    for name in ("bcm2710-rpi-cm0.dtb", "alcard.cfg"):
+        ensure(hashlib.sha256(fs.cat(f"{target}/boot/{name}")).hexdigest() == identity["boot_sha256"][name],
+               f"FAT recovery differs from its deployment: {name}")
+    for name in (*boot_files(board_profile), "cmdline-recovery.txt"):
         file = temp / "payload"
         fat_copy(img, fat_start, "/" + name, file)
         ensure(hashlib.sha256(file.read_bytes()).hexdigest() == identity["boot_sha256"][name],
@@ -842,7 +847,7 @@ def main():
         fs = Ext4(ext4)
         identity = manifest.get("identity", {})
         if args.atomic:
-            warnings = inspect_atomic(fs, img, parts, identity, manifest["root_uuid"], temporary)
+            warnings = inspect_atomic(fs, img, parts, identity, manifest["root_uuid"], temporary, args.profile)
         else:
             warnings = inspect_root(fs, args.profile, identity, args.variant)
             initramfs = check_boot(img, parts, args.profile, fs, temporary, identity, manifest["root_uuid"])

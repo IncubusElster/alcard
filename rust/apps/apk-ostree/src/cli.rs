@@ -7,6 +7,11 @@ use std::{
     sync::OnceLock,
 };
 
+static STATEROOT: OnceLock<String> = OnceLock::new();
+pub fn stateroot() -> &'static str {
+    STATEROOT.get().map(String::as_str).unwrap_or("alcard")
+}
+
 static OFFLINE: OnceLock<PathBuf> = OnceLock::new();
 
 pub fn sysroot() -> &'static Path {
@@ -22,7 +27,10 @@ pub fn offline() -> bool {
 
 pub fn shared_var() -> PathBuf {
     if offline() {
-        sysroot().join("ostree/deploy/alcard/var")
+        sysroot()
+            .join("ostree/deploy")
+            .join(crate::cli::stateroot())
+            .join("var")
     } else {
         PathBuf::from("/var")
     }
@@ -34,6 +42,7 @@ pub struct Global {
     pub version: bool,
     quiet: bool,
     root: Option<PathBuf>,
+    stateroot: Option<String>,
 }
 
 impl Global {
@@ -44,6 +53,7 @@ impl Global {
             help: false,
             version: false,
             root: None,
+            stateroot: None,
         };
         let mut it = args.into_iter();
         while let Some(a) = it.next() {
@@ -85,8 +95,10 @@ impl Global {
                     };
                     if key == "--sysroot" {
                         g.root = Some(value.into());
-                    } else if value != "alcard" {
-                        return Err("expected the alcard stateroot".into());
+                    } else if !crate::transaction::component(&value)
+                        || g.stateroot.replace(value).is_some()
+                    {
+                        return Err("invalid or repeated stateroot".into());
                     }
                 }
                 _ => match a.as_str() {
@@ -112,6 +124,32 @@ impl Global {
                 }
                 OFFLINE.set(root).map_err(|_| "sysroot already selected")?;
             }
+        }
+        let selected = if let Some(name) = &self.stateroot {
+            Some(name.clone())
+        } else if OFFLINE.get().is_some() {
+            let mut roots = fs::read_dir(sysroot().join("ostree/deploy"))?
+                .map(|e| e.map(|v| v.file_name()))
+                .collect::<std::io::Result<Vec<_>>>()?;
+            if roots.len() != 1 {
+                return Err("select an offline deployment with --stateroot".into());
+            }
+            let name = roots
+                .pop()
+                .unwrap()
+                .into_string()
+                .map_err(|_| "invalid stateroot")?;
+            if !crate::transaction::component(&name) {
+                return Err("invalid target stateroot".into());
+            }
+            Some(name)
+        } else {
+            crate::target::Target::installed()?.map(|t| t.stateroot)
+        };
+        if let Some(name) = selected {
+            STATEROOT
+                .set(name)
+                .map_err(|_| "stateroot already selected")?;
         }
         QUIET_PROGRESS.store(self.quiet, std::sync::atomic::Ordering::Relaxed);
         if self.quiet

@@ -1,5 +1,5 @@
 {
-  "revision": "8cce3cb355b43e072e873397c7b8889eefe1bd7f",
+  "revision": "46fbbe6f5e7b4246392fcfe856778dbfad1712b2",
   "profile": {
     "alpine_series": "3.25",
     "bootstrap": [
@@ -14,6 +14,7 @@
       "udev-init-scripts-openrc"
     ],
     "deployment": [
+      "alcairn-atomic-init",
       "apk-ostree",
       "apk-ostree-oci"
     ],

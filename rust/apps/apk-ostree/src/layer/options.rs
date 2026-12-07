@@ -83,7 +83,9 @@ impl Options {
                     }
                 }
                 ("--stateroot", _) => {
-                    if value.or_else(|| args.next().map(String::as_str)) != Some("alcard") {
+                    if value.or_else(|| args.next().map(String::as_str))
+                        != Some(crate::cli::stateroot())
+                    {
                         return Err("expected the alcard stateroot".into());
                     }
                 }

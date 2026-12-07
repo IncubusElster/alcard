@@ -60,20 +60,20 @@ Commands:
 
 Prepare the container and install needed Alpine packages once beforehand.
 Set ALCARD_BUILD_BOX to override the default container name (alcard-arm64).
-Atomic v5 Lite image support is pending. Its board APK can be built with board-v5-lite.
+Use the -v5-lite suffix for the corresponding Lite compose, image and all commands.
 Sources, intermediate files and APK outputs remain in .alcard-local/.
 HELP
 }
 
-if [[ ${1:-} == image-verify-v5 && $# -eq 2 ]]; then
-  exec bash "$PROJECT_ROOT/scripts/verify-image-zero.sh" "$2"
+if [[ ( ${1:-} == image-verify-v5 || ${1:-} == image-verify-v5-lite ) && $# -eq 2 ]]; then
+  exec bash "$PROJECT_ROOT/scripts/verify-image-zero.sh" "$2" "${1#image-verify-}"
 fi
 [[ $# -eq 1 ]] || { usage >&2; exit 2; }
 profile=
 case "$1" in
   help|-h|--help) usage; exit 0 ;;
   audit)          exec bash "$PROJECT_ROOT/scripts/audit-build.sh" ;;
-  all-v5)         exec bash "$PROJECT_ROOT/scripts/build-all-zero.sh" v5 ;;
+  all-v5|all-v5-lite) exec bash "$PROJECT_ROOT/scripts/build-all-zero.sh" "${1#all-}" ;;
   doctor)         worker='build-kmods-rpi.sh'; stage='check' ;;
   kmods)          worker='build-kmods-rpi.sh'; stage='build' ;;
   firmware-check) worker='build-firmware-zero.sh'; stage='check' ;;
@@ -113,12 +113,10 @@ case "$1" in
   install-verify-lite) worker='verify-install-zero.sh'; stage='install'; profile='v5-lite' ;;
   apk-ostree-oci) worker='build-ostree-oci.sh'; stage='build' ;;
   apk-ostree) worker='build-shell-apk.sh'; stage='build'; profile='apk-ostree' ;;
-  ostree-compose-v5) worker='build-image-zero.sh'; stage='compose'; profile='v5' ;;
-  image-check-v5) worker='build-image-zero.sh'; stage='check'; profile='v5' ;;
-  image-atomic-v5-lite|all-v5-lite)
-    echo 'Atomic v5 Lite card assembly is pending. Use board-v5-lite to build the board APK.' >&2
-    exit 2 ;;
-  image-atomic-v5) worker='build-image-atomic.sh'; stage='build' ;;
+  atomic-init) worker='build-aports.sh'; stage='build'; profile='alcairn-atomic-init' ;;
+  ostree-compose-v5|ostree-compose-v5-lite) worker='build-image-zero.sh'; stage='compose'; profile=${1#ostree-compose-} ;;
+  image-check-v5|image-check-v5-lite) worker='build-image-zero.sh'; stage='check'; profile=${1#image-check-} ;;
+  image-atomic-v5|image-atomic-v5-lite) worker='build-image-atomic.sh'; stage='build'; profile=${1#image-atomic-} ;;
   *) usage >&2; exit 2 ;;
 esac
 

@@ -42,7 +42,7 @@ fn purge_origins(status: &crate::deployment::Status) -> Result<()> {
     for d in status
         .deployments
         .iter()
-        .filter(|d| d.stateroot == "alcard")
+        .filter(|d| d.stateroot == crate::cli::stateroot())
     {
         retained.insert(crate::transaction::origin(d)?);
     }
@@ -115,7 +115,7 @@ pub fn run(args: &[&str]) -> Result<()> {
     for d in status
         .deployments
         .iter()
-        .filter(|d| d.stateroot == "alcard")
+        .filter(|d| d.stateroot == crate::cli::stateroot())
     {
         let state = Requests::load(d)?;
         bases.insert(state.base().to_owned());

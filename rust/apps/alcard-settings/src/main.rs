@@ -32,6 +32,7 @@ struct NetworkJob {
 }
 pub(crate) struct App {
     appearance: appearance::Appearance,
+    target: Option<String>,
     pub wizard: Wizard,
     pub should_exit: bool,
     network_job: Option<NetworkJob>,
@@ -47,6 +48,8 @@ impl App {
         wizard.enable_firstboot();
         Self {
             appearance: appearance::Appearance::new(),
+            target: alcard_settings_core::settings::factory_target(),
+
             wizard,
             should_exit: false,
             network_job: None,

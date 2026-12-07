@@ -27,7 +27,7 @@ GROUPS = {
 # These packages are built by the independent repository. Missing one from
 # its lock would leave a package without a recipe.
 APORTS_PACKAGES = frozenset((
-    "alcard-camera", "alcard-desktop-shell", "alcard-hello", "alcard-keys", "alcard-lock",
+    "alcairn-atomic-init", "alcard-camera", "alcard-desktop-shell", "alcard-hello", "alcard-keys", "alcard-lock",
     "alcard-polkit-agent", "alcard-shell", "apk-ostree", "apk-ostree-oci",
 ))
 GROUPS["user"] = GROUPS["base"] + GROUPS["graphical"] + GROUPS["shell"]
