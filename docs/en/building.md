@@ -18,7 +18,7 @@ podman exec --user 0 alcard-arm64 apk add --upgrade \
 bash build.sh all-v5
 ```
 
-The command rebuilds the hardware, session and deployment APKs, then assembles and verifies the Atomic v5 card. The v5 Lite board APK is available. Atomic card assembly for Lite is pending.
+The command rebuilds the hardware, session and deployment APKs, then assembles and verifies the Atomic v5 card. Use `bash build.sh all-v5-lite` for the Lite APKs and card, or `bash build.sh image-atomic-v5-lite` with prepared APKs.
 
 Keep the image, its JSON manifest and SHA-256 file together. [Installation](installation.md)
 
@@ -272,7 +272,7 @@ With the signed v5 APK repositories prepared, check the build prerequisites. The
 bash build.sh image-check-v5
 ```
 
-The v5 Lite board APK is available. Atomic card assembly for Lite is pending.
+Use `bash build.sh all-v5-lite` for the Lite APKs and card, or `bash build.sh image-atomic-v5-lite` with prepared APKs.
 
 ## Alcard Atomic for standard v5
 

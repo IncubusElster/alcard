@@ -29,7 +29,13 @@ enrollment_config() {
 }
 case $step in
 0)
-    test "$(ostree remote list)" = factory
+    if [ -f /usr/lib/apk-ostree/target.json ]; then
+        test "$(ostree remote show-url alcard-rc)" = "$repo_url"
+        test "$(apk-ostree target name)" = alcairn-alcard-v5
+        ostree remote show-url factory | grep -Fxq file:///sysroot/ostree/alcard-factory-repo
+    else
+        test "$(ostree remote list)" = factory
+    fi
     if grep -Fq "$url" /etc/apk/repositories; then exit 1; fi
     alcard-setupd --arm-firstboot
     password=$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')

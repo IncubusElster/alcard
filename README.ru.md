@@ -8,7 +8,7 @@ Alcard — компактный **дистрибутив Alpine Linux для M5S
 
 Образы стандартной v5 основаны на Alpine 3.25. Подписанные ветки Atomic — `stable`, `dev` и привязанная к серии `3.25`. [Каналы выпусков](docs/ru/packaging.md#сервер-для-apk-и-выпусков-atomic)
 
-Карту Atomic для стандартного v5 собирает `bash build.sh image-atomic-v5`. Для v5 Lite доступен пакет платы. Сборка карты Atomic для Lite ещё не реализована. [Руководство по сборке](docs/ru/building.md)
+Карту Atomic для стандартного v5 собирает `bash build.sh image-atomic-v5`. Для Lite используйте `bash build.sh all-v5-lite`, а при готовых APK — `bash build.sh image-atomic-v5-lite`. [Руководство по сборке](docs/ru/building.md)
 
 ## Что реализовано
 

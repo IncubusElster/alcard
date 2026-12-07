@@ -17,6 +17,8 @@ On Atomic, open **System → System updates** to see the running version and che
 
 **System → Update channel** shows the source selected for the next boot. Select and confirm `dev` for release candidates, `stable` for stable releases across Alpine series, or `3.25` for stable 3.25.x releases only. This stages the signed release for the existing profile with its requested packages and leaves reboot to the user. Future system updates follow that channel. On a factory installation first configure the signed public remote with `doas alcard-enroll-rc`. Selecting a channel before its first publication leaves the current deployment in place. The CLI equivalent is `apk-ostree system-update --channel=stable`.
 
+Each board installs its own `/usr/lib/apk-ostree/target.json`. Hello reads the target name offline. Settings and `apk-ostree system-update --channel=dev` select the signed ref and OCI image for that board. The factory remote supplies offline recovery. The release remote verifies Ed25519 and supplies historical commit metadata. A release publisher must retain the signed parents and missing release objects there before advancing a registry tag. A device on the old client first needs a signed native update containing the new client, board package and release keys. Public OCI tags require separate publication.
+
 **System → Bootloader** shows the board, running U-Boot, default and available bundle when `alcard-bootctl` is installed. Stage, trial on reboot, confirm and cancel use the same checks as the CLI. [Boot and recovery](boot-updates.md)
 
 ## Flatpak apps

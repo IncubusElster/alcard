@@ -18,7 +18,7 @@ podman exec --user 0 alcard-arm64 apk add --upgrade \
 bash build.sh all-v5
 ```
 
-Команда пересобирает аппаратные, сессионные и системные APK, затем собирает и проверяет карту Atomic v5. Для v5 Lite доступен пакет платы. Сборка карты Atomic для Lite ещё не реализована.
+Команда пересобирает аппаратные, сессионные и системные APK, затем собирает и проверяет карту Atomic v5. Для Lite используйте `bash build.sh all-v5-lite`, а при готовых APK — `bash build.sh image-atomic-v5-lite`.
 
 Храните образ вместе с JSON-манифестом и файлом SHA-256. [Установка](installation.md)
 
@@ -272,7 +272,7 @@ apk-ostree compose build-chunked-oci "$COMPOSE/repo" releases/custom "oci:$OCI_L
 bash build.sh image-check-v5
 ```
 
-Для v5 Lite доступен пакет платы. Сборка карты Atomic для Lite ещё не реализована.
+Для Lite используйте `bash build.sh all-v5-lite`, а при готовых APK — `bash build.sh image-atomic-v5-lite`.
 
 ## Alcard Atomic для стандартного v5
 
