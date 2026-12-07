@@ -158,8 +158,7 @@ fn roundtrip(
             prompt,
             "An identity was selected implicitly"
         );
-        key("Down");
-        key("Down");
+        key("x");
         key("Return");
     }
     let deadline = Instant::now() + Duration::from_secs(45);

@@ -33,7 +33,7 @@ revision = "db09c8dafa68848d1ce28a7c1839816e8a17866b"
 revision = "91aaa290a427419ef6975d020d9dcc6f401d65e5"
 
 [workspace.metadata.alcard-polkit-agent]
-revision = "85e86ce9d0b715e8770fb40f71bf6f3748f6ea79"
+revision = "7d3a50f948db78227b5f12696335f1b353f2d058"
 
 [workspace.metadata.apk-ostree]
 revision = "e53a1c07158bd2438020de5c13d03a4433b1b899"

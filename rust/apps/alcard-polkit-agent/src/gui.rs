@@ -172,12 +172,13 @@ fn run_registered(language: Language, theme: Theme, options: Options) -> Result<
         theme,
         preferences: options.preferences,
         keyboards: Vec::new(),
-        size: (320, 170),
+        size: render::SIZE,
         scale: 1,
         configured: false,
         frame_pending: false,
         dirty: false,
-        image: Pixmap::new(320, 170).ok_or("Cannot allocate credential surface")?,
+        image: Pixmap::new(render::SIZE.0, render::SIZE.1)
+            .ok_or("Cannot allocate credential surface")?,
         buffers,
         worker,
         error: None,
@@ -291,14 +292,14 @@ impl Runtime {
                     Some("alcard-polkit-agent"),
                     None,
                 );
-                layer.set_size(320, 170);
+                layer.set_size(render::SIZE.0, render::SIZE.1);
                 layer.set_exclusive_zone(-1);
                 layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
                 layer.commit();
                 self.layer = Some(layer);
                 self.configured = false;
                 self.frame_pending = false;
-                self.size = (320, 170);
+                self.size = render::SIZE;
                 self.scale = 1;
                 self.dirty = true;
                 // Resolve presentation only between requests. Never replace
@@ -510,12 +511,12 @@ impl LayerShellHandler for Runtime {
         }
         self.size = (
             if config.new_size.0 == 0 {
-                320
+                render::SIZE.0
             } else {
                 config.new_size.0
             },
             if config.new_size.1 == 0 {
-                170
+                render::SIZE.1
             } else {
                 config.new_size.1
             },
@@ -650,7 +651,22 @@ impl KeyboardHandler for Runtime {
             if event.keysym == Keysym::Escape {
                 self.cancel();
             } else if let Some(form) = self.form.as_mut() {
-                match event.keysym {
+                let menu =
+                    !ctrl && !alt && !logo && (form.phase == Phase::Choosing || form.details);
+                let key = if menu {
+                    match event.raw_code {
+                        33 => Keysym::Up,   // Physical F, independent of XKB group
+                        45 => Keysym::Down, // Physical X
+                        5 => Keysym::Return,
+                        8 => Keysym::F1,
+                        9 => Keysym::Escape,
+                        _ => event.keysym,
+                    }
+                } else {
+                    event.keysym
+                };
+                match key {
+                    Keysym::Escape => self.cancel(),
                     Keysym::Return | Keysym::KP_Enter => {
                         if form.phase == Phase::Finished {
                             self.close();
@@ -662,8 +678,8 @@ impl KeyboardHandler for Runtime {
                         form.details = !form.details;
                         form.scroll = 0;
                     }
-                    Keysym::Up => form.navigate(false),
-                    Keysym::Down => form.navigate(true),
+                    Keysym::Up | Keysym::KP_Up => form.navigate(false),
+                    Keysym::Down | Keysym::KP_Down => form.navigate(true),
                     Keysym::BackSpace => form.backspace(),
                     Keysym::u | Keysym::U if ctrl => form.clear(),
                     _ if !ctrl && !alt && !logo => {

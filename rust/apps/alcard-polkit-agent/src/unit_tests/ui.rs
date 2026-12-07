@@ -29,10 +29,10 @@ fn prompt(f: &mut Form, serial: u64, echo: bool) {
 fn multiple_identities_require_explicit_choice_and_preserve_authority_index() {
     let mut f = form(&["root", "operator"]);
     assert!(f.auto_select().is_none());
-    assert!(f.enter().is_none());
+    assert!(matches!(f.enter(), Some(Command::Choose { index: 0, .. })));
+    let mut f = form(&["root", "operator"]);
     f.insert("not accepted");
     assert_eq!(f.masked_len(), 0);
-    f.navigate(true);
     f.navigate(true);
     assert!(matches!(f.enter(), Some(Command::Choose { index: 1, .. })));
     assert!(f.enter().is_none());

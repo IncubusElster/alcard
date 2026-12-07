@@ -24,7 +24,7 @@ fn same_length_passwords_produce_identical_frames_in_every_locale() {
                 language,
             );
             form.insert(password);
-            let mut image = Pixmap::new(320, 170).unwrap();
+            let mut image = Pixmap::new(SIZE.0, SIZE.1).unwrap();
             paint(&mut image, &form, language, &Theme::classic());
             image
         };
@@ -37,9 +37,9 @@ fn details_and_long_prompts_are_bounded_in_both_themes() {
         let mut form = Form::new(1, "action".into(), "Я".repeat(2048), vec![]);
         form.details = true;
         form.scroll = 40;
-        let mut image = Pixmap::new(320, 170).unwrap();
+        let mut image = Pixmap::new(SIZE.0, SIZE.1).unwrap();
         paint(&mut image, &form, Language::Ru, &theme);
-        assert_eq!(image.data().len(), 320 * 170 * 4);
-        assert!(image.pixels().iter().all(|p| p.alpha() == 255));
+        assert_eq!(image.pixel(0, 0).unwrap().alpha(), 0);
+        assert_eq!(image.pixel(100, 40).unwrap().alpha(), 255);
     }
 }

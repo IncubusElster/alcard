@@ -30,6 +30,9 @@ pub struct Form {
     secret: Secret,
 }
 impl Form {
+    pub const DETAIL_ROWS: usize = 8;
+    pub const COLUMNS: usize = 33;
+
     pub fn new(id: u64, action: String, reason: String, identities: Vec<Identity>) -> Self {
         Self {
             id,
@@ -128,17 +131,18 @@ impl Form {
     }
     pub fn navigate(&mut self, down: bool) {
         if self.details {
-            let last = self.detail_lines().len().saturating_sub(10);
+            let last = self.detail_lines().len().saturating_sub(Self::DETAIL_ROWS);
             self.scroll = if down {
                 (self.scroll + 1).min(last)
             } else {
                 self.scroll.saturating_sub(1)
             };
         } else if self.phase == Phase::Choosing && !self.identities.is_empty() {
-            self.selected = Some(match self.selected {
-                None => 0,
-                Some(i) if down => (i + 1).min(self.identities.len() - 1),
-                Some(i) => i.saturating_sub(1),
+            let current = self.selected.unwrap_or(0);
+            self.selected = Some(if down {
+                (current + 1).min(self.identities.len() - 1)
+            } else {
+                current.saturating_sub(1)
             });
         }
     }
@@ -167,7 +171,9 @@ impl Form {
         }
         match self.phase {
             Phase::Choosing => {
-                let index = self.identities.get(self.selected?)?.index;
+                let choice = self.selected.unwrap_or(0);
+                let index = self.identities.get(choice)?.index;
+                self.selected = Some(choice);
                 self.phase = Phase::Waiting;
                 Some(Command::Choose { id: self.id, index })
             }
@@ -195,14 +201,14 @@ impl Form {
         let mut lines = Vec::new();
         for value in [&self.action, &self.reason, &self.prompt, &self.notice] {
             let chars: Vec<char> = value.chars().collect();
-            for chunk in chars.chunks(37) {
+            for chunk in chars.chunks(Self::COLUMNS) {
                 lines.push(chunk.iter().collect());
             }
             lines.push(String::new());
         }
         for user in &self.identities {
             let chars: Vec<char> = user.label.chars().collect();
-            for chunk in chars.chunks(37) {
+            for chunk in chars.chunks(Self::COLUMNS) {
                 lines.push(chunk.iter().collect());
             }
         }
