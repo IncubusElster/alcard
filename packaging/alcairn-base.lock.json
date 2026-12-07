@@ -1,5 +1,5 @@
 {
-  "revision": "46fbbe6f5e7b4246392fcfe856778dbfad1712b2",
+  "revision": "188d2389ce5b77fd75dc01a7fe7f1d7dbebe5ec0",
   "profile": {
     "alpine_series": "3.25",
     "bootstrap": [

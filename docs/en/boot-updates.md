@@ -72,7 +72,7 @@ D-Bus generates the machine ID on first boot under `/var/lib/dbus` so the deploy
 
 On a conventional installation the primary entry loads `/boot/alcard/<ABI>/vmlinuz-rpi` and `initramfs-rpi` on ext4 p2. If loading fails or `booti` returns, the script loads both files from FAT p1. Both paths pass the firmware device tree and its complete `/chosen/bootargs` to Linux, appending `alcard.boot=ext4` or `alcard.boot=fat`. A Linux hang after handoff requires independent recovery. Keep the matching modules in ROOT when changing kernels.
 
-If U-Boot itself cannot start, power off, open the first FAT partition in a card reader, copy `config-direct.txt` over `config.txt`, safely eject and power on. A fresh standard image also allows a one-shot direct boot through `tryboot.txt`. Direct recovery and the ordinary **v5 Lite** configuration both use
+If U-Boot itself cannot start, power off, open the first FAT partition in a card reader, copy `config-direct.txt` over `config.txt`, safely eject and power on. A fresh standard image also allows a one-shot direct boot through `tryboot.txt`. Both Atomic boards select deployments with U-Boot. Their direct FAT recovery uses
 
 ```ini
 [all]
@@ -100,7 +100,7 @@ FAT is unmounted during ordinary operation. APK stages kernel files in `/boot` o
 
 ## Updating U-Boot on standard v5
 
-Install the signed `alcard-bootctl` APK through the normal OS update. Open **Settings → System → Bootloader**, or use the following commands. Settings uses the same CLI and administrative authorization. Lite reports direct firmware boot.
+Install the signed `alcard-bootctl` APK through the normal OS update. Open **Settings → System → Bootloader**, or use the following commands. Settings uses the same CLI and administrative authorization. The Lite image uses the factory selector and direct FAT recovery. Firmware-slot trials are available on standard v5.
 
 Atomic Settings offers **System updates → Install, reboot later** and **Install and reboot**. Both actions resolve the OS and its layered APKs, then prepare the U-Boot payload from the signed base of the next deployment on standard v5. A bootloader-only change uses the same actions. On Atomic, the Hello administrator can read FAT slot status through the read-only `BootStatus` method on `org.alcard.ApkOstree1` without a password. The service uses the same account authorization as the update command. Preparation writes the inactive FAT slot and arms a one-shot trial. The boot service checks the selected deployment, bundle, firmware version and menu receipt before confirming the new default. A fallback retains the previous default. The separate U-Boot page remains available for inspection, manual trials and cancellation. Flatpak applications keep their own update mechanism.
 
