@@ -11,7 +11,7 @@ Build the Atomic card for standard v5 with `bash build.sh image-atomic-v5`. Use 
 ## What is implemented
 
 - Atomic on standard v5 with first-run Hello and Alcard Shell.
-- **Hello / Settings** in Rust and Ratatui. `alcard-settings --hello` is the first-run wizard; ordinary `alcard-settings` opens eight standard sections plus Flatpak apps when installed.
+- **Hello and Settings** share a Rust backend. The desktop uses a Wayland window and the console uses Ratatui. `alcard-settings --hello` is the first-run wizard; ordinary `alcard-settings` opens eight standard sections plus Flatpak apps when installed.
 - **NetworkManager** for network ownership and saved connection profiles, including the Hello path.
 - **Alcard Shell** on SCTK, tiny-skia and Wayland shared-memory buffers, with an application menu, recent windows, notifications, themes and quick settings.
 - Separate **graphical polkit agent** and **PAM-backed session locker**.
