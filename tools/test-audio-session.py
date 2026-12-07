@@ -70,10 +70,32 @@ if role == 'pipewire' and SCENARIO == 'startup-fail':
 if role == 'pipewire' and SCENARIO != 'startup-timeout':
     (root / 'runtime' / 'fixture-ready').touch()
 if SCENARIO == 'fail-' + role:
-    time.sleep(.25)
+    while not (root / 'exit-role').exists():
+        time.sleep(.025)
     raise SystemExit(17)
 while True: signal.pause()
 '''
+
+
+def check_empty_stat(source: str, shell: str) -> None:
+    # ash can return success without assigning the destination when a child
+    # disappears during read. Exercise the production helpers under set -u.
+    helpers, marker, _ = source.partition('[ "$(id -u)" -ne 0 ]')
+    require(bool(marker), "Unable to isolate the process identity helpers")
+    probe = r'''
+owner_stamp=$(process_stamp "$$")
+[ -n "$owner_stamp" ] || exit 1
+same_process "$$" "$owner_stamp" || exit 1
+read() { return 0; }
+[ -z "$(process_stamp "$$")" ] || exit 1
+if same_process "$$" "$owner_stamp"; then exit 1; fi
+echo empty-stat-rejected
+'''
+    result = subprocess.run([shell], input=helpers + probe, text=True,
+                            capture_output=True, check=True)
+    require(result.stdout.strip() == "empty-stat-rejected" and not result.stderr,
+            "An empty procfs read must reject the identity cleanly")
+    print(f"PASS [{Path(shell).name}] empty procfs read")
 
 
 def check_case(source: str, shell: str, setpriv: str, flock: str, scenario: str) -> None:
@@ -186,6 +208,7 @@ def check_case(source: str, shell: str, setpriv: str, flock: str, scenario: str)
                     require(third.wait(timeout=6) == 0, "New session did not exit")
                 elif scenario.startswith("fail-"):
                     foreign = spawn([str(root / "pipewire"), "foreign"])
+                    (root / "exit-role").touch()
                     require(process.wait(timeout=6) == 1, "Unexpected daemon exit was ignored")
                     require(foreign.poll() is None, "Unrelated user process was stopped")
                     foreign.terminate()
@@ -229,6 +252,7 @@ def main() -> None:
     require(shell is not None and setpriv is not None and flock is not None,
             "The chosen shell, setpriv and flock must already be installed")
     source = (Path(__file__).resolve().parents[1] / "scripts/wayland/audio-session").read_text()
+    check_empty_stat(source, shell)
     for scenario in ("wrong-parent", "foreign-endpoint", "pulse-symlink", "startup-fail", "startup-timeout", "graceful",
                      "duplicate", "fail-pipewire", "fail-wireplumber", "fail-pipewire-pulse", "ignore",
                      "watcher-killed", "watcher-killed-ignore", "parent-death", "supervisor-killed"):

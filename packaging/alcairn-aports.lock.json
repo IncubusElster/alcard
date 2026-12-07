@@ -1,5 +1,5 @@
 {
-  "revision": "dd97a9800798edfc745708ac90eb69d03166ff41",
+  "revision": "bff114ec91f6625aeab9ffef46666a354fa85a55",
   "packages": {
     "alcard-camera": {
       "pkgver": "0.1.0",
@@ -9,7 +9,7 @@
     },
     "alcard-desktop-shell": {
       "pkgver": "0.1.0",
-      "pkgrel": "39",
+      "pkgrel": "40",
       "depends": "xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r25 alcard-polkit-agent=0.1.0-r10 alcard-lock=0.1.0-r9 mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa",
       "makedepends": "cargo pkgconf"
     },

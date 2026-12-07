@@ -8,6 +8,7 @@ self=/usr/libexec/alcard/audio-session
 report() { echo "Alcard audio: $*" >&2; }
 fail() { report "$*; audio unavailable (log out and retry)"; exit 1; }
 process_stamp() {
+    local process_stat=
     [ -r "/proc/$1/stat" ] || return 0
     IFS= read -r process_stat < "/proc/$1/stat" || return 0
     process_stat=${process_stat##*) }
@@ -19,8 +20,9 @@ process_stamp() {
 same_process() {
     # Builtins only: this is also called from the idle SIGCHLD handler. A
     # command substitution here would itself create more child notifications.
-    # ash (Alpine) and dash keep these locals separate during a nested trap.
-    local same_stamp same_stat
+    # A child may disappear during the procfs read. Start empty so an ash
+    # read that leaves its destination untouched cannot supply a stale stamp.
+    local same_stamp same_stat=
     [ -n "$1" ] && [ -n "$2" ] && [ -r "/proc/$1/stat" ] || return 1
     same_stamp=$2
     IFS= read -r same_stat < "/proc/$1/stat" || return 1
