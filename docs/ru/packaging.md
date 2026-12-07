@@ -29,7 +29,7 @@ git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/Alcard
 
 Супервизор сеанса запускает `/usr/bin/alcard-polkit-agent` от имени вошедшего пользователя. В Alpine пакет `polkit-elogind` поставляет службу polkit, а `polkit-common` — помощник аутентификации и профиль PAM.
 
-Оба пакета apk-ostree используют один закреплённый коммит проекта. Рецепт OCI также сверяет архив bootc. Чтобы использовать соответствующий [патч mkinitfs](../../rust/apps/apk-ostree/data/initramfs-init.patch), задайте в `ALCARD_APK_OSTREE_SOURCE` путь к этому клону внутри сборщика образа.
+Рецепты клиента apk-ostree и помощника OCI независимо закрепляют исходники. Помощник также проверяет исходный архив bootc. Сборщик заводского образа и регенерация читают `/usr/lib/apk-ostree/initramfs-init.patch` из целевого дерева. Файл поставляет общий APK `alcairn-atomic-init`. Старые развёртывания сохраняют встроенную политику для регенерации.
 
 Репозиторий `alcard-session` содержит сеанс labwc, скрипты управления сеансом, конфигурацию портала и `alcard-filechooser`. Рецепт собирает диалог выбора файлов с закреплённым подмодулем `alcairn-libs`. Через `ALCARD_SESSION_SOURCE` можно указать сборщику путь к отдельному локальному клону проекта сеанса. Alcard хранит соответствующий снимок для интеграционных проверок. При смене ревизии обновляйте снимок вместе с `workspace.metadata.alcard-session.revision`.
 

@@ -29,7 +29,7 @@ The Locker package installs `/usr/bin/alcard-lock` and the Alpine policy at `/et
 
 The session supervisor starts `/usr/bin/alcard-polkit-agent` as the logged-in user. Alpine provides the authority in `polkit-elogind` and the authentication helper and PAM service in `polkit-common`.
 
-Both apk-ostree packages use the same pinned project commit. The OCI recipe also verifies the pinned upstream bootc archive. Set `ALCARD_APK_OSTREE_SOURCE` to the matching checkout inside the image builder to use its [mkinitfs patch](../../rust/apps/apk-ostree/data/initramfs-init.patch).
+The apk-ostree client and OCI helper have independently pinned recipes. The helper also verifies the upstream bootc archive. Both factory assembly and regeneration read `/usr/lib/apk-ostree/initramfs-init.patch` from the target. The shared `alcairn-atomic-init` APK owns the file. Older deployments keep their embedded policy for regeneration.
 
 The `alcard-session` repository owns the labwc session, its supervisors, portal configuration and `alcard-filechooser`. Its recipe builds the chooser against its pinned `alcairn-libs` submodule. Set `ALCARD_SESSION_SOURCE` in the builder to use a separate local checkout for that repository. Alcard keeps the matching snapshot for integration tests. Update the snapshot and `workspace.metadata.alcard-session.revision` together when changing the owner revision.
 

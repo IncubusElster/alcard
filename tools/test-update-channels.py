@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise the actual publisher and a cold signed client in disposable repositories."""
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -86,6 +87,27 @@ def main():
         assert check("stable", "3.26.0-r1") == latest
         assert run(client, "compose", "publish", "repo", "releases/v5/channels/dev/alcard-console",
                    "input", "key", check=False).returncode != 0
+        # A board-owned descriptor limits promotion to this board and carries
+        # the identity into the signed metadata used by managed OCI clients.
+        directory = tree / "lib/apk-ostree"
+        directory.mkdir()
+        for board in ("v5", "v5-lite"):
+            source = root / f"board/cardputer-zero/targets/alcairn-alcard-{board}.json"
+            descriptor = json.loads(source.read_text())
+            (directory / "target.json").write_bytes(source.read_bytes())
+            version = "3.26.1-rc7"
+            (tree / "etc/alpine-release").write_text("3.26.1\n")
+            (tree / "lib/os-release").write_text(f"ID=alcard\nVERSION_ID={version}\n")
+            ost("commit", "-b", "input", "--tree=dir=tree", "-s", "target fixture",
+                f"--add-metadata-string=version={version}")
+            foreign = "v5" if board == "v5-lite" else "v5-lite"
+            assert run(client, "compose", "publish", "repo", f"releases/{foreign}/alcard-shell",
+                       "input", "key", check=False).returncode != 0
+            run(client, "compose", "publish", "repo", descriptor["factory_ref"], "input", "key")
+            branch = descriptor["channels"]["dev"]["branch"]
+            ost("pull", "test", branch, repository="cold")
+            assert ost("show", "--print-metadata-key=org.alcairn.target", f"test:{branch}",
+                       repository="cold") == repr(descriptor["name"])
         ost("fsck")
         print("PASS: RC isolation, 3 profiles, signed cold pulls, stable rollover, pinned maintenance and retry")
 

@@ -99,11 +99,11 @@ EOF
     [[ -s "$cfg" ]] || fail "Missing selected $BOARD firmware config"
     grep -qx 'dtoverlay=alcard-zero-v5' "$cfg" || fail 'Main board overlay missing'
     grep -qx 'dtoverlay=alcard-bq27220-v5' "$cfg" || fail 'Battery overlay missing'
+    [[ -s "$TESTROOT/usr/share/u-boot/rpi_arm64/u-boot.bin" &&
+       -s "$TESTROOT/usr/share/alcard/boot/menu.img" &&
+       -s "$TESTROOT/usr/share/alcard/boot/boot.scr" ]] || fail 'Missing v5 U-Boot inputs'
     case "$PROFILE" in
         v5)
-            [[ -s "$TESTROOT/usr/share/u-boot/rpi_arm64/u-boot.bin" &&
-               -s "$TESTROOT/usr/share/alcard/boot/menu.img" &&
-               -s "$TESTROOT/usr/share/alcard/boot/boot.scr" ]] || fail 'Missing v5 U-Boot inputs'
             grep -qx 'dtoverlay=alcard-bmi270-bmm150' "$cfg" ||
                 fail 'Standard v5 missing IMU/BMM150'
             ;;
