@@ -2,6 +2,7 @@
 """Exercise package identity changes, stale pins and non-executable metadata."""
 
 from pathlib import Path
+import json
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,23 @@ def main():
     with tempfile.TemporaryDirectory(prefix="alcard-package-metadata-") as directory:
         root = Path(directory)
         shutil.copytree(ROOT / "packaging/apk", root / "packaging/apk")
+        for filename in ("alcairn-aports.rev", "alcairn-aports.lock.json"):
+            shutil.copy(ROOT / "packaging" / filename, root / "packaging")
+        atomic = Catalog(root, atomic=True)
+        session = atomic["alcard-desktop-shell"]
+        for name in ("alcard-shell", "alcard-lock", "alcard-polkit-agent"):
+            assert atomic[name].pin in session.dependencies
+        lock_path = root / "packaging/alcairn-aports.lock.json"
+        locked = json.loads(lock_path.read_text())
+        del locked["packages"]["alcard-camera"]
+        lock_path.write_text(json.dumps(locked))
+        try:
+            Catalog(root, atomic=True)
+        except ValueError as error:
+            assert "package owners" in str(error)
+        else:
+            raise AssertionError("Incomplete Atomic lock fell back to a legacy recipe")
+
         recipes = root / "packaging/apk"
 
         # The VM must reject a stale APK even if the artifact has the right count.

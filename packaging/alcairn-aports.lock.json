@@ -1,0 +1,59 @@
+{
+  "revision": "d4fc9b33966aeb324ec901afe37bcd0c2fc3e657",
+  "packages": {
+    "alcard-camera": {
+      "pkgver": "0.1.0",
+      "pkgrel": "12",
+      "depends": "alsa-utils setpriv xdg-user-dirs pulseaudio-utils libcamera-raspberrypi libcamera-ipa libcamera-gstreamer gstreamer-tools gst-plugins-base gst-plugins-good gst-plugins-bad libxkbcommon",
+      "makedepends": "cargo pkgconf libxkbcommon-dev gstreamer-dev gst-plugins-base-dev"
+    },
+    "alcard-desktop-shell": {
+      "pkgver": "0.1.0",
+      "pkgrel": "37",
+      "depends": "xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r25 alcard-polkit-agent=0.1.0-r10 alcard-lock=0.1.0-r9 alcard-desktop-minimal=0.1.0-r7 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa",
+      "makedepends": "cargo pkgconf"
+    },
+    "alcard-hello": {
+      "pkgver": "0.1.0",
+      "pkgrel": "32",
+      "depends": "openssh openssh-server-common-openrc xdg-user-dirs alpine-base alpine-conf openrc doas shadow tzdata kbd-bkeymaps musl-locales kbd dbus>=1.16.2 dbus-openrc networkmanager networkmanager-openrc networkmanager-cli networkmanager-wifi bluez brightnessctl chrony chrony-openrc",
+      "makedepends": "cargo pkgconf"
+    },
+    "alcard-keys": {
+      "pkgver": "0.1.0",
+      "pkgrel": "1",
+      "depends": "alpine-keys",
+      "makedepends": ""
+    },
+    "alcard-lock": {
+      "pkgver": "0.1.0",
+      "pkgrel": "9",
+      "depends": "linux-pam libxkbcommon",
+      "makedepends": "cargo pkgconf libxkbcommon-dev linux-pam-dev"
+    },
+    "alcard-polkit-agent": {
+      "pkgver": "0.1.0",
+      "pkgrel": "10",
+      "depends": "polkit-elogind glib libxkbcommon",
+      "makedepends": "cargo pkgconf libxkbcommon-dev glib-dev polkit-elogind-dev"
+    },
+    "alcard-shell": {
+      "pkgver": "0.1.0",
+      "pkgrel": "25",
+      "depends": "alcard-hello>=0.1.0-r30 libxkbcommon wireplumber pipewire-tools networkmanager-cli bluez dbus>=1.16.2 polkit-elogind",
+      "makedepends": "cargo pkgconf libxkbcommon-dev"
+    },
+    "apk-ostree-oci": {
+      "pkgver": "1.16.11",
+      "pkgrel": "5",
+      "depends": "skopeo ostree umoci",
+      "makedepends": "cargo rust git pkgconf build-base ostree-dev glib-dev openssl-dev zstd-dev zlib-dev fuse3-dev util-linux-dev linux-headers clang-dev"
+    },
+    "apk-ostree": {
+      "pkgver": "0.1.0",
+      "pkgrel": "17",
+      "depends": "ostree apk-tools openrc dbus dbus-daemon-launch-helper patch mkinitfs cpio bubblewrap coreutils util-linux curl",
+      "makedepends": "cargo pkgconf"
+    }
+  }
+}

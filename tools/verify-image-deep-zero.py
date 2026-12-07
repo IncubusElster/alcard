@@ -700,6 +700,10 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
     ensure(identity.get("edition") == "atomic" and identity.get("variant") == "normal",
            "Expected a normal Atomic image")
     ensure(json.loads(fs.text("/boot/alcard-image.json")) == identity, "Atomic identity mismatch")
+    catalog = Catalog(atomic="alcairn_aports_revision" in identity)
+    if catalog.aports_revision:
+        ensure(identity["alcairn_aports_revision"] == catalog.aports_revision,
+               "Unexpected alcairn-aports revision")
     rows = identity["deployments"]
     ensure([r["role"] for r in rows] == ["0", "1"], "Expected default and reserve deployments")
     menu = dict(line.split("=", 1) for line in fs.text("/boot/loader/uEnv.txt").splitlines())
@@ -724,15 +728,18 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp):
             ensure("alcard-keys" in fs.text(target + "/etc/apk/world").splitlines(),
                    "Missing alcard-keys in active Atomic APK world")
             verify_release_keys(fs, target + "/etc")
-            ensure(f"P:alcard-keys\nV:{CATALOG['alcard-keys'].version}\n" in installed,
+            ensure(f"P:alcard-keys\nV:{catalog['alcard-keys'].version}\n" in installed,
                    "Wrong installed Atomic key package")
             for name in ("openssh", "openssh-client-default", "openssh-sftp-server", "openssh-server", "openssh-server-common-openrc", "flatpak"):
                 ensure(f"P:{name}\n" in installed, "Missing Atomic package: " + name)
-        for name in ("apk-ostree", "apk-ostree-oci", "alcard-hello", "alcard-board-zero-v5"):
+        required = {"apk-ostree", "apk-ostree-oci", "alcard-hello", "alcard-board-zero-v5"}
+        if row["role"] == "0":
+            required.update(catalog.aports)
+        for name in sorted(required):
             if row["role"] == "1":
                 ensure(f"P:{name}\n" in installed, "Missing recovery package: " + name)
                 continue
-            ensure(f"P:{name}\nV:{CATALOG[name].version}\n" in installed,
+            ensure(f"P:{name}\nV:{catalog[name].version}\n" in installed,
                    "Wrong installed Atomic package: " + name)
         fs.stat(target + "/usr/bin/apk-ostree")
         kernel_abi = fs.text(target + "/usr/share/kernel/rpi/kernel.release").strip()

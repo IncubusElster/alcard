@@ -197,8 +197,8 @@ def source_identity(root):
     return {"commit": commit, "dirty": dirty, "tree_sha256": digest.hexdigest()}
 
 
-def identity(root, sysroot, boot, repo, profile, variant, dev_ssh):
-    catalog = Catalog(root)
+def identity(root, sysroot, boot, repo, profile, variant, dev_ssh, aports_repo=None):
+    catalog = Catalog(root, atomic=aports_repo is not None)
     packages = {}
     database = next((sysroot / name for name in (
         "usr/lib/apk/db/installed", "lib/apk/db/installed", "var/lib/apk/db/installed",
@@ -219,13 +219,15 @@ def identity(root, sysroot, boot, repo, profile, variant, dev_ssh):
         package = catalog[name]
         if packages.get(name) != package.version:
             raise ValueError(f"Installed APK does not match recipe: {name}")
+        directory = aports_repo if name in catalog.aports else repo
         local[name] = {"version": package.version, "filename": package.filename,
-                       "sha256": checksum(repo / package.filename)}
+                       "sha256": checksum(directory / package.filename)}
     return {
         "schema": 1,
         "built_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "profile": profile, "variant": variant, "developer_ssh": bool(dev_ssh),
         "source": source_identity(root),
+        **({"alcairn_aports_revision": catalog.aports_revision} if aports_repo else {}),
         "alpine": (sysroot / "etc/alpine-release").read_text().strip(),
         "kernel": {"version": catalog.kernel_version, "abi": catalog.kernel_abi},
         "bsp_revision": literal((root / "packaging/apk/alcard-kmods-rpi/APKBUILD").read_text(), "_m5rev"),
@@ -252,12 +254,13 @@ def main():
     manifest.add_argument("--profile", choices=("v5", "v5-lite"), required=True)
     manifest.add_argument("--variant", choices=("normal", "developer"), required=True)
     manifest.add_argument("--dev-ssh", action="store_true")
+    manifest.add_argument("--aports-repo", type=Path, help="Signed Atomic APK directory for this architecture")
     manifest.add_argument("--roles", type=Path, help="Atomic deployment inventory from compose")
     args = parser.parse_args()
     if args.command == "credentials":
         provision(args.root, args.variant, args.password_file, args.ssh_key_file)
     else:
-        result = identity(args.root, args.sysroot, args.boot, args.repo, args.profile, args.variant, args.dev_ssh)
+        result = identity(args.root, args.sysroot, args.boot, args.repo, args.profile, args.variant, args.dev_ssh, args.aports_repo)
         if args.roles:
             with args.roles.open() as stream:
                 result["deployments"] = list(csv.DictReader(stream, delimiter="\t"))

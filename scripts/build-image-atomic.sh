@@ -55,7 +55,7 @@ identity="$root/boot/alcard-image.json"
 active=$(awk '$1 == 0 { print $3 }' "$result/roles.tsv")
 python3 "$ROOT/tools/image_identity.py" manifest --root "$ROOT" --sysroot "$root/ostree/deploy/alcard/deploy/$active.0" \
     --boot "$boot" --profile v5 --variant normal --roles "$result/roles.tsv" \
-    --repo "$ROOT/.alcard-local/packages/alcard/aarch64" --output "$identity"
+    --repo "$ROOT/.alcard-local/packages/alcard/aarch64" --aports-repo "$ALCARD_APORTS_REPO/aarch64" --output "$identity"
 python3 "$ROOT/tools/image-zero.py" pack --work "$stage" --profile v5 \
     --disk-id "$disk_id" --root-uuid "$uuid" --identity "$identity" \
     --boot-mib "$ALCARD_BOOT_MIB" --root-mib "$ALCARD_ROOT_MIB" --output "$work/$name.img"

@@ -9,6 +9,7 @@ the authority for versions and dependency constraints.
 import argparse
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -22,6 +23,12 @@ GROUPS = {
     "session-roots": ("alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console",
                       "alcard-desktop-minimal", "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"),
 }
+# These packages are built by the independent repository. Missing one from
+# its lock must never make an Atomic build fall back to a legacy recipe.
+APORTS_PACKAGES = frozenset((
+    "alcard-camera", "alcard-desktop-shell", "alcard-hello", "alcard-keys", "alcard-lock",
+    "alcard-polkit-agent", "alcard-shell", "apk-ostree", "apk-ostree-oci",
+))
 GROUPS["user"] = GROUPS["base"] + GROUPS["graphical"] + GROUPS["shell"]
 
 
@@ -68,16 +75,35 @@ class Package:
 
 
 class Catalog:
-    def __init__(self, root=ROOT):
+    def __init__(self, root=ROOT, *, atomic=None):
         self.root = Path(root).resolve()
         self.packages = {}
         self.kernel_release = None
-        for recipe in sorted((self.root / "packaging/apk").glob("*/APKBUILD")):
+        if atomic is None:
+            atomic = os.environ.get("ALCARD_PACKAGE_SET") == "atomic"
+        self.aports = {}
+        self.aports_revision = None
+        if atomic:
+            lock = json.loads((self.root / "packaging/alcairn-aports.lock.json").read_text())
+            self.aports_revision = (self.root / "packaging/alcairn-aports.rev").read_text().strip()
+            if not re.fullmatch(r"[0-9a-f]{40}", self.aports_revision) or lock["revision"] != self.aports_revision:
+                raise ValueError("Regenerate the alcairn-aports lock for the selected revision")
+            if set(lock["packages"]) != APORTS_PACKAGES:
+                raise ValueError("Atomic package owners differ from the alcairn-aports lock")
+            self.aports = lock["packages"]
+        recipes = {p.parent.name: p for p in (self.root / "packaging/apk").glob("*/APKBUILD")}
+        for name in sorted(recipes.keys() | self.aports.keys()):
             try:
-                text = recipe.read_text(encoding="utf-8")
-                name, version, revision = (literal(text, key) for key in
-                                           ("pkgname", "pkgver", "pkgrel"))
-                if name != recipe.parent.name or not re.fullmatch(r"[a-z0-9][a-z0-9+_.-]*", name):
+                if name in self.aports:
+                    fields = self.aports[name]
+                else:
+                    text = recipes[name].read_text(encoding="utf-8")
+                    fields = {k: literal(text, k, required=k not in ("depends", "makedepends"))
+                              for k in ("pkgname", "pkgver", "pkgrel", "depends", "makedepends")}
+                    if name != fields["pkgname"]:
+                        raise ValueError("Package name does not match its recipe directory")
+                version, revision = fields["pkgver"], fields["pkgrel"]
+                if not re.fullmatch(r"[a-z0-9][a-z0-9+_.-]*", name):
                     raise ValueError("Package name does not match its recipe directory")
                 if not re.fullmatch(r"[0-9][A-Za-z0-9.+_~]*", version):
                     raise ValueError("Unsupported package version")
@@ -91,7 +117,7 @@ class Catalog:
                     variables["_kernrel"] = self.kernel_release
 
                 def dependencies(key):
-                    value = literal(text, key, required=False)
+                    value = fields[key]
                     for variable, replacement in variables.items():
                         value = value.replace("${" + variable + "}", replacement)
                     if "$" in value or not re.fullmatch(r"[A-Za-z0-9+_.~<>=!:/\s-]*", value):
@@ -101,7 +127,7 @@ class Catalog:
                 self.packages[name] = Package(name, version, revision,
                                               dependencies("depends"), dependencies("makedepends"))
             except ValueError as error:
-                raise ValueError(f"{recipe.relative_to(self.root)}: {error}") from error
+                raise ValueError(f"{name}: {error}") from error
         if "alcard-kmods-rpi" not in self.packages or self.kernel_release is None:
             raise ValueError("Missing kernel package metadata")
         for group, names in GROUPS.items():
@@ -159,7 +185,7 @@ def main():
     archives.add_argument("directory", type=Path)
     group = commands.add_parser("group")
     group.add_argument("name", choices=sorted(GROUPS))
-    for name in ("kernel-version", "kernel-abi", "manifest", "check"):
+    for name in ("kernel-version", "kernel-abi", "manifest", "check", "aports-filenames"):
         commands.add_parser(name)
     args = parser.parse_args()
     try:
@@ -178,6 +204,8 @@ def main():
             if actual != expected:
                 raise ValueError(f"APK set mismatch: missing {sorted(expected - actual)}, "
                                  f"unexpected {sorted(actual - expected)}")
+        elif args.command == "aports-filenames":
+            print("\n".join(catalog[n].filename for n in catalog.aports))
         elif args.command == "group":
             print("\n".join(GROUPS[args.name]))
         elif args.command == "kernel-version":

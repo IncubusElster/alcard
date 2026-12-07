@@ -6,8 +6,6 @@ source "$ROOT/scripts/package-metadata.sh"
 LOCAL="$ROOT/.alcard-local"
 DEST="$LOCAL/images"
 REPO="$LOCAL/packages/alcard"
-ABI="$(alcard_package kernel-abi)"
-KERNEL_VERSION="$(alcard_package kernel-version)"
 die() { echo "ERROR: $*" >&2; exit 1; }
 case "${2:-}" in
   v5) board=alcard-board-zero-v5 ;;
@@ -38,6 +36,7 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
         -e "ALCARD_DEV_ROOT=${ALCARD_DEV_ROOT:-0}" \
         -e "ALCARD_DEV_SSH_KEY=${ALCARD_DEV_SSH_KEY:-}" \
         -e "ALCARD_ALPINE_REPOSITORY_BASE=${ALCARD_ALPINE_REPOSITORY_BASE:-}" \
+        -e "ALCARD_APORTS_REPO=${ALCARD_APORTS_REPO:-}" \
         -e "ALCARD_APK_OSTREE_SOURCE=${ALCARD_APK_OSTREE_SOURCE:-}" \
         -e "ALCARD_PREVIOUS_RELEASE=${ALCARD_PREVIOUS_RELEASE:-}" \
         -e "ALCARD_ATOMIC_SIGNING_KEY=${ALCARD_ATOMIC_SIGNING_KEY:-}" \
@@ -49,7 +48,12 @@ if [[ "$(printenv ALCARD_IMAGE_CONTAINER_ROOT || :)" != 1 ]]; then
 fi
 [[ "$(id -u)" == 0 && "$(apk --print-arch)" == aarch64 ]] ||
     die 'Requires root within Alpine aarch64 rootless Podman container'
+unset ALCARD_PACKAGE_SET
 if "$atomic_tree"; then
+    export ALCARD_PACKAGE_SET=atomic
+    export ALCARD_APORTS_REPO="${ALCARD_APORTS_REPO:-$LOCAL/packages/alcairn}"
+    [[ "$ALCARD_APORTS_REPO" == /* && -s "$ALCARD_APORTS_REPO/aarch64/APKINDEX.tar.gz" ]] ||
+        die 'Provide the signed alcairn-aports repository in ALCARD_APORTS_REPO'
     init_patch="${ALCARD_APK_OSTREE_SOURCE:-$ROOT}/rust/apps/apk-ostree/data/initramfs-init.patch"
     [[ -s "$init_patch" ]] || die "Missing OSTree mkinitfs patch: $init_patch"
     export ALCARD_ACTIVE_RELEASE=${ALCARD_ACTIVE_RELEASE:-r1} ALCARD_RESERVE_RELEASE=${ALCARD_RESERVE_RELEASE:-rc2}
@@ -67,6 +71,8 @@ fi
 for cmd in apk "${format_tools[@]}" python3 sha256sum depmod mkinitfs du awk git; do
     command -v "$cmd" >/dev/null || die "Missing build dependency: $cmd"
 done
+ABI="$(alcard_package kernel-abi)"
+KERNEL_VERSION="$(alcard_package kernel-version)"
 alcard_package_array USER_PACKAGES group user
 alcard_package_array ALL_APKS filename alcard-bootctl alcard-keys alcard-kmods-rpi alcard-firmware-zero \
     alcard-boot-zero alcard-bsp-zero "$board" "${USER_PACKAGES[@]}"
@@ -80,8 +86,20 @@ if "$atomic_tree"; then
         ALL_APKS+=("$(alcard_package filename "$package")")
     done
 fi
+declare -A aports_files=()
+if "$atomic_tree"; then
+    alcard_package_array external aports-filenames
+    for filename in "${external[@]}"; do aports_files["$filename"]=1; done
+fi
 for filename in "${ALL_APKS[@]}"; do
-    apk verify "$REPO/aarch64/$filename" || die "Missing/invalid signed APK: $filename"
+    owner=$REPO
+    if [[ -n ${aports_files[$filename]:-} ]]; then
+        owner=$ALCARD_APORTS_REPO
+        [[ ! -e "$REPO/aarch64/$filename" ]] || die "Ambiguous APK in board repository: $filename"
+    elif "$atomic_tree" && [[ -e "$ALCARD_APORTS_REPO/aarch64/$filename" ]]; then
+        die "Ambiguous board APK in alcairn-aports: $filename"
+    fi
+    apk verify "$owner/aarch64/$filename" || die "Missing/invalid signed APK: $filename"
 done
 [[ -s "$REPO/aarch64/APKINDEX.tar.gz" || -s "$REPO/aarch64/Packages.adb" ]] ||
     die 'Missing signed local APK index'
@@ -113,6 +131,7 @@ ${alpine_base%/}/main
 ${alpine_base%/}/community
 $REPO
 EOF
+if "$atomic_tree"; then printf '%s\n' "$ALCARD_APORTS_REPO" >> "$WORK/repositories"; fi
 
 # Full installation including scripts, unlike dependency-only install-verify.
 # Complete baselayout and BusyBox first: desktop pre-install scripts need the

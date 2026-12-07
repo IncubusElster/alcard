@@ -28,7 +28,8 @@ import xml.etree.ElementTree as ET
 root = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(root / "tools"))
 from package_metadata import Catalog, GROUPS
-catalog = Catalog(root)
+catalog = Catalog(root, atomic=False)
+Catalog(root, atomic=True)
 for path in (list(root.glob("tools/**/*.py")) + list(root.glob("scripts/**/*.py"))
              + list(root.glob("keyboard-zero/*.py"))):
     ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

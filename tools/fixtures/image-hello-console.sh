@@ -104,19 +104,38 @@ alcard-shell)
 esac
 # Exercise the selected login target with a headless Wayland output under the
 # provisioned user. The real Cardputer display and PAM VT login are separate.
+shell_frame() {
+    awk '
+        /\[rs\].*set_app_id.*"alcard-shell"/ { shell = 1 }
+        shell && /\[rs\].*wl_surface@[0-9]+[.]attach\(wl_buffer@/ {
+            match($0, /wl_surface@[0-9]+/)
+            surface = substr($0, RSTART, RLENGTH)
+        }
+        surface && /\[rs\]/ && index($0, surface ".commit()") { frame = 1 }
+        END { exit !frame }
+    ' /tmp/image-session.log
+}
 headless_session() {
     client=$1
     runtime=/run/alcard-image-session
     mkdir -m 700 "$runtime"
     chown cardtest "$runtime"
-    su -s /bin/sh cardtest -c "export XDG_RUNTIME_DIR=$runtime WLR_BACKENDS=headless; exec /usr/libexec/alcard/start-session" > /tmp/image-session.log 2>&1 &
+    debug=0
+    if [ "$client" = alcard-shell ]; then debug=client; fi
+    su -s /bin/sh cardtest -c "export XDG_RUNTIME_DIR=$runtime WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WAYLAND_DEBUG=$debug; exec /usr/libexec/alcard/start-session" > /tmp/image-session.log 2>&1 &
     launcher=$!
     for i in $(seq 1 60); do
-        if pidof "$client" >/dev/null; then break; fi
+        if pidof "$client" >/dev/null; then
+            if [ "$client" != alcard-shell ] || shell_frame; then break; fi
+        fi
         if ! kill -0 "$launcher" 2>/dev/null; then break; fi
         sleep 1
     done
     if ! pidof "$client" >/dev/null; then cat /tmp/image-session.log; return 1; fi
+    if [ "$client" = alcard-shell ]; then
+        shell_frame || { tail -50 /tmp/image-session.log; return 1; }
+        echo ALCARD_SHELL_FIRST_FRAME
+    fi
     echo "ALCARD_SESSION $client"
     kill -TERM $(pidof labwc)
     wait "$launcher" || :
@@ -127,6 +146,7 @@ if "$atomic"; then
     elif [ "$hello_session" = graphics ]; then
         test "$session" = alcard-shell
         ostree admin status --is-default | grep -qx default
+        headless_session alcard-shell
     else
     case $step in
     0) test "$session" = alcard-shell ;;
