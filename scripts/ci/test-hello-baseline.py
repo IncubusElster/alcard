@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -393,14 +394,7 @@ class ReceiptTests(unittest.TestCase):
         self.write(self.repo / "rust/app.rs", "fn main() {}\n")
         tool = Path(__file__).resolve().parents[2] / "tools/package_metadata.py"
         self.write(self.repo / "tools/package_metadata.py", tool.read_text())
-        users = ("alcard-hello", "alcard-keyboard-zero", "alcard-setup-zero", "alcard-fonts-console", "alcard-fonts-gui",
-                 "alcard-desktop-minimal", "alcard-shell", "alcard-polkit-agent", "alcard-lock",
-                 "alcard-desktop-shell", "alcard-camera", "alcard-meshterm")
-        for name in (*users, "alcard-kmods-rpi", *(f"extra-recipe-{index}" for index in range(5))):
-            recipe = f"pkgname={name}\npkgver=0.1.0\npkgrel=0\ndepends=\nmakedepends=\n"
-            if name == "alcard-kmods-rpi":
-                recipe += "_kernrel=0\n"
-            self.write(self.repo / f"packaging/apk/{name}/APKBUILD", recipe)
+        shutil.copytree(tool.parents[1] / "packaging", self.repo / "packaging")
         self.git("add", "--all")
         self.git("commit", "-q", "-m", "Synthetic receipt inputs")
         sha = self.git("rev-parse", "HEAD").strip()
@@ -441,12 +435,14 @@ class ReceiptTests(unittest.TestCase):
             self.record(path, self.catalog)
         self.apk_hashes = {}
         for name in self.catalog["groups"]["user"]:
-            relative = "packages/aarch64/" + self.catalog["packages"][name]["filename"]
+            package = self.catalog["packages"][name]
+            relative = f"packages/{package['repository']}/aarch64/{package['filename']}"
             data = f"Synthetic APK bytes: {name}\n"
             self.write(self.artifact / "ci-packages" / relative, data)
             self.apk_hashes[relative] = hashlib.sha256(data.encode()).hexdigest()
         self.write(self.artifact / "ci-packages/status.txt", "exit_status=0\n")
-        self.write(self.artifact / "ci-packages/packages/aarch64/APKINDEX.tar.gz", "Synthetic package index\n")
+        for repo in ("alcard", "alcairn"):
+            self.write(self.artifact / f"ci-packages/packages/{repo}/aarch64/APKINDEX.tar.gz", "Synthetic index\n")
         self.write(self.artifact / "ci-packages/fixture.rsa.pub", "-----BEGIN PUBLIC KEY-----\nfixture\n")
         self.write(self.artifact / "ci-packages/SHA256SUMS",
                    "".join(f"{digest}  {path}\n" for path, digest in self.apk_hashes.items()))
@@ -498,7 +494,7 @@ class ReceiptTests(unittest.TestCase):
         return BASELINE.validate_receipts(self.artifact, self.meta, self.repo)
 
     def test_prepare_preserves_failed_full_result_and_stages_exact_apk_input(self):
-        self.assertEqual(len(self.catalog["packages"]), 18)
+        self.assertEqual(len(self.catalog["packages"]), 22)
         archive = self.repo / ".alcard-local/baseline.zip"
         with zipfile.ZipFile(archive, "w") as output:
             for path in self.artifact.rglob("*"):
@@ -511,10 +507,11 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(summary["status"], "PASS")
         self.assertEqual(summary["original_result"]["exit_code"], 1)
         self.assertEqual(summary["apk_sha256"], self.apk_hashes)
+        self.assertEqual(summary["reused_successful_scopes"]["signed_apks"]["count"], len(self.apk_hashes))
         self.assertEqual(BASELINE.read_json(destination / "verification.json"), summary)
         self.assertEqual((destination / "artifact/ci/acceptance/result.json").read_bytes(),
                          (self.artifact / "ci/acceptance/result.json").read_bytes())
-        expected = set(self.apk_hashes) | {"packages/aarch64/APKINDEX.tar.gz", "fixture.rsa.pub",
+        expected = set(self.apk_hashes) | {"packages/alcard/aarch64/APKINDEX.tar.gz", "packages/alcairn/aarch64/APKINDEX.tar.gz", "fixture.rsa.pub",
                                          "SHA256SUMS", "status.txt"}
         self.assertEqual({path.relative_to(inputs).as_posix() for path in inputs.rglob("*") if path.is_file()},
                          expected)
@@ -564,7 +561,7 @@ class ReceiptTests(unittest.TestCase):
                     path.write_bytes(original)
 
     def test_package_bytes_index_key_and_recipe_set_are_required(self):
-        for name in (next(iter(self.apk_hashes)), "packages/aarch64/APKINDEX.tar.gz", "fixture.rsa.pub"):
+        for name in (next(iter(self.apk_hashes)), "packages/alcard/aarch64/APKINDEX.tar.gz", "packages/alcairn/aarch64/APKINDEX.tar.gz", "fixture.rsa.pub"):
             path = self.artifact / "ci-packages" / name
             original = path.read_bytes()
             with self.subTest(missing=name):

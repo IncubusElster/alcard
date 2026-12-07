@@ -9,7 +9,6 @@ the authority for versions and dependency constraints.
 import argparse
 from dataclasses import dataclass
 import json
-import os
 from pathlib import Path
 import re
 import sys
@@ -24,7 +23,7 @@ GROUPS = {
                       "alcard-desktop-minimal", "alcard-desktop-shell", "alcard-camera", "alcard-meshterm"),
 }
 # These packages are built by the independent repository. Missing one from
-# its lock must never make an Atomic build fall back to a legacy recipe.
+# its lock would leave a package without a recipe.
 APORTS_PACKAGES = frozenset((
     "alcard-camera", "alcard-desktop-shell", "alcard-hello", "alcard-keys", "alcard-lock",
     "alcard-polkit-agent", "alcard-shell", "apk-ostree", "apk-ostree-oci",
@@ -75,23 +74,20 @@ class Package:
 
 
 class Catalog:
-    def __init__(self, root=ROOT, *, atomic=None):
+    def __init__(self, root=ROOT):
         self.root = Path(root).resolve()
         self.packages = {}
         self.kernel_release = None
-        if atomic is None:
-            atomic = os.environ.get("ALCARD_PACKAGE_SET") == "atomic"
-        self.aports = {}
-        self.aports_revision = None
-        if atomic:
-            lock = json.loads((self.root / "packaging/alcairn-aports.lock.json").read_text())
-            self.aports_revision = (self.root / "packaging/alcairn-aports.rev").read_text().strip()
-            if not re.fullmatch(r"[0-9a-f]{40}", self.aports_revision) or lock["revision"] != self.aports_revision:
-                raise ValueError("Regenerate the alcairn-aports lock for the selected revision")
-            if set(lock["packages"]) != APORTS_PACKAGES:
-                raise ValueError("Atomic package owners differ from the alcairn-aports lock")
-            self.aports = lock["packages"]
+        lock = json.loads((self.root / "packaging/alcairn-aports.lock.json").read_text())
+        self.aports_revision = (self.root / "packaging/alcairn-aports.rev").read_text().strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", self.aports_revision) or lock["revision"] != self.aports_revision:
+            raise ValueError("Regenerate the alcairn-aports lock for the selected revision")
+        if set(lock["packages"]) != APORTS_PACKAGES:
+            raise ValueError("Expected package owners differ from the alcairn-aports lock")
+        self.aports = lock["packages"]
         recipes = {p.parent.name: p for p in (self.root / "packaging/apk").glob("*/APKBUILD")}
+        if recipes.keys() & self.aports.keys():
+            raise ValueError("Duplicate local APKBUILD for an alcairn-aports package")
         for name in sorted(recipes.keys() | self.aports.keys()):
             try:
                 if name in self.aports:
@@ -167,7 +163,8 @@ class Catalog:
                 "packages": {name: {"version": package.version, "pkgver": package.pkgver,
                                      "pkgrel": package.pkgrel, "filename": package.filename,
                                      "dependencies": package.dependencies,
-                                     "build_dependencies": package.build_dependencies}
+                                     "build_dependencies": package.build_dependencies,
+                                     "repository": "alcairn" if name in self.aports else "alcard"}
                              for name, package in sorted(self.packages.items())},
                 "groups": GROUPS}
 
@@ -176,7 +173,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT, help="Source checkout containing packaging/apk")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("version", "pkgver", "filename", "pin"):
+    for name in ("version", "pkgver", "filename", "pin", "makedepends"):
         command = commands.add_parser(name)
         command.add_argument("packages", nargs="*")
         command.add_argument("--group", choices=sorted(GROUPS))
@@ -195,12 +192,13 @@ def main():
         elif args.command == "check":
             print(f"PASS: {len(catalog.packages)} package identities and exact dependency pins")
         elif args.command == "check-archives":
-            expected = {catalog[name].filename for name in GROUPS[args.group]}
+            expected = {Path("alcairn" if name in catalog.aports else "alcard", "aarch64", catalog[name].filename)
+                        for name in GROUPS[args.group]}
             actual = set()
-            for apk in args.directory.glob("*.apk"):
+            for apk in args.directory.rglob("*.apk"):
                 if apk.is_symlink() or not apk.is_file():
                     raise ValueError(f"Expected a regular APK file: {apk}")
-                actual.add(apk.name)
+                actual.add(apk.relative_to(args.directory))
             if actual != expected:
                 raise ValueError(f"APK set mismatch: missing {sorted(expected - actual)}, "
                                  f"unexpected {sorted(actual - expected)}")
@@ -216,7 +214,10 @@ def main():
             if bool(args.packages) == bool(args.group):
                 raise ValueError("Provide package names or one --group")
             names = GROUPS[args.group] if args.group else args.packages
-            print("\n".join(getattr(catalog[name], args.command) for name in names))
+            if args.command == "makedepends":
+                print("\n".join(dep for name in names for dep in catalog[name].build_dependencies))
+            else:
+                print("\n".join(getattr(catalog[name], args.command) for name in names))
     except (OSError, ValueError) as error:
         parser.exit(1, f"ERROR: {error}\n")
 

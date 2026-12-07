@@ -13,3 +13,23 @@ alcard_package_array() {
     values="$(alcard_package "$@")" || return
     mapfile -t "$array_name" <<< "$values"
 }
+
+# Each APK must come from its owner's signed repository. Reject a shadow copy
+# before handing both indexes to the solver.
+alcard_verify_archives() {
+    local board_repo=$1 aports_repo=$2 filename owner other
+    shift 2
+    local -a external
+    local -A external_files=()
+    alcard_package_array external aports-filenames || return
+    for filename in "${external[@]}"; do external_files["$filename"]=1; done
+    for filename; do
+        owner=$board_repo other=$aports_repo
+        if [[ -n ${external_files[$filename]:-} ]]; then owner=$aports_repo other=$board_repo; fi
+        if [[ -e "$other/aarch64/$filename" ]]; then
+            echo "Duplicate APK in $other: $filename" >&2
+            return 1
+        fi
+        apk verify "$owner/aarch64/$filename" || return
+    done
+}

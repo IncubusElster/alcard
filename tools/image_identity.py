@@ -198,7 +198,7 @@ def source_identity(root):
 
 
 def identity(root, sysroot, boot, repo, profile, variant, dev_ssh, aports_repo=None):
-    catalog = Catalog(root, atomic=aports_repo is not None)
+    catalog = Catalog(root)
     packages = {}
     database = next((sysroot / name for name in (
         "usr/lib/apk/db/installed", "lib/apk/db/installed", "var/lib/apk/db/installed",
@@ -219,7 +219,7 @@ def identity(root, sysroot, boot, repo, profile, variant, dev_ssh, aports_repo=N
         package = catalog[name]
         if packages.get(name) != package.version:
             raise ValueError(f"Installed APK does not match recipe: {name}")
-        directory = aports_repo if name in catalog.aports else repo
+        directory = aports_repo if aports_repo and name in catalog.aports else repo
         local[name] = {"version": package.version, "filename": package.filename,
                        "sha256": checksum(directory / package.filename)}
     return {

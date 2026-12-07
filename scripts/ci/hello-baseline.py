@@ -55,7 +55,7 @@ BATTERY_CASES = (
 )
 LOGIN_MODES = ("graphics", "graphics_minimal", "console")
 SHELL_FILES = (
-    "/usr/bin/alcard-shell", "/usr/libexec/alcard/alcard-radio-helper",
+    "/usr/bin/alcard-shell", "/usr/libexec/alcard/alcard-radio-helper", "/usr/libexec/alcard/alcard-filechooser",
     "/usr/share/polkit-1/actions/org.alcard.radio.policy",
     "/etc/dbus-1/system-services/org.bluez.service", "/etc/alcard/bluetooth.conf",
 )
@@ -312,23 +312,31 @@ def validate_packages(root, expected_manifest):
             all(re.fullmatch(r"[A-Za-z0-9+_.~-]+\.apk", name) for name in filenames), "Invalid APK filenames")
     packages = root / "ci-packages"
     require((packages / "status.txt").read_text().strip() == "exit_status=0", "APK gate did not pass")
-    archive_dir = packages / "packages/aarch64"
-    require({item.name for item in archive_dir.iterdir()} == filenames | {"APKINDEX.tar.gz"},
-            "APK directory does not contain exactly the expected packages and index")
+    paths = set()
+    indexes = {}
+    for repo in ("alcard", "alcairn"):
+        directory = Path("packages") / repo / "aarch64"
+        entries = {expected_manifest["packages"][n]["filename"] for n in names
+                   if expected_manifest["packages"][n]["repository"] == repo}
+        archive_dir = packages / directory
+        require(archive_dir.is_dir() and {p.name for p in archive_dir.iterdir()} == entries | {"APKINDEX.tar.gz"},
+                f"Incorrect APK set or missing index for {repo}")
+        paths.update((directory / filename).as_posix() for filename in entries)
+        index = archive_dir / "APKINDEX.tar.gz"
+        require(index.stat().st_size > 0, f"Empty {repo} index")
+        indexes[repo] = sha256_file(index)
     hashes = {}
     for line in (packages / "SHA256SUMS").read_text().splitlines():
-        match = re.fullmatch(r"([0-9a-f]{64})  (packages/aarch64/[A-Za-z0-9+_.~-]+\.apk)", line)
+        match = re.fullmatch(r"([0-9a-f]{64})  (packages/(?:alcard|alcairn)/aarch64/[A-Za-z0-9+_.~-]+\.apk)", line)
         require(match is not None and match[2] not in hashes, "Malformed or duplicate APK checksum")
         hashes[match[2]] = match[1]
-    require(set(hashes) == {f"packages/aarch64/{name}" for name in filenames}, "APK checksum set mismatch")
+    require(set(hashes) == paths, "APK checksum set mismatch")
     for path, digest in hashes.items():
         require(sha256_file(packages / path) == digest, f"APK bytes differ: {path}")
     keys = sorted(packages.glob("*.rsa.pub"))
     require(len(keys) == 1 and re.fullmatch(r"[A-Za-z0-9_.-]+\.rsa\.pub", keys[0].name),
             "Expected one public APK signing key")
     require(keys[0].read_text().startswith("-----BEGIN PUBLIC KEY-----\n"), "Invalid public signing key")
-    index = archive_dir / "APKINDEX.tar.gz"
-    require(index.stat().st_size > 0, "Missing package index")
     expected_ok = sorted(f"{path}: OK" for path in hashes)
     for build in ("login-build", "hello-build"):
         receipt = root / f"ci-login/evidence/{build}/artifact-hashes.log"
@@ -348,7 +356,7 @@ def validate_packages(root, expected_manifest):
     return {
         "apk_sha256": dict(sorted(hashes.items())), "shell_install_sha256": shell_hashes,
         "public_keys_sha256": {key.name: sha256_file(key) for key in keys},
-        "apk_index_sha256": sha256_file(index),
+        "apk_index_sha256": indexes,
     }
 
 
@@ -433,7 +441,7 @@ def validate_receipts(root, metadata, repo):
         "reused_successful_scopes": {
             "source": {"status": "reused_not_rerun", "checks": list(SOURCE_CHECKS)},
             "native_services": {"status": "reused_not_rerun", "cases": list(SERVICES)},
-            "signed_apks": {"status": "reused_not_rerun", "count": 9},
+            "signed_apks": {"status": "reused_not_rerun", "count": len(packages["apk_sha256"])},
             "installed_runtime": {"status": "reused_not_rerun", "cases": list(RUNTIME_CASES)},
             "login": {"status": "reused_not_rerun", "modes": list(LOGIN_MODES)},
         },

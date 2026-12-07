@@ -28,8 +28,7 @@ import xml.etree.ElementTree as ET
 root = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(root / "tools"))
 from package_metadata import Catalog, GROUPS
-catalog = Catalog(root, atomic=False)
-Catalog(root, atomic=True)
+catalog = Catalog(root)
 for path in (list(root.glob("tools/**/*.py")) + list(root.glob("scripts/**/*.py"))
              + list(root.glob("keyboard-zero/*.py"))):
     ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -51,11 +50,10 @@ required = [
     "scripts/wayland/rc.xml",
     "scripts/wayland/shell-session", "scripts/wayland/session-client", "scripts/wayland/audio-session",
     "scripts/build-shell-apk.sh", "scripts/verify-session-install.sh",
-    "scripts/test-session-apk-native.sh", "tools/stage-shell-apk.py",
+    "scripts/test-session-apk-native.sh", "tools/prepare-aports.py",
     "tools/verify-session-install.py",
     "tools/test-session-client.py", "tools/test-audio-session.py",
-    "packaging/apk/alcard-shell/APKBUILD", "packaging/apk/alcard-polkit-agent/APKBUILD",
-    "packaging/apk/alcard-lock/APKBUILD", "packaging/apk/alcard-desktop-shell/APKBUILD",
+    "scripts/build-aports.sh", "packaging/alcairn-aports.lock.json",
     "rust/hello/alcard-setup-protocol/src/session_runtime.rs",
     "scripts/build-keyboard-zero.sh", "keyboard-zero/verify-keyboard.py",
     "keyboard-zero/layouts.json", "keyboard-zero/symbols/alcard",
@@ -94,11 +92,7 @@ for name in ("build-image-zero.sh", "build-qemu-hello-aarch64.sh"):
             raise SystemExit(f"Missing full-image metadata contract {contract}: {name}")
     if "ALCARD_WITH_WAYLAND" in text:
         raise SystemExit(f"Obsolete image toggle: {name}")
-hello = (root/"packaging/apk/alcard-hello/APKBUILD").read_text()
-match = re.search(r'^depends="([^"]+)"', hello, re.M)
-if not match:
-    raise SystemExit("Hello APK runtime dependencies not declared")
-if set(match.group(1).split()) & {"greetd", "greetd-agreety", "labwc", "foot"}:
+if set(catalog["alcard-hello"].dependencies) & {"greetd", "greetd-agreety", "labwc", "foot"}:
     raise SystemExit("Hello cannot depend on removable login/Wayland packages")
 # Keyboard package and the Hello protocol agree on the four supported layouts.
 keyboards = json.loads((root/"keyboard-zero/layouts.json").read_text())
@@ -110,16 +104,13 @@ if catalog["alcard-keyboard-zero"].pin not in catalog["alcard-setup-zero"].depen
     raise SystemExit("Cardputer setup requires the matching keyboard APK")
 # Shell owns its control clients; Graphics owns the user audio stack. Minimal
 # and Console must not acquire this stack solely for Shell controls.
-shell_recipe = (root/"packaging/apk/alcard-shell/APKBUILD").read_text()
-shell_dependencies = re.search(r'^depends="([^"]+)"', shell_recipe, re.M)
-if not shell_dependencies or not {"wireplumber", "pipewire-tools"} <= set(shell_dependencies.group(1).split()):
+shell_dependencies = set(catalog["alcard-shell"].dependencies)
+if not {"wireplumber", "pipewire-tools"} <= shell_dependencies:
     raise SystemExit("Shell must declare wireplumber and pipewire-tools for wpctl/pw-dump")
-if "alsa-utils" in shell_dependencies.group(1).split():
+if "alsa-utils" in shell_dependencies:
     raise SystemExit("Shell must not retain its replaced direct ALSA helper dependency")
 audio_packages = {"pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock"}
-session_recipe = (root/"packaging/apk/alcard-desktop-shell/APKBUILD").read_text()
-session_dependencies = re.search(r'^depends="([^"]+)"', session_recipe, re.M)
-if not session_dependencies or not audio_packages <= set(session_dependencies.group(1).split()):
+if not audio_packages <= set(catalog["alcard-desktop-shell"].dependencies):
     raise SystemExit("Graphics must declare its session-owned PipeWire stack and lock helper")
 minimal_recipe = (root/"packaging/apk/alcard-desktop-minimal/APKBUILD").read_text()
 minimal_dependencies = re.search(r'^depends="([^"]+)"', minimal_recipe, re.M)

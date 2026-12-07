@@ -131,6 +131,14 @@ class Credentials(unittest.TestCase):
             (repo / catalog[name].filename).write_bytes(b"different-apk-bytes")
             after = identity(ROOT, sysroot, boot, repo, "v5", "normal", False)
             self.assertNotEqual(before["local_apks"][name]["sha256"], after["local_apks"][name]["sha256"])
+            aports = base / "alcairn"
+            aports.mkdir()
+            for name in set(names) & catalog.aports.keys():
+                filename = catalog[name].filename
+                (repo / filename).rename(aports / filename)
+            split = identity(ROOT, sysroot, boot, repo, "v5", "normal", False, aports)
+            self.assertEqual(split["alcairn_aports_revision"], catalog.aports_revision)
+            self.assertEqual(split["local_apks"], after["local_apks"])
 
     @unittest.skipUnless(shutil.which("git"), "git unavailable for source provenance test")
     def test_source_digest_catches_uncommitted_and_untracked_build_inputs(self):

@@ -12,7 +12,7 @@ ROOT=/work
 INPUT=$ROOT/.alcard-local/login-input
 OUT=$ROOT/.alcard-local/ci-login
 SOURCE=/tmp/alcard-login-source
-[ -d "$INPUT/packages/aarch64" ] && [ ! -L "$OUT" ] && \
+[ -d "$INPUT/packages" ] && [ ! -L "$OUT" ] && \
     [ ! -L "$ROOT/.alcard-local" ] || exit 1
 mkdir -p "$OUT/private" "$OUT/evidence"
 apk add --no-cache bash python3 e2fsprogs kmod mkinitfs
@@ -20,16 +20,16 @@ apk add --no-cache bash python3 e2fsprogs kmod mkinitfs
     cd "$INPUT"
     sha256sum -c SHA256SUMS
 ) > "$OUT/evidence/artifact-hashes.log"
-python3 "$ROOT/tools/package_metadata.py" check-archives user "$INPUT/packages/aarch64"
+python3 "$ROOT/tools/package_metadata.py" check-archives user "$INPUT/packages"
 test "$(cat "$INPUT/status.txt")" = exit_status=0
 for key in "$INPUT"/*.rsa.pub; do
     [ -f "$key" ] || { echo 'Missing CI public signing key' >&2; exit 1; }
     install -m 644 "$key" /etc/apk/keys/
 done
-mkdir -p "$SOURCE/.alcard-local/packages/alcard"
+mkdir -p "$SOURCE/.alcard-local"
 tar -C "$ROOT" --exclude=.git --exclude=.alcard-local --exclude=target \
     --exclude=__pycache__ -cf - . | tar -C "$SOURCE" -xf -
-cp -R "$INPUT/packages/aarch64" "$SOURCE/.alcard-local/packages/alcard/"
+cp -R "$INPUT/packages" "$SOURCE/.alcard-local/"
 ALCARD_SESSION_CONTAINER_ROOT=1 bash "$SOURCE/scripts/verify-session-install.sh" install \
     > "$OUT/evidence/install.log" 2>&1 || {
     cat "$OUT/evidence/install.log"

@@ -7,12 +7,15 @@ LOCAL="$ROOT/.alcard-local"
 WORK="$LOCAL/qemu-aarch64/work"
 OUT="$LOCAL/qemu-aarch64"
 REPO="$LOCAL/packages/alcard"
+APORTS="${ALCARD_APORTS_REPO:-$LOCAL/packages/alcairn}"
+alpine_base=${ALCARD_ALPINE_REPOSITORY_BASE:-https://dl-cdn.alpinelinux.org/alpine/v3.25}
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 if [[ "${ALCARD_QEMU_CONTAINER_ROOT:-}" != 1 ]]; then
   command -v podman >/dev/null || fail "Podman required on host"
   box="${ALCARD_BUILD_BOX:-alcard-arm64}"
-  exec podman exec --user 0 -e ALCARD_QEMU_CONTAINER_ROOT=1 \
+  exec podman exec --user 0 -e "ALCARD_APORTS_REPO=${ALCARD_APORTS_REPO:-}" \
+        -e "ALCARD_ALPINE_REPOSITORY_BASE=${ALCARD_ALPINE_REPOSITORY_BASE:-}" -e ALCARD_QEMU_CONTAINER_ROOT=1 \
     "$box" /bin/bash "$ROOT/scripts/build-qemu-hello-aarch64.sh" "${1:-check}"
 fi
 
@@ -23,9 +26,7 @@ for cmd in apk mkfs.ext4 mkinitfs depmod python3 chroot; do
 done
 alcard_package_array USER_APKS filename --group user
 alcard_package_array SESSION_PINS pin --group session-roots
-for filename in "${USER_APKS[@]}"; do
-    apk verify "$REPO/aarch64/$filename" || fail "Missing/invalid signed APK: $filename"
-done
+alcard_verify_archives "$REPO" "$APORTS" "${USER_APKS[@]}"
 case "${1:-check}" in
  check) echo "==> QEMU aarch64 requirements OK"; exit 0 ;;
  build) ;;
@@ -38,9 +39,10 @@ mkdir -p "$WORK/rootfs/etc/apk/keys" "$OUT"
 SYSROOT="$WORK/rootfs"
 cp -L /etc/apk/keys/*.pub "$SYSROOT/etc/apk/keys/"
 cat > "$WORK/repositories" <<EOF
-https://dl-cdn.alpinelinux.org/alpine/v3.25/main
-https://dl-cdn.alpinelinux.org/alpine/v3.25/community
+${alpine_base%/}/main
+${alpine_base%/}/community
 $REPO
+$APORTS
 EOF
 # Desktop pre-install account scripts need baselayout and BusyBox to have
 # finished installing; a single transaction does not guarantee that order.

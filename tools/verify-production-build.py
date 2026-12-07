@@ -5,6 +5,11 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import stat
+import subprocess
+import tarfile
+
+from package_metadata import Catalog
 
 from shell_artwork import icon_paths
 
@@ -99,6 +104,48 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").digest()
 
 
+def session_receipt(source, rootfs, runtime, output):
+    catalog = Catalog(source)
+    local = source / ".alcard-local"
+    release = local / "cargo-target/packages-aarch64-musl/release"
+    files = {
+        "usr/bin/alcard-shell": ("alcard-shell", release / "alcard-shell", 0o755),
+        "usr/libexec/alcard/alcard-radio-helper": ("alcard-shell", release / "alcard-radio-helper", 0o755),
+        "usr/libexec/alcard/alcard-filechooser": ("alcard-desktop-shell", release / "alcard-filechooser", 0o755),
+        "usr/share/polkit-1/actions/org.alcard.radio.policy": (
+            "alcard-shell", source / "rust/apps/alcard-shell/data/org.alcard.radio.policy", 0o644),
+        "etc/dbus-1/system-services/org.bluez.service": (
+            "alcard-hello", source / "scripts/radios/org.bluez.service", 0o644),
+        "etc/alcard/bluetooth.conf": ("alcard-hello", source / "scripts/radios/bluetooth.conf", 0o644),
+    }
+    records = {}
+    for path, (name, built, mode) in files.items():
+        package = catalog[name]
+        apk = local / "packages/alcairn/aarch64" / package.filename
+        with tarfile.open(apk, "r:gz", ignore_zeros=True) as archive:
+            member = archive.getmember(path)
+            if not member.isfile() or (member.uid, member.gid, member.mode) != (0, 0, mode):
+                raise ValueError(f"Wrong APK file or permissions: {path}")
+            with archive.extractfile(member) as content:
+                hashes = {"staged": hashlib.file_digest(content, "sha256").hexdigest()}
+        hashes["built"] = digest(built).hex()
+        for label, directory in (("clean_rootfs", rootfs), ("installed_container", runtime)):
+            installed = directory / path
+            info = installed.lstat()
+            if not stat.S_ISREG(info.st_mode) or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) != (0, 0, mode):
+                raise ValueError(f"Wrong {label} file or permissions: {path}")
+            hashes[label] = digest(installed).hex()
+        owner = subprocess.check_output(["apk", "--root", runtime, "info", "--who-owns", "/" + path], text=True)
+        identity = f"{name}-{package.version}"
+        if len(set(hashes.values())) != 1 or not owner.strip().endswith(f" is owned by {identity}"):
+            raise ValueError(f"Owner or SHA-256 mismatch for {path}: {owner.strip()}, {hashes}")
+        records["/" + path] = {"sha256": hashes, "mode": f"{mode:04o}", "package": identity}
+        print(f"PASS: built/APK/clean-rootfs/runtime {path} {hashes['built']}")
+    output.write_text(json.dumps({"schema": 1, "status": "PASS",
+                                  "scope": "Session binaries and radio assets in signed APKs and both installations",
+                                  "files": records}, indent=2) + "\n")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="operation", required=True)
@@ -108,8 +155,13 @@ if __name__ == "__main__":
     installed = sub.add_parser("installed")
     installed.add_argument("root", type=Path)
     installed.add_argument("targets", type=Path)
+    receipt = sub.add_parser("session-receipt")
+    for name in ("source", "rootfs", "runtime", "output"):
+        receipt.add_argument(name, type=Path)
     args = parser.parse_args()
     if args.operation == "build":
         verify_build(sys.stdin, args.profile, args.target.resolve())
-    else:
+    elif args.operation == "installed":
         verify_installed(args.root, args.targets)
+    else:
+        session_receipt(args.source, args.rootfs, args.runtime, args.output)

@@ -11,7 +11,8 @@ work=$(pwd -P)
 keys=$(mktemp -d)
 trap 'rm -rf "$keys"' EXIT
 unset ALCARD_ATOMIC_SIGNING_KEY
-mkdir public sysroot
+mkdir public sysroot "$keys/source"
+python3 "$tools/prepare-aports.py" --recipes-only "$keys/source" alcard-keys
 python3 "$tools/package_metadata.py" pkgver alcard-keys > public/pkgver
 mkdir -p "$keys/home" "$keys/trust"
 export HOME="$keys/home" ABUILD_USERCONF=/dev/null
@@ -48,7 +49,7 @@ for phase in old overlap new; do
     cp "$pkg/alcard-rc.pub" "public/$phase.pub"
     sources+=(alcard-rc.pub)
     sed -e '/^sha512sums=/,$d' -e "s/^source=.*/source=\"${sources[*]}\"/" -e "s/^pkgrel=.*/pkgrel=$rel/" \
-        "$tools/../packaging/apk/alcard-keys/APKBUILD" > "$pkg/APKBUILD"
+        "$keys/source/alcairn/alcard-keys/APKBUILD" > "$pkg/APKBUILD"
     export PACKAGER_PRIVKEY="$keys/rotation-$signer.rsa"
     export PACKAGER_PUBKEY="$keys/trust/rotation-$signer.rsa.pub"
     export REPODEST="$keys/$phase/out"

@@ -17,29 +17,31 @@ rev=$(python3 -c 'import tomllib; print(tomllib.load(open("rust/Cargo.toml","rb"
 git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/AlcardPixel-Regular.hex assets/icons/outline assets/icons/solid assets/icons/status
 ```
 
-A clean Alcard checkout includes the snapshot for offline builds. The standalone Camera repository pins the same library revision as a Git submodule.
+The Alcard checkout includes a library snapshot for workspace builds and source tests. Package builds use the pinned repositories listed below. Camera pins the same library revision as a Git submodule.
 
-The workspace field `workspace.metadata.alcard-settings.revision` records the standalone Settings and Hello revision. That repository builds `alcard-settings` and `alcard-setupd` against its pinned `alcairn-libs` submodule. In a prepared Alpine aarch64 builder, set `ALCARD_HELLO_SOURCE` to the absolute path of a recursive checkout when running `bash scripts/build-hello.sh build`. The Alcard checkout supplies the recipe and signing tools. Without the override the builder uses its included source snapshot.
+The standalone Settings repository builds `alcard-settings` and `alcard-setupd` against the pinned shared libraries.
 
-The standalone Shell repository builds both `alcard-shell` and `alcard-radio-helper`. Its revision is recorded in `workspace.metadata.alcard-shell.revision`. To package a recursive checkout in the Alpine aarch64 builder, set `ALCARD_SHELL_SOURCE` to its absolute path and run `bash scripts/build-shell-apk.sh build shell`. The builder takes the radio policy from that checkout and the icons from its pinned `alcairn-libs` submodule. With the variable unset it uses the snapshots in Alcard.
+The Shell recipe builds `alcard-shell` and `alcard-radio-helper` together, installs its radio policy and takes the icons from the pinned `alcairn-libs` tree.
 
 The `alcard-hello` APK uses Alpine console maps and standard XKB layouts on systems without a board keyboard. The Cardputer image installs `alcard-setup-zero` and its keyboard package. It retains the board maps, XKB variants and CAP access for the provisioned account.
 
-The Locker revision is recorded in `workspace.metadata.alcard-lock.revision`. To build its APK from a recursive checkout, set `ALCARD_LOCK_SOURCE` to the absolute checkout path and run `bash scripts/build-shell-apk.sh build lock` in the Alpine aarch64 builder. By default the builder uses the included Locker snapshot. The package installs the executable beside Shell at `/usr/bin/alcard-lock` and the Alpine policy from `data/alcard-lock.alpine` at `/etc/pam.d/alcard-lock`. The Ubuntu integration fixture uses `data/alcard-lock.ubuntu`.
+The Locker package installs `/usr/bin/alcard-lock` and the Alpine policy at `/etc/pam.d/alcard-lock`. The Ubuntu integration fixture uses `data/alcard-lock.ubuntu`.
 
-The graphical polkit agent revision is pinned in `workspace.metadata.alcard-polkit-agent.revision`. To package a recursive checkout, set `ALCARD_POLKIT_SOURCE` to its absolute path and run `bash scripts/build-shell-apk.sh build polkit` in the Alpine aarch64 builder. The default source is the snapshot in Alcard. The agent APK installs `/usr/bin/alcard-polkit-agent`. The session supervisor starts it as the logged-in user. Alpine packages the authority in `polkit-elogind` and the authentication helper and PAM service in `polkit-common`.
+The session supervisor starts `/usr/bin/alcard-polkit-agent` as the logged-in user. Alpine provides the authority in `polkit-elogind` and the authentication helper and PAM service in `polkit-common`.
 
-Both `apk-ostree` packages use the project revision in `workspace.metadata.apk-ostree.revision`. To build from a standalone checkout in the prepared Alpine aarch64 builder, set `ALCARD_APK_OSTREE_SOURCE` to its absolute path. From Alcard run `bash scripts/build-shell-apk.sh build apk-ostree` for the client, daemon and runtime files, then `bash scripts/build-ostree-oci.sh build` for the optional transport. Without the variable both workers use the source snapshot in Alcard. The OCI recipe verifies the pinned bootc archive, entry point and patches with SHA-512 and uses the upstream Cargo.lock. Set the same variable to a path visible inside the image builder container when composing an Atomic image. The image builder and the client then use the same checkout for the [mkinitfs patch](../../rust/apps/apk-ostree/data/initramfs-init.patch).
+Both apk-ostree packages use the same pinned project commit. The OCI recipe also verifies the pinned upstream bootc archive. Set `ALCARD_APK_OSTREE_SOURCE` to the matching checkout inside the image builder to use its [mkinitfs patch](../../rust/apps/apk-ostree/data/initramfs-init.patch).
 
 ## Independent APK repository
 
-The [alcairn-aports revision](../../packaging/alcairn-aports.rev) selects the standalone Alpine recipes for the six application packages, the OCI helper, public keys and Cardputer desktop session. From that checkout run `python3 prepare-sources.py /path/to/source-repositories` to generate the local archives. Each application APKBUILD verifies its Git archive and builds the release binaries with the committed Cargo.lock. In a prepared aarch64 builder, use `abuild -C alcairn/alcard-camera -P "$out"` for Camera, with `out` set to an absolute output directory. The repository and signed index are under `$out/alcairn/aarch64`. For `image-atomic-v5` and `ostree-compose-v5`, build all nine signed APKs in that repository. Set `ALCARD_APORTS_REPO` to the absolute repository directory visible inside the build container (the parent of `aarch64`, default `.alcard-local/packages/alcairn`). Keep the board APKs in `.alcard-local/packages/alcard`. The image builder checks the package signatures before installation. APK resolves both signed indexes together. The Atomic manifest records the recipe commit and SHA-256 of each selected APK. The legacy package workers use the recipes under `packaging/apk`.
+The [alcairn-aports revision](../../packaging/alcairn-aports.rev) pins the application, desktop session, key and deployment recipes. Set `ALCAIRN_SOURCE_DIR` inside the builder to the directory containing the project repositories (default: siblings of Alcard). Use the names `alcairn-aports`, `alcard`, `alcairn-libs`, `alcard-settings`, `alcard-camera`, `alcard-shell`, `alcard-lock`, `alcard-polkit-agent` and `apk-ostree`. A worker opens only the repositories needed for the selected package. It exports the pinned Git objects into a fresh directory, compares recipe metadata with the lock, verifies source SHA-512 and the library gitlink, then invokes abuild. For a separate recipe checkout set `ALCARD_APORTS_SOURCE`. To fetch missing commits from Git, set `ALCAIRN_GIT_BASE` to the parent URL serving `<name>.git`. Manual acceptance uses the GitHub repository owner by default or the repository variable of the same name. The pinned commits must be available there.
+
+The workers sign common APKs in `.alcard-local/packages/alcairn/aarch64` and board integration APKs in `.alcard-local/packages/alcard/aarch64`. Both indexes are used by the image builder, installed-session verifier and CI guests. Set `ALCARD_APORTS_REPO` to the absolute path inside the builder to use an alternate signed Alcairn repository (the parent of `aarch64`).
 
 When advancing the pin, run `python3 tools/lock-aports.py /path/to/alcairn-aports > packaging/alcairn-aports.lock.json` in Alcard and review the package versions and dependencies. This command reads the pinned Git objects. Building the card from the signed repositories requires no source checkout of the applications.
 
 ## Current source versions
 
-The [APKBUILD files](../../packaging/apk/) are the authority for `pkgver`, `pkgrel`, dependencies and file ownership. [package_metadata.py](../../tools/package_metadata.py) reads declarations without executing the recipes; builders and verifiers use this shared reader. The package inventory below describes source responsibilities. A source recipe version alone does not establish an accepted binary release.
+The [board APKBUILDs](../../packaging/apk/) and locked alcairn-aports recipes define versions and dependencies. All builders and verifiers share the [metadata reader](../../tools/package_metadata.py).
 
 Read current values directly from the recipes:
 
@@ -128,13 +130,13 @@ The full image installs Camera separately from the Shell session. Camera updates
 
 The host [build entry point](../../build.sh) dispatches to dedicated scripts in a persistent Alpine aarch64 environment. Working files, caches, archives, indexes and APKs are under the ignored `.alcard-local/` directory. Builders use `abuild -d`: prepare dependencies and keys explicitly before building.
 
-Rust builders use native Alpine tools, committed lockfiles and `cargo build --release --locked`. They stage the resulting ELF binaries and selected runtime assets into deterministic tar/gzip archives. The Rust APKBUILD recipes package those prebuilt artifacts; the recipe alone is not the complete Rust compilation procedure. Publish the source commit, locks and builder provenance alongside a future binary release.
+Application recipes compile release binaries on Alpine from their checked source archives with `cargo build --release --locked` and install selected runtime files.
 
 The MeshTerm recipe pins its upstream Git archive and Python inputs by SHA-512. The builder verifies these checksums, compiles spidev for Alpine aarch64 and installs private Python modules alongside ordinary APK dependencies.
 
 For recipes that stage local sources, empty `sha512sums` are filled by `abuild checksum` in the disposable recipe copy, then `abuild` creates signed packages and indexes. This does not disable signature verification. External M5Stack modules use commit `a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4`; patches apply to extracted build sources, not to the cached upstream checkout. The firmware recipe retains `4f7aeee9fc103ebb03d22cac476bb191ecfb321e` for the unchanged, hash-checked BMI270 bytes; the local LCD table also retains its original provenance.
 
-[Production verification](../../tools/verify-production-build.py) rejects test, benchmark and example artifacts, validates expected release binary paths, and compares installed binaries with the release build. Its installed-package check uses an exact file allowlist. Separate test sources remain in Git and are not installed as runtime payload.
+The [installed-package verifier](../../tools/verify-production-build.py) checks the exact runtime file list and compares installed executables with the release outputs. Test sources, benchmarks and examples stay outside the runtime APKs.
 
 License declarations apply to their actual content. The project license does not replace GPL-2.0 BSP provenance, the LCD/Bosch firmware terms or CC0 font terms. See [licensing](licensing.md).
 
@@ -152,7 +154,7 @@ An APK dependency pin protects dependency resolution; it does not synchronize FA
 
 ## Release repositories and enrollment
 
-The image builder reads signed Alcard APKs from `.alcard-local/packages/alcard/aarch64/`. Fresh images use Alpine `v3.25/main` and `v3.25/community`. Atomic includes three signed factory profiles for offline setup. Run `doas alcard-enroll-rc` once, then choose `stable`, `dev` or `3.25` in Settings → System → Update channel to follow a public profile.
+The image builder reads signed Alcard APKs from `.alcard-local/packages/{alcard,alcairn}/aarch64/`. Fresh images use Alpine `v3.25/main` and `v3.25/community`. Atomic includes three signed factory profiles for offline setup. Run `doas alcard-enroll-rc` once, then choose `stable`, `dev` or `3.25` in Settings → System → Update channel to follow a public profile.
 
 A supported release channel requires a trusted public key/fingerprint, signed index, versioned architecture/Alpine branch, complete compatible package sets, retention of exact upstream APK inputs and a documented key-rotation procedure. Private signing keys stay outside Git and ordinary release artifacts. Testing and stable promotion must describe the actual acceptance level. On standard v5, the unified system update stages a managed U-Boot trial when the signed bundle changes. See [Boot and updates](boot-updates.md).
 

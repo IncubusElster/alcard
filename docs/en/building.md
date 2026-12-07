@@ -172,6 +172,8 @@ The standard v5 profile build needs native aarch64 GCC, binutils and `mkimage` f
 
 Run these commands from the repository root on the host, as the normal user:
 
+Set `ALCAIRN_SOURCE_DIR` to the parent of the source repositories visible inside the builder. [Package inputs](packaging.md)
+
 ```sh
 bash build.sh keyboard-check
 bash build.sh keyboard
@@ -191,9 +193,9 @@ bash build.sh shell-install-verify
 
 The first five build commands produce the keyboard and Cardputer setup packages, console fonts, GUI fonts, minimal desktop and Hello. `meshterm-apk` builds the pinned MeshTerm client and its SPI extension. `shell-apks` adds Shell, Camera, polkit-agent, locker and the primary desktop session. These twelve packages are all required by the current full image builders; choosing Console is a firstboot action, not a separate image-build toggle.
 
-Output is `.alcard-local/packages/alcard/aarch64/`, including architecture-independent packages stored in the aarch64 repository. The metadata commands in [packaging](packaging.md) show expected revisions and filenames directly from APKBUILD. `shell-install-verify` verifies signatures and performs a real isolated installation into `.alcard-local/session-install/rootfs/`, checking package ownership, permissions, AArch64/musl ELF, libraries and authentication helpers. It uses container root, not host root.
+Board packages are written to `.alcard-local/packages/alcard/aarch64/` and the common packages to `.alcard-local/packages/alcairn/aarch64/`. The metadata commands in [packaging](packaging.md) show expected revisions and filenames directly from APKBUILD. `shell-install-verify` verifies signatures and performs a real isolated installation into `.alcard-local/session-install/rootfs/`, checking package ownership, permissions, AArch64/musl ELF, libraries and authentication helpers. It uses container root, not host root.
 
-Release builds use committed Cargo locks and `--release --locked`. The production verifier rejects test/example/benchmark artifacts and compares installed programs with the release outputs. Native test compilation is a separate activity; use [testing](testing.md) rather than changing production build flags.
+Release builds use committed Cargo locks and `--release --locked`. The installed-package verifier checks runtime file lists and compares the installed programs with the release outputs. Native test compilation is a separate activity; use [testing](testing.md) rather than changing production build flags.
 
 Use `bash build.sh camera-apk` to rebuild just the standalone camera package.
 

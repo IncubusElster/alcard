@@ -224,7 +224,7 @@ python3 tools/test-tty1-dispatch.py --shell /bin/sh
 
 Use `/bin/ash` in Alpine to validate its actual POSIX shell. Temporary fixture directories and child processes are part of these tests. Their success is not evidence that a device's audio codec, PAM configuration or radio works.
 
-Production package builders use `--release --locked --bins`. [verify-production-build.py](../../tools/verify-production-build.py) rejects test, example and benchmark compiler artifacts, checks expected release executables, and compares installed ELF hashes and exact package file lists against those builds. Tests remain in separate source files under `#[cfg(test)]`; removing them from the repository is not a release requirement.
+Production recipes build the selected Rust executables with `--release --locked`. The installed-package check compares ELF hashes with the release outputs and checks the exact runtime file lists. The session receipt also compares six binaries or data files across the build inputs, signed APKs, clean root and running container. [Production verifier](../../tools/verify-production-build.py)
 
 After building the required signed session APKs, the supported local package installation check is:
 

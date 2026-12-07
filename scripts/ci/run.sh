@@ -227,6 +227,7 @@ if [[ $mode == hello ]]; then
 fi
 stage 01-native-source-apk-runtime 1800 \
     docker run --rm --init --name "$CONTAINER" \
+    -e "ALCAIRN_GIT_BASE=${ALCAIRN_GIT_BASE:-$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER}" \
     -e ALCARD_CI_CONTAINER=1 -e ALCARD_CI_ACCEPTANCE=1 -e ALCARD_CI_SCOPE=acceptance \
     -e ALCARD_BATTERY_SYSFS_FIXTURE=/work/.alcard-local/ci/acceptance/power-supply \
     -e ALCARD_BACKLIGHT_SYSFS_FIXTURE=/work/.alcard-local/ci/acceptance/backlight \
@@ -243,7 +244,7 @@ import subprocess
 root, source, target = map(Path, sys.argv[1:])
 assert (source / 'status.txt').read_text().strip() == 'exit_status=0'
 subprocess.run([sys.executable, root / "tools/package_metadata.py", "check-archives",
-                "user", source / "packages/aarch64"], check=True)
+                "user", source / "packages"], check=True)
 target.mkdir()
 shutil.copytree(source / 'packages', target / 'packages')
 for name in ['SHA256SUMS', 'status.txt', *[p.name for p in source.glob('*.rsa.pub')]]:

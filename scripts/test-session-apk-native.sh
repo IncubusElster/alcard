@@ -16,18 +16,20 @@ mkdir -p "$EVIDENCE"
 collect() {
     result=$?
     trap - EXIT
-    if [ -d "$SOURCE/.alcard-local/packages/alcard/aarch64" ]; then
-        mkdir -p "$EVIDENCE/packages"
-        cp -R "$SOURCE/.alcard-local/packages/alcard/aarch64" "$EVIDENCE/packages/"
-    fi
+    for repo in alcard alcairn; do
+        if [ -d "$SOURCE/.alcard-local/packages/$repo/aarch64" ]; then
+            mkdir -p "$EVIDENCE/packages/$repo"
+            cp -R "$SOURCE/.alcard-local/packages/$repo/aarch64" "$EVIDENCE/packages/$repo/"
+        fi
+    done
     # Public signing keys are useful to verify these CI-only packages. Private
     # keys and all build-user home/cache files remain inside this container.
     for key in /home/alcard-build/.abuild/*.rsa.pub; do
         [ ! -f "$key" ] || cp "$key" "$EVIDENCE/"
     done
     printf 'exit_status=%s\n' "$result" > "$EVIDENCE/status.txt"
-    if [ -d "$EVIDENCE/packages/aarch64" ]; then
-        (cd "$EVIDENCE" && sha256sum packages/aarch64/*.apk) > "$EVIDENCE/SHA256SUMS"
+    if [ -d "$EVIDENCE/packages" ]; then
+        (cd "$EVIDENCE" && sha256sum packages/*/aarch64/*.apk) > "$EVIDENCE/SHA256SUMS"
     fi
     chmod -R a+rX "$EVIDENCE"
     exit "$result"
@@ -37,13 +39,13 @@ trap collect EXIT
 acceptance_dependencies=''
 if [ "${ALCARD_CI_ACCEPTANCE:-}" = 1 ]; then
     # Opt-in sequential acceptance driver; the standalone package gate keeps its scope.
-    acceptance_dependencies='rustfmt rust-clippy glib py3-gobject3 flock runuser coreutils'
+    acceptance_dependencies='rustfmt rust-clippy glib py3-gobject3 runuser coreutils'
 fi
 # These optional package names are a fixed list above, not caller input.
 # shellcheck disable=SC2086
 apk add --no-cache alpine-sdk cargo rust pkgconf libxkbcommon-dev gst-plugins-base-dev gstreamer-dev wayland-dev \
     glib-dev polkit-elogind-dev linux-pam-dev python3 python3-dev py3-setuptools py3-fonttools py3-pillow \
-    kbd bash dbus labwc foot grim wlr-randr wtype util-linux $acceptance_dependencies
+    kbd bash dbus labwc foot grim wlr-randr wtype util-linux flock setpriv $acceptance_dependencies
 python3 /work/tools/test-session-client.py --shell /bin/ash > "$EVIDENCE/supervisor.log" 2>&1 || {
     cat "$EVIDENCE/supervisor.log"
     exit 1
@@ -140,59 +142,8 @@ gst-launch-1.0 -q videotestsrc num-buffers=3 is-live=true ! alcardcaptureclock !
 # A successful Shell build is not proof that its separate radio helper was
 # staged, signed and installed. Tie both binaries and every radio asset to
 # this build, the exact package archive, the clean solver root and runtime.
-python3 - "$SOURCE" "$EVIDENCE/shell-install-hashes.json" <<'PY'
-import hashlib
-import json
-from pathlib import Path
-import stat
-import subprocess
-import sys
-import tarfile
-
-source, evidence = map(Path, sys.argv[1:])
-sys.path.insert(0, str(source / 'tools'))
-from package_metadata import Catalog
-catalog = Catalog(source)
-release = source / '.alcard-local/cargo-target/packages-aarch64-musl/release'
-rootfs = source / '.alcard-local/session-install/rootfs'
-files = {
-    '/usr/bin/alcard-shell': (release / 'alcard-shell', 'alcard-shell', 0o755),
-    '/usr/libexec/alcard/alcard-filechooser': (release / 'alcard-filechooser', 'alcard-filechooser', 0o755),
-    '/usr/libexec/alcard/alcard-radio-helper': (release / 'alcard-radio-helper', 'alcard-radio-helper', 0o755),
-    '/usr/share/polkit-1/actions/org.alcard.radio.policy': (source / 'rust/apps/alcard-shell/data/org.alcard.radio.policy', 'org.alcard.radio.policy', 0o644),
-    '/etc/dbus-1/system-services/org.bluez.service': (source / 'scripts/radios/org.bluez.service', 'org.bluez.service', 0o644),
-    '/etc/alcard/bluetooth.conf': (source / 'scripts/radios/bluetooth.conf', 'bluetooth.conf', 0o644),
-}
-receipts = {}
-for installed, (built, staged, mode) in files.items():
-    package = 'alcard-hello' if installed.startswith('/etc/') else 'alcard-shell'
-    if staged == 'alcard-filechooser':
-        package = 'alcard-desktop-shell'
-    metadata = catalog[package]
-    version = metadata.version
-    archive_path = source / '.alcard-local/work/aports/alcard' / package / f'{package}-{metadata.pkgver}.tar.gz'
-    with tarfile.open(archive_path, 'r:gz') as archive:
-        member = archive.getmember(f'{package}-{metadata.pkgver}/' + staged)
-        assert member.isfile() and member.mode == mode and member.uid == member.gid == 0, staged
-        content = archive.extractfile(member)
-        assert content is not None, staged
-        hashes = {'staged': hashlib.sha256(content.read()).hexdigest()}
-        for label, path in (('built', built), ('clean_rootfs', rootfs / installed.lstrip('/')),
-                            ('installed_container', Path(installed))):
-            info = path.lstat()
-            assert stat.S_ISREG(info.st_mode), (installed, label, 'not a regular file')
-            if label != 'built':
-                assert info.st_uid == info.st_gid == 0 and stat.S_IMODE(info.st_mode) == mode, (installed, label)
-            hashes[label] = hashlib.sha256(path.read_bytes()).hexdigest()
-        assert len(set(hashes.values())) == 1, (installed, hashes)
-        owner = subprocess.check_output(['apk', 'info', '--who-owns', installed], text=True).strip()
-        assert owner.endswith(f' is owned by {package}-{version}'), owner
-        receipts[installed] = {'sha256': hashes, 'mode': f'{mode:04o}', 'package': f'{package}-{version}'}
-        print(f'PASS: built/staged/clean-rootfs/runtime hash {installed} {hashes["built"]}')
-evidence.write_text(json.dumps({'schema': 1, 'status': 'PASS',
-    'scope': 'Fresh Shell and radio helper/assets from release inputs through signed APK installation',
-    'files': receipts}, indent=2) + '\n')
-PY
+python3 "$SOURCE/tools/verify-production-build.py" session-receipt "$SOURCE" \
+    "$SOURCE/.alcard-local/session-install/rootfs" / "$EVIDENCE/shell-install-hashes.json"
 adduser -D -s /bin/bash alcard-session-test
 test_uid=$(id -u alcard-session-test)
 install -d -o alcard-session-test -g alcard-session-test -m 700 "/run/user/$test_uid"

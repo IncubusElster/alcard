@@ -111,6 +111,7 @@ jobs:
       - name: Run the selected Alpine gates sequentially
         if: steps.plan.outputs.scope != 'static'
         env:
+          ALCAIRN_GIT_BASE: ${{ vars.ALCAIRN_GIT_BASE }}
           ALCARD_CI_SCOPE: ${{ steps.plan.outputs.scope }}
           ALCARD_CI_BASELINE_RUN: ${{ inputs.baseline_run || '' }}
           GH_TOKEN: ${{ steps.plan.outputs.scope == 'hello' && github.token || '' }}
