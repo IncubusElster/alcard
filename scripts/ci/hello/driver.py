@@ -39,11 +39,11 @@ class HelloFrames(LOGIN.ShellFrames):
     language at the fixed screen positions.
     """
     LABELS = {
-        'en': ('Quick', 'Menu', 'Applications', 'Open', 'Quick settings', 'Select',
+        'en': ('Quick', 'Menu', 'Open', 'Quick settings', 'Select',
                'Lock screen', 'Log out'),
-        'ru': ('Быстро', 'Меню', 'Приложения', 'Откр.', 'Быстрые настройки', 'Выбор',
+        'ru': ('Быстро', 'Меню', 'Откр.', 'Быстрые настройки', 'Выбор',
                'Заблокировать', 'Выйти из сеанса'),
-        'es': ('Rápido', 'Menú', 'Aplicaciones', 'Abrir', 'Ajustes rápidos', 'Elegir',
+        'es': ('Rápido', 'Menú', 'Abrir', 'Ajustes rápidos', 'Elegir',
                'Bloquear', 'Cerrar sesión'),
     }
 
@@ -65,14 +65,12 @@ class HelloFrames(LOGIN.ShellFrames):
         if image.size != (320, 170):
             return 'unknown'
         for locale, labels in self.LABELS.items():
-            quick, menu, applications, open_label, quick_title, select_label, lock, logout = labels
+            quick, menu, open_label, quick_title, select_label, lock, logout = labels
             result = None
             if (self.text_matches(image, 16, 124, 'Wi-Fi:', 'muted') and
                     self.centered(image, 96, quick) and self.centered(image, 160, menu)):
                 result = 'home'
-            elif (self.text_matches(image, 8, 5, applications, 'accent') and
-                    self.text_matches(image, 8, 20, '000 CI Policy Probe', 'text') and
-                    self.centered(image, 32, open_label)):
+            elif self.probe_selected(image, open_label):
                 result = 'probe-menu'
             elif self.text_matches(image, 16, 22, quick_title, 'accent'):
                 result = 'quick-menu'

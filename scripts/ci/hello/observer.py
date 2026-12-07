@@ -177,7 +177,7 @@ directory = home / '.local/share/applications'
 directory.mkdir(parents=True, exist_ok=True)
 desktop = directory / 'alcard-ci-policy.desktop'
 with desktop.open('x') as stream:
-    stream.write('[Desktop Entry]\\nType=Application\\nName=000 CI Policy Probe\\n'
+    stream.write('[Desktop Entry]\\nType=Application\\nName=000Probe\\n'
                  'Exec=/usr/libexec/alcard-ci/policy-probe\\nTerminal=true\\n')
     stream.flush()
     os.fsync(stream.fileno())

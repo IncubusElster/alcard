@@ -47,6 +47,13 @@ class ShellFrames:
                    == bool(self.glyphs[character][row] & (0x80 >> column))
                    for index, character in enumerate(text) for row in range(8) for column in range(8))
 
+    def probe_selected(self, image, open_label):
+        # The short fixture name fits the first tile without marquee scrolling.
+        # Its accent border and primary softkey establish that it is selected.
+        return (image.getpixel((44, 18)) == self.colors['accent']
+                and self.text_matches(image, 12, 46, '000Probe', 'text')
+                and self.text_matches(image, 32 - 4 * len(open_label), 158, open_label, 'text'))
+
     def classify(self, image):
         if image.size != (320, 170):
             return 'unknown'
@@ -54,9 +61,7 @@ class ShellFrames:
                 and self.text_matches(image, 144, 158, 'Menu', 'text')
                 and self.text_matches(image, 16, 124, 'Wi-Fi:', 'muted')):
             return 'home'
-        if (self.text_matches(image, 8, 5, 'Applications', 'accent')
-                and self.text_matches(image, 8, 20, '000 CI Policy Probe', 'text')
-                and self.text_matches(image, 16, 158, 'Open', 'text')):
+        if self.probe_selected(image, 'Open'):
             return 'probe-menu'
         if self.text_matches(image, 16, 22, 'Quick settings', 'accent'):
             # Quick keeps four rows visible; a selected index >= 3 is the

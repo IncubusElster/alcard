@@ -445,7 +445,7 @@ def setup(request):
         directory = Path(account.pw_dir) / '.local/share/applications'
         directory.mkdir(parents=True, mode=0o755, exist_ok=True)
         desktop = directory / 'alcard-ci-policy.desktop'
-        desktop.write_text('[Desktop Entry]\nType=Application\nName=000 CI Policy Probe\n'
+        desktop.write_text('[Desktop Entry]\nType=Application\nName=000Probe\n'
                            'Exec=/usr/libexec/alcard-ci/policy-probe\nTerminal=true\n')
         for path in (Path(account.pw_dir) / '.local', directory.parent, directory, desktop):
             os.chown(path, account.pw_uid, account.pw_gid)
