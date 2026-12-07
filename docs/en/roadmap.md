@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/roadmap.md)
 
-> Scope: current source tree · Updated: 2026-12-05
+> Scope: current source tree · Updated: 2026-12-07
 
 This is the single plan for the current source tree. [Current status](status.md) describes implemented capabilities and readiness boundaries. Opening the source repository as an experimental project and publishing a supported device image are separate milestones.
 
@@ -150,6 +150,15 @@ Follow the [hardware matrix](hardware.md), recording the actual SKU/revision. Th
 - compatible kernel/BSP and BOOT update/recovery tests before calling the updater supported.
 
 A v5 software result does not accept an untested v3 board; missing hardware on Lite is handled by the profile, not by fabricated test success. Alpine x86_64 is a separate software acceptance target and cannot substitute for Cardputer hardware.
+
+## 6. Future Alcairn images for Retroid Pocket Nova and PC
+
+The following targets are agreed for a later development phase. Each target still needs an installable image and verification on its own hardware.
+
+- [ ] **Retroid Pocket Nova — `alcairn-plasma-mobile` (aarch64).** Install Plasma Mobile on internal UFS as the sole OS, removing Android and booting through OpenABL. Use microSD for installation and recovery. Once a Nova is available, record its factory firmware and partition layout, back up the original ABL and device-specific data, and verify recovery before repartitioning. Test boot from UFS, touch and gamepad input, and deployment rollback on the handheld.
+- [ ] **UEFI PC — `alcairn-cosmic` (x86_64).** Provide a live ISO with a Calamares installer that deploys a signed OSTree commit and sets up the user for COSMIC. Offer optional LUKS2 encryption of the system partition. Test both installation paths in a UEFI VM, including startup, update and rollback. Verify unlocking the encrypted installation at boot and repeat acceptance on a physical PC.
+- [ ] **Packages and updates.** Use Alpine 3.25 packages and the shared Alcairn Atomic components (`alcairn-atomic-init`, `apk-ostree`, `apk-ostree-oci`) with release keys and a target descriptor for each image. Alcard Shell, Hello, Settings and the Cardputer board packages remain specific to Alcard. For Nova, use hardware components from ROCKNIX or ArmadaOS where Alpine needs additional device support. Deliver signed OSTree updates via OCI on the `dev`, `stable` and `3.25` channels.
+- [ ] **Applications and containers.** Include Flatpak with Flathub configured system-wide and Distrobox with rootless Podman in both installed systems. Verify that an ordinary user can launch a Flathub app and re-enter a Distrobox container after an OS update and rollback.
 
 ## Deferred scope decisions
 
