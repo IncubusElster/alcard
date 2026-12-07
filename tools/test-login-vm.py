@@ -432,9 +432,7 @@ class Machine:
             image = source.convert('RGB')
         assert image.size == (320, 170), f'Unexpected real DRM output: {image.size}'
         if home:
-            pixels = list(image.getdata())
-            assert pixels.count((0x10, 0x1d, 0x30)) > 1000, 'Installed Shell is not mapped'
-            assert pixels.count((0x75, 0xdc, 0xeb)) > 20, 'Shell text/accent is absent'
+            assert self.frames.classify(image) == 'home', 'Installed Shell home screen is not mapped'
 
     def login(self, wrong=False):
         self.wait('real agreety/getty login prompt', lambda state: state['login_prompt'], 50)
@@ -821,10 +819,19 @@ class Machine:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--directory', type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--directory', type=Path)
+    mode.add_argument('--check-home-frame', type=Path, metavar='PNG',
+                      help='Check a headless installed Shell screenshot without booting a VM')
     parser.add_argument('--modes', nargs='+', choices=('graphics',),
                         default=['graphics'])
     arguments = parser.parse_args()
+    if arguments.check_home_frame:
+        frames = ShellFrames(Path(__file__).resolve().parents[1])
+        with Image.open(arguments.check_home_frame) as image:
+            if frames.classify(image.convert('RGB')) != 'home':
+                raise SystemExit('Installed Shell home screen is not mapped')
+        return
     if os.getuid() == 0 or os.environ.get('ALCARD_LOGIN_VM_TEST') != '1':
         raise SystemExit('Only the isolated nonroot CI host may run this gate')
     for mode in arguments.modes:

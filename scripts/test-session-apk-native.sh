@@ -199,15 +199,7 @@ PY
 capture_shell() {
     local output="$1"
     timeout 5 grim "$output" || return 1
-    python3 - "$output" <<'PY'
-from PIL import Image
-import sys
-im=Image.open(sys.argv[1]).convert('RGB')
-assert im.size == (320,170), f'Unexpected output {im.size}'
-pixels=list(im.getdata())
-assert pixels.count((0x10,0x1d,0x30)) > 1000, 'Installed Shell background is not mapped'
-assert pixels.count((0x75,0xdc,0xeb)) > 20, 'Installed Shell text/accent is missing'
-PY
+    python3 /work/tools/test-login-vm.py --check-home-frame "$output"
 }
 wait_shell_frame() {
     local output="$1"
