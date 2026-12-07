@@ -2,7 +2,7 @@
 
 [English desktop guide](../../../docs/en/desktop.md) · [Руководство Shell на русском](../../../docs/ru/desktop.md)
 
-Alcard Shell is a keyboard-operated Wayland client using SCTK, tiny-skia and `wl_shm`. It owns Home, application/recent-window navigation, notifications and quick settings. The graphical polkit agent and session locker are separate processes. Graphics uses a supervised Shell session; Graphics Minimal remains the independent Foot profile.
+Alcard Shell is a keyboard-operated Wayland client using SCTK, tiny-skia and `wl_shm`. It owns Home, application/recent-window navigation, notifications and quick settings. The graphical polkit agent and session locker are separate processes. The standard v5 Atomic image starts Shell under the session supervisor.
 
 | Topic | English | Русский |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Alcard Shell is a keyboard-operated Wayland client using SCTK, tiny-skia and `wl
 | Package installation and mode boundaries | [Installation](../../../docs/en/installation.md) | [Установка](../../../docs/ru/installation.md) |
 | Source and runtime checks | [Testing](../../../docs/en/testing.md) | [Проверки](../../../docs/ru/testing.md) |
 
-Alcard Shell — управляемый клавиатурой клиент Wayland на SCTK, tiny-skia и `wl_shm`. Он отвечает за Home, приложения/недавние окна, уведомления и быстрые настройки. Графический polkit-agent и блокировщик сессии работают отдельными процессами. Graphics использует контролируемую Shell-сессию; Graphics Minimal сохраняет отдельный профиль Foot.
+Alcard Shell — управляемый клавиатурой клиент Wayland на SCTK, tiny-skia и `wl_shm`. Он отвечает за Home, приложения/недавние окна, уведомления и быстрые настройки. Графический polkit-agent и блокировщик сессии работают отдельными процессами. Graphics использует контролируемую Shell-сессию; Shell сохраняет отдельный профиль Foot.
 
 This application has its own Cargo workspace/lockfile. Tests are separate source modules; production packages use release binaries. Read [current status](../../../docs/en/status.md) for verification scope and pending release work.
 
