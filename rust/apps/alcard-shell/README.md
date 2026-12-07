@@ -12,7 +12,7 @@ Alcard Shell is a keyboard-operated Wayland client using SCTK, tiny-skia and `wl
 | Package installation and mode boundaries | [Installation](../../../docs/en/installation.md) | [Установка](../../../docs/ru/installation.md) |
 | Source and runtime checks | [Testing](../../../docs/en/testing.md) | [Проверки](../../../docs/ru/testing.md) |
 
-Alcard Shell — управляемый клавиатурой клиент Wayland на SCTK, tiny-skia и `wl_shm`. Он отвечает за Home, приложения/недавние окна, уведомления и быстрые настройки. Графический polkit-agent и блокировщик сессии работают отдельными процессами. Graphics использует контролируемую Shell-сессию; Shell сохраняет отдельный профиль Foot.
+Alcard Shell — управляемый клавиатурой клиент Wayland на SCTK, tiny-skia и `wl_shm`. Он отвечает за Home, приложения/недавние окна, уведомления и быстрые настройки. Графический polkit-agent и блокировщик сессии работают отдельными процессами. Образ Atomic для standard v5 запускает Shell под управлением супервизора сеанса.
 
 This application has its own Cargo workspace/lockfile. Tests are separate source modules; production packages use release binaries. Read [current status](../../../docs/en/status.md) for verification scope and pending release work.
 
