@@ -132,7 +132,7 @@ impl Settings {
             fs::write(
                 &config,
                 format!(
-                    "{}\nfeatures=\"$features ostree\"\ncpio() {{ command cpio --reproducible \"$@\"; }}\n",
+                    "{}\nfeatures=\"$features ostree\"\ncpio() {{ for opt do if [ \"$opt\" = -o ]; then set -- --reproducible \"$@\"; break; fi; done; command cpio \"$@\"; }}\n",
                     fs::read_to_string(tree.join("etc/mkinitfs/mkinitfs.conf"))?
                 ),
             )?;

@@ -193,7 +193,12 @@ features="$SYSROOT/etc/mkinitfs/features.d"
 cp "$SYSROOT/etc/mkinitfs/mkinitfs.conf" "$WORK/mkinitfs.conf"
 cat >> "$WORK/mkinitfs.conf" <<'EOF'
 features="$features ostree"
-cpio() { command cpio --reproducible "$@"; }
+cpio() {
+    for opt do
+        if [ "$opt" = -o ]; then set -- --reproducible "$@"; break; fi
+    done
+    command cpio "$@"
+}
 EOF
 initfs_args=(-c "$WORK/mkinitfs.conf" -P "$features" -i "$WORK/ostree-init")
 # Alpine mkinitfs normalizes CPIO mtimes when SOURCE_DATE_EPOCH is set.
