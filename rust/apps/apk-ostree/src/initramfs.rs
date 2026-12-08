@@ -132,7 +132,7 @@ impl Settings {
             fs::write(
                 &config,
                 format!(
-                    "{}\nfeatures=\"$features ostree\"\n",
+                    "{}\nfeatures=\"$features ostree\"\ncpio() {{ command cpio --reproducible \"$@\"; }}\n",
                     fs::read_to_string(tree.join("etc/mkinitfs/mkinitfs.conf"))?
                 ),
             )?;
@@ -156,6 +156,7 @@ impl Settings {
                 return Err("Alpine initramfs handoff patch did not apply".into());
             }
             let mut cmd = Command::new("/usr/bin/bwrap");
+            cmd.env("LC_ALL", "C").env("SOURCE_DATE_EPOCH", "0");
             cmd.args([
                 "--unshare-pid",
                 "--unshare-net",

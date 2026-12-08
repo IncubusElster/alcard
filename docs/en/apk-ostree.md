@@ -106,6 +106,8 @@ Alpine stores group membership in its vendor /etc/group. APK runs native account
 
 References are the [command manual](https://github.com/coreos/rpm-ostree/blob/v2026.3/man/rpm-ostree.xml), [daemon contract](https://github.com/coreos/rpm-ostree/blob/v2026.3/src/daemon/org.projectatomic.rpmostree1.xml) and [treefile schema](https://github.com/coreos/rpm-ostree/blob/v2026.3/rust/src/treefile.rs).
 
+Full Standard and Lite chunked images use nine content groups between the OSTree metadata layers: base, kernel, firmware, libraries, programs, share, initramfs, atomic-tools and release-state. The last group includes the APK database and OS version. Shared objects are stored once. Start a new layout without a previous manifest, then pass the preceding candidate's manifest to preserve layer assignments. For identical inputs both Cardputer profiles generate the factory initramfs with sorted paths, fixed timestamps and filesystem-independent CPIO metadata.
+
 The bootc build option validates the Alcard kernel, initramfs and module layout and emits the Alcard bootable-image label. The boot consumer is U-Boot and OpenRC. With a limit below four layers the pinned native exporter produces one layer. Development extensions fetch signed APKs without installing them. A match-base-evr pin selects the version of the named base package. A normal OS extension must resolve against the base without replacing any installed package. The publish operation verifies that commit metadata, /usr/lib/os-release and the underlying Alpine version agree before signing.
 
 ## Software acceptance

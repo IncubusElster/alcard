@@ -190,6 +190,86 @@ pub fn head_at(
     Ok(commit)
 }
 
+// Two transport layers enclose the component layers. Base is always available.
+const COMPONENTS: [&str; 8] = [
+    "kernel",
+    "firmware",
+    "share",
+    "libraries",
+    "programs",
+    "initramfs",
+    "atomic-tools",
+    "release-state",
+];
+
+fn component(path: &str) -> &'static str {
+    match path {
+        p if p.starts_with("/boot/initramfs-")
+            || (p.starts_with("/usr/lib/modules/") && p.ends_with("/initramfs.img")) =>
+        {
+            "initramfs"
+        }
+        "/usr/bin/apk" | "/usr/bin/apk-ostree" => "atomic-tools",
+        p if p.starts_with("/usr/libexec/apk-ostree/wrappers/") => "atomic-tools",
+        "/usr/lib/os-release"
+        | "/usr/etc/apk/world"
+        | "/usr/etc/shadow"
+        | "/usr/etc/shadow-"
+        | "/var/log/apk.log" => "release-state",
+        p if p.starts_with("/usr/lib/apk/db/") || p.starts_with("/var/cache/fontconfig/") => {
+            "release-state"
+        }
+        p if p.starts_with("/boot/") || p.starts_with("/usr/lib/modules/") => "kernel",
+        p if p.starts_with("/usr/lib/firmware/") => "firmware",
+        p if p.starts_with("/usr/share/") => "share",
+        p if p.starts_with("/usr/lib/") => "libraries",
+        p if p.starts_with("/usr/bin/") || p.starts_with("/usr/sbin/") => "programs",
+        _ => "base",
+    }
+}
+
+// An OSTree object can have several paths but can only occur in one component.
+fn alias_priority(group: &str) -> u8 {
+    match group {
+        "initramfs" => 3,
+        "atomic-tools" => 2,
+        "release-state" => 1,
+        _ => 0,
+    }
+}
+
+fn object_components(listing: &str, max: usize) -> Result<BTreeMap<&str, &'static str>> {
+    let enabled = &COMPONENTS[..max.saturating_sub(3).min(COMPONENTS.len())];
+    let mut mapping = BTreeMap::new();
+    for line in listing.lines().filter(|line| !line.starts_with('d')) {
+        let offset = line.find(" /").ok_or("missing OSTree object path")?;
+        let hash = line[..offset]
+            .split_ascii_whitespace()
+            .nth(4)
+            .filter(|hash| checksum(hash))
+            .ok_or("missing OSTree object checksum")?;
+        let mut path = &line[offset + 1..];
+        if line.starts_with('l') {
+            path = path.split_once(" -> ").map_or(path, |(name, _)| name);
+        }
+        let group = component(path);
+        let group = if enabled.contains(&group) {
+            group
+        } else {
+            "base"
+        };
+        let current = mapping.entry(hash).or_insert(group);
+        if alias_priority(group) > alias_priority(current) {
+            *current = group;
+        }
+    }
+    Ok(mapping)
+}
+
+#[cfg(test)]
+#[path = "oci_tests.rs"]
+mod tests;
+
 pub fn export_with(
     repository: &str,
     revision: &str,
@@ -269,36 +349,8 @@ pub fn export_with(
     let arg;
     if (chunked && max > 1) || metadata_out.is_some() {
         let listing = ostree(&[&repo_arg, "ls", "-RC", &commit, "/"])?;
-        let mut mapping = BTreeMap::new();
+        let mapping = object_components(&listing, if chunked { max } else { 1 })?;
         let mut layers = BTreeMap::new();
-        for line in listing.lines().filter(|s| !s.starts_with('d')) {
-            let mut cols = line.split_ascii_whitespace().skip(4);
-            let hash = cols
-                .next()
-                .filter(|s| checksum(s))
-                .ok_or("missing OSTree object checksum")?;
-            let path = cols.next().ok_or("missing object path")?;
-            let layer = match path {
-                p if p.starts_with("/boot/") || p.starts_with("/usr/lib/modules/") => "kernel",
-                p if p.starts_with("/usr/lib/firmware/") => "firmware",
-                p if p.starts_with("/usr/share/") => "share",
-                p if p.starts_with("/usr/lib/") => "libraries",
-                p if p.starts_with("/usr/bin/") || p.starts_with("/usr/sbin/") => "programs",
-                _ => "base",
-            };
-            let preferred = ["kernel", "firmware", "share", "libraries", "programs"];
-            let layer = if chunked
-                && preferred
-                    .iter()
-                    .take(max.saturating_sub(2))
-                    .any(|l| *l == layer)
-            {
-                layer
-            } else {
-                "base"
-            };
-            mapping.entry(hash).or_insert(layer);
-        }
         for layer in mapping.values() {
             layers.insert(*layer, *layer);
         }

@@ -191,9 +191,13 @@ patch --fuzz=0 -o "$WORK/ostree-init" "$SYSROOT/usr/share/mkinitfs/initramfs-ini
 features="$SYSROOT/etc/mkinitfs/features.d"
 [[ -s "$features/ostree.files" ]] || die 'Target lacks the Alpine ostree-mkinitfs feature'
 cp "$SYSROOT/etc/mkinitfs/mkinitfs.conf" "$WORK/mkinitfs.conf"
-echo 'features="$features ostree"' >> "$WORK/mkinitfs.conf"
+cat >> "$WORK/mkinitfs.conf" <<'EOF'
+features="$features ostree"
+cpio() { command cpio --reproducible "$@"; }
+EOF
 initfs_args=(-c "$WORK/mkinitfs.conf" -P "$features" -i "$WORK/ostree-init")
-mkinitfs "${initfs_args[@]}" -b "$SYSROOT" -o "$SYSROOT/boot/initramfs-rpi" "$ABI" || die 'Initramfs build failed'
+# Alpine mkinitfs normalizes CPIO mtimes when SOURCE_DATE_EPOCH is set.
+LC_ALL=C SOURCE_DATE_EPOCH=0 mkinitfs "${initfs_args[@]}" -b "$SYSROOT" -o "$SYSROOT/boot/initramfs-rpi" "$ABI" || die 'Initramfs build failed'
 BOOT="$SYSROOT/boot"
 for f in vmlinuz-rpi initramfs-rpi bcm2710-rpi-cm0.dtb \
          bootcode.bin start.elf fixup.dat alcard.cfg overlays/alcard-zero-v5.dtbo; do
