@@ -52,6 +52,8 @@ mkdir -p "$tree/var/home"
 rmdir "$tree/home"
 ln -s var/home "$tree/home"
 python3 "$ROOT/tools/check-release-world.py" "$tree"
+test -x "$tree/usr/libexec/apk-ostree/wrappers/apk"
+ln -s ../libexec/apk-ostree/wrappers/apk "$tree/usr/bin/apk"
 mv -T "$tree/etc" "$tree/usr/etc"
 modules="$tree/usr/lib/modules/$abi"
 [[ "$(readlink "$modules/vmlinuz")" == /boot/vmlinuz-rpi ]]

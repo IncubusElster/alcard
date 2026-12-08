@@ -198,6 +198,28 @@ pub fn wrapper_profile(etc: &Path, enabled: bool) -> Result<()> {
     if !dir.canonicalize()?.starts_with(&root) {
         return Err("invalid profile.d path in checkout".into());
     }
+    let tree = etc
+        .parent()
+        .ok_or("missing checkout root")?
+        .canonicalize()?;
+    let bin = tree.join("usr/bin").canonicalize()?;
+    if !bin.starts_with(&tree) {
+        return Err("invalid usr/bin path in checkout".into());
+    }
+    let link = bin.join("apk");
+    let target = Path::new("../libexec/apk-ostree/wrappers/apk");
+    if enabled {
+        match link.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                std::os::unix::fs::symlink(target, &link)?;
+            }
+            Err(e) => return Err(e.into()),
+            Ok(_) if link.read_link().ok().as_deref() == Some(target) => (),
+            Ok(_) => return Err(format!("unmanaged {}", link.display()).into()),
+        }
+    } else if link.read_link().ok().as_deref() == Some(target) {
+        fs::remove_file(link)?;
+    }
     let path = dir.join("apk-ostree.sh");
     if path.symlink_metadata().is_ok() {
         fs::remove_file(&path)?;

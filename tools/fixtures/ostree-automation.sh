@@ -68,8 +68,19 @@ extra() {
         apk-ostree repos disable /var/test-tag
         apk-ostree repos list --json | grep -q '"enabled":false'
         apk-ostree repos enable /var/test-tag
-        /usr/libexec/apk-ostree/wrappers/apk add --idempotent --unchanged-exit-77 jq && exit 1
-        test "$?" -eq 77
+        wrapper=/usr/libexec/apk-ostree/wrappers/apk
+        before_apk=$(sha256sum /etc/apk/world /lib/apk/db/installed)
+        for action in add del upgrade fix convdb; do
+            if "$wrapper" --no-cache "$action" --root / --simulate jq 2>/run/apk-guard-error; then exit 1; fi
+            grep -F 'booted Atomic deployment' /run/apk-guard-error
+        done
+        "$wrapper" info --exists apk-tools
+        apkroot=$(mktemp -d)
+        "$wrapper" -qp"$apkroot" --no-network --initdb add
+        test -f "$apkroot/etc/apk/world"
+        if "$wrapper" --root "$apkroot" --root / add --simulate jq 2>/run/apk-guard-error; then exit 1; fi
+        grep -F 'booted Atomic deployment' /run/apk-guard-error
+        test "$(sha256sum /etc/apk/world /lib/apk/db/installed)" = "$before_apk"
         apk-ostree apply-live
         jq -en true
         apk-ostree apply-live --reset

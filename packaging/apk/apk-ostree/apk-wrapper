@@ -1,16 +1,70 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Opt-in PATH wrapper. The package solver uses /sbin/apk directly.
-[ -f /run/ostree-booted ] || [ -d /run/ostree-booted ] || exec /sbin/apk "$@"
-[ -z "${APK_OSTREE_CLIWRAP_SKIP:-}" ] || exec /sbin/apk "$@"
-# A caller managing another root owns its own APK transaction.
-for option do
-    case "$option" in --root|-p|--root=*|-p/*) exec /sbin/apk "$@" ;; esac
+# Protect the booted deployment. apk-ostree's solver calls /sbin/apk directly.
+[ -e /run/ostree-booted ] || exec /sbin/apk "$@"
+
+# Check for a mutation even when an abbreviated or unfamiliar option makes
+# command discovery ambiguous. Ordinary queries take the native fast path.
+mutation=
+for arg do
+    case "$arg" in add|del|fix|upgrade|convdb) mutation=$arg; break ;; esac
 done
-case "${1:-}" in
-    add) shift; exec /usr/bin/apk-ostree install "$@" ;;
-    del) shift; exec /usr/bin/apk-ostree uninstall "$@" ;;
-    upgrade) shift; exec /usr/bin/apk-ostree upgrade "$@" ;;
-    update) shift; exec /usr/bin/apk-ostree refresh-md "$@" ;;
+[ -n "$mutation" ] || exec /sbin/apk "$@"
+
+applet= root= value= roots=0 options=yes uncertain=no uncertain_applet=no
+for arg do
+    if [ -n "$value" ]; then
+        if [ "$value" = root ]; then root=$arg; fi
+        value=
+        continue
+    fi
+    if [ "$options" = yes ]; then
+        case "$arg" in
+        --) options=no; continue ;;
+        --root) roots=$((roots + 1)); value=root ;;
+        --root=*) roots=$((roots + 1)); root=${arg#*=} ;;
+        --arch|--cache-dir|--cache-max-age|--keys-dir|--preupgrade-depends|--progress-fd|--repositories-file|--repository|--repository-config|--timeout|--uvol-manager|--wait) value=argument ;;
+        --virtual) value=argument; [ -n "$applet" ] || uncertain=yes ;;
+        --virtual=*|--arch=*|--cache-dir=*|--cache-max-age=*|--keys-dir=*|--preupgrade-depends=*|--progress-fd=*|--repositories-file=*|--repository=*|--repository-config=*|--timeout=*|--uvol-manager=*|--wait=*) ;;
+        --no-cache|--allow-untrusted|--update-cache|--no-network|--initdb|--simulate|--no-scripts|--no-interactive|--no-progress|--quiet|--verbose|--upgrade|--force-overwrite|--no-chown) ;;
+        --*) uncertain=yes ;;
+        -?*)
+            # Short options can be clustered; p, X and t consume the remainder
+            # of their word, or the next word if no argument was attached.
+            flags=${arg#-}
+            while [ -n "$flags" ]; do
+                tail=${flags#?}
+                case "${flags%"$tail"}" in
+                    p) roots=$((roots + 1)); root=$tail; [ -n "$tail" ] || value=root; break ;;
+                    X) [ -n "$tail" ] || value=argument; break ;;
+                    t) [ -n "$applet" ] || uncertain=yes; [ -n "$tail" ] || value=argument; break ;;
+                    q|v|i|f|U|h|s) ;;
+                    *) uncertain=yes ;;
+                esac
+                flags=$tail
+            done ;;
+        *) : ;;
+        esac
+        if [ -z "$applet" ] && [ "$uncertain" = yes ]; then uncertain_applet=yes; fi
+        case "$arg" in -*) continue ;; esac
+    fi
+    if [ -z "$applet" ]; then
+        case "$arg" in
+            add|del|fix|upgrade|convdb|update|cache|query|list|dot|policy|search|info|mkndx|mkpkg|index|fetch|manifest|extract|verify|adbsign|audit|stats|version|adbdump|adbgen|convndx) applet=$arg ;;
+        esac
+    fi
+done
+
+if [ "$uncertain_applet" = yes ] || [ -z "$applet" ]; then applet=$mutation; fi
+case "$applet" in
+    add) advice='Use apk-ostree install PACKAGE to prepare the next deployment.' ;;
+    del) advice='Use apk-ostree uninstall PACKAGE to prepare the next deployment.' ;;
+    upgrade) advice='Use apk-ostree upgrade to update the system.' ;;
+    fix|convdb) advice='Use a separate APK root, or restore the system with apk-ostree rollback.' ;;
     *) exec /sbin/apk "$@" ;;
 esac
+if [ "$uncertain" = no ] && [ "$roots" -eq 1 ] && [ -d "$root" ] && ! [ "$root" -ef / ]; then
+    exec /sbin/apk "$@"
+fi
+printf 'apk %s cannot modify the booted Atomic deployment. %s\n' "$applet" "$advice" >&2
+exit 1
