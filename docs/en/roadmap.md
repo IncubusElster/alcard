@@ -2,13 +2,13 @@
 
 **Language:** English · [Русский](../ru/roadmap.md)
 
-> Scope: current source tree · Updated: 2026-12-07
+> Scope: current source tree · Updated: 2026-12-09
 
 This is the single plan for the current source tree. [Current status](status.md) describes implemented capabilities and readiness boundaries. Opening the source repository as an experimental project and publishing a supported device image are separate milestones.
 
 Package versions come from APKBUILD through the shared metadata reader. The single CI workflow uses one runner with sequential stages; full package, VM and Hello acceptance is an explicit manual mode. Keep those constraints while completing the work below. See [building](building.md), [packaging](packaging.md) and [testing](testing.md).
 
-**Next Atomic check on standard v5 — fresh installation on a spare microSD.** Verify first boot, ROOT expansion, shared swap, profile changes and factory recovery with the original DTB. Test the file chooser in OpenGalaxy once the game uses the portal.
+**Next Atomic check — OCI update and recovery in a disposable aarch64 VM.** Then verify warm reboot, rollback and FAT recovery on a powered standard v5. A fresh installation on a spare microSD remains a separate hardware check. Test the file chooser in OpenGalaxy once the game uses the portal.
 
 ## apk-ostree and rpm-ostree feature parity
 
@@ -43,7 +43,9 @@ Track coverage against the pinned [command reference](https://github.com/coreos/
 - [ ] Install on a fresh card with room beyond the original p2. Verify ROOT expansion on first boot, then boot `0 → 1 → 0` and compare the shared swap file identity. On a fresh 8 GiB virtual card, pinned-series `3.25.0-r1` and dev `3.25.0-rc2` booted in order `0 → 1 → 0`. ROOT expanded from 4 GiB and the active 4 GiB swap kept its inode and UUID. The shipped rc4 image also passed offline Hello Console, Foot, Shell, rollback and factory recovery in QEMU.
 - [x] Upgrade an enrolled standard v5 over public HTTPS and boot the new signed base with its requested APK layer. Verify the previous checkout and pinned factory entry in the inventory.
 - [ ] On hardware, boot the rollback target and compare checksums and package sets. Interrupt preparation and retry. Repeat with different kernels and verify the matching initramfs and modules.
-- [ ] On a fresh standard v5 Atomic card, select Console in Hello, switch to Foot and Shell with `apk-ostree rebase`, then verify rollback and the pinned FAT recovery with the built-in screen and keyboard.
+- [ ] Complete Hello offline in a fresh aarch64 VM, enroll the dev channel in Settings, and update with a requested APK. Interrupt the download and retry, then test download-only and offline apply, a skipped release and channel switching. Reject an invalid signature and a signed image for the other board. Verify the home directory and package state after rollback and FAT recovery.
+- [ ] On a powered standard v5, verify a warm reboot into the signed default, close graphical Settings back to Shell, boot the reserve and FAT recovery using the built-in keyboard, and return to the default. On Lite, verify boot and recovery when a physical board is available.
+- [ ] For a stable release, verify the signed history and matching OCI digest for each target before promoting its stable and numbered series tags. Retain previous objects for rollback and interrupted downloads.
 - [x] Include OpenSSH in both images and all current Atomic profiles. Hello offers an unchecked **Enable SSH** checkbox. Graphics includes the Flatpak client and discovers exported application launchers.
 - [ ] On two fresh physical installations verify the SSH checkbox states, distinct generated host keys and SSH persistence across profile changes.
 - [x] Enroll a release key and a signed channel at the installed rc2 base, publish the next RC as its child, then measure the upgrade on the card. Record the starting profile, layered packages, cold/warm cache, elapsed download and staging time, CPU, available RAM, swap and card I/O. Compare the booted and default commit before and after restart and record the labels displayed by U-Boot.

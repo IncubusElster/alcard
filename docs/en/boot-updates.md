@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/boot-updates.md)
 
-> Scope: current source tree · Updated: 2026-12-05
+> Scope: current source tree · Updated: 2026-12-09
 
 The MBR contains two partitions. BOOT (p1, FAT32, label `ALCARDBOOT`) holds the firmware, kernel, device tree and initramfs. ROOT (p2, ext4, label `ALCARDROOT`) holds the Alpine installation and user data. The defaults are 128 MiB and 3072 MiB, set by `ALCARD_BOOT_MIB` and `ALCARD_ROOT_MIB`. To move from a four-partition image, back up the card and flash the new disk image. There is no in-place layout conversion.
 
@@ -158,7 +158,7 @@ Prepare the signed repositories using the [build guide](building.md). The follow
 ```sh
 bash build.sh image-check-v5
 bash build.sh image-atomic-v5
-bash build.sh image-verify-v5 3.25.0-r1
+bash scripts/verify-image-zero.sh 3.25.0-r1 v5
 ```
 
 The image, `.img.sha256` and JSON manifest are in `.alcard-local/images/`. The manifest records the disk layout, source revision, APK versions and digests, boot files, Alcairn base revision and OSTree commits. Its identity is stored on ROOT at `/boot/alcard-image.json`.

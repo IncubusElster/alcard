@@ -17,7 +17,7 @@ Start with the [overview](docs/en/overview.md), [active roadmap](docs/en/roadmap
 | `packaging/apk`, `scripts`, `tools` | Package inputs, orchestration and verification |
 | `board`, `patches`, `keyboard-zero`, `fonts` | Hardware-specific source, layout/font data and upstream adaptations |
 
-Keep all six Cargo lockfiles. Console must not acquire Wayland or GLib dependencies through a shared crate. New settings operations belong in common functionality; UI-specific authentication and rendering remain frontend responsibilities. The existing `--hello` first-run contract and three installation modes are intentional.
+Keep all six Cargo lockfiles. Console must not acquire Wayland or GLib dependencies through a shared crate. New settings operations belong in common functionality; UI-specific authentication and rendering remain frontend responsibilities. Keep `alcard-settings --hello` for first boot, `alcard-settings` for terminal Settings and `alcard-settings-gui` for the Shell launcher.
 
 ## Checks appropriate to a change
 
@@ -52,7 +52,7 @@ Record the source commit, toolchain, package versions and output hashes for acce
 
 English is primary. Every topic in `docs/en` has the same filename in `docs/ru`. Change both editions together, including the reciprocal language link, update date, commands, identifiers and limitations. Russian is a full technical translation, not a shortened summary. Root README and contributor/security guides also have Russian counterparts.
 
-Keep machine identifiers unchanged: CLI flags, package names, file paths, configuration keys, hashes and the literal Hello choices `Graphics`, `Graphics Minimal`, `Console`. Translate explanatory prose naturally. Distinguish implementation status from acceptance status in both languages.
+Keep machine identifiers unchanged: CLI flags, package names, file paths, configuration keys, hashes and channel names such as `dev` and `stable`. Translate explanatory prose naturally. Distinguish implementation status from acceptance status in both languages.
 
 Current contracts belong in topical guides; readiness boundaries belong in [current status](docs/en/status.md). CI logs and machine-readable results are run artifacts. Keep release provenance with the distributed release. Maintain one active roadmap and do not add development diaries, migration maps or superseded specifications to the current source tree.
 

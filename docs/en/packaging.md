@@ -2,9 +2,9 @@
 
 **Language:** English · [Русский](../ru/packaging.md)
 
-> Scope: current source tree · Updated: 2026-12-06
+> Scope: current source tree · Updated: 2026-12-09
 
-Alcard uses Alpine APK for image construction and installed software. The 22 recipes comprise six hardware/BSP/board packages, twelve user/session packages, two Atomic deployment packages and the shared `alcard-keys` and `alcard-bootctl` packages. Each image selects one board profile. Alpine supplies additional dependencies.
+Alcard uses Alpine APK to build images and install software. The package catalog combines local Cardputer recipes with pinned recipes from `alcairn-aports`. Each image selects one board profile. Alpine supplies additional dependencies.
 
 ## Shared Rust sources
 
@@ -71,6 +71,7 @@ python3 tools/package_metadata.py kernel-abi
 | --- | --- |
 | `alcard-keys` | APK and OSTree release verification keys |
 | `apk-ostree` | Console client for OSTree deployments, included in the standard v5 atomic compose |
+| `alcairn-atomic-init` | Shared initramfs patch for Atomic deployments |
 | `apk-ostree-oci` | Pinned OSTree native container transport and skopeo for the standard v5 atomic compose |
 | `alcard-kmods-rpi` | External M5Stack modules for the exact Raspberry Pi kernel ABI |
 | `alcard-firmware-zero` | ST7789 MIPI DBI initialization and BMI270 data firmware |
@@ -84,6 +85,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-fonts-console` | Regular/Bold PSF2 console fonts |
 | `alcard-fonts-gui` | Regular/Bold TTF fonts for applications such as Foot |
 | `alcard-hello` | Ratatui Settings/Hello, setup backend, firstboot/login entry points, shared radio service configuration |
+| `alcard-settings-gui` | Wayland Settings window launched from Shell |
 | `alcard-shell` | Shell and restricted radio helper |
 | `alcard-polkit-agent` | Graphical authentication agent |
 | `alcard-lock` | Independent session locker and its PAM profile |
@@ -139,7 +141,7 @@ The boot APK depends on OpenRC and the partition/filesystem tools needed on the 
 
 Camera builds from the independently locked [Camera workspace](../../rust/apps/alcard-camera/Cargo.toml). Its ISP and GStreamer capture helper live with the application. Shell and Camera use the same themed artwork from Alcard UI.
 
-The full image installs Camera separately from the Shell session. Camera updates use the `alcard-camera` package. The main session depends on Shell, its polkit agent, the locker and the minimal profile. Its PipeWire/WirePlumber/Pulse/ALSA compatibility stack is session-owned. The minimal profile does not acquire that stack solely for Shell controls. Runtime clients such as `wpctl`, `pw-dump`, `nmcli`, BlueZ and polkit are target dependencies; their presence in a developer's host PATH is not proof of the target dependency closure.
+Camera ships and updates through the separate `alcard-camera` package. The `alcard-desktop-shell` session depends on Shell, graphical Settings, the polkit agent and the locker. It supplies PipeWire, WirePlumber and the PulseAudio and ALSA compatibility packages. Check the installed target packages for the runtime clients, including `wpctl`, `pw-dump`, `nmcli`, BlueZ and polkit.
 
 ## How builders produce signed APKs
 

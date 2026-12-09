@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/building.md)
 
-> Scope: current source tree · Updated: 2026-12-04
+> Scope: current source tree · Updated: 2026-12-09
 
 This is the complete path from a checkout to signed packages and an offline Cardputer image. It uses the existing build scripts and a persistent **Alpine 3.25 aarch64** Distrobox. A successful build is not physical Cardputer acceptance; see [testing](testing.md).
 
@@ -181,8 +181,6 @@ bash build.sh fonts-check
 bash build.sh fonts
 bash build.sh fonts-gui-check
 bash build.sh fonts-gui
-bash build.sh desktop-check
-bash build.sh desktop
 bash build.sh hello-check
 bash build.sh hello
 bash build.sh meshterm-apk
@@ -191,7 +189,7 @@ bash build.sh shell-apks
 bash build.sh shell-install-verify
 ```
 
-The first five build commands produce the keyboard and Cardputer setup packages, console fonts, GUI fonts, minimal desktop and Hello. `meshterm-apk` builds the pinned MeshTerm client and its SPI extension. `shell-apks` adds Shell, Camera, polkit-agent, locker and the primary desktop session. These twelve packages are all required by the current full image builders; choosing Console is a firstboot action, not a separate image-build toggle.
+The keyboard, font and Hello commands build the input, setup and font packages. `meshterm-apk` builds the pinned MeshTerm client and its SPI extension. `shell-apks` builds Shell, graphical Settings, Camera, the polkit agent, the locker and the desktop session. The Standard and Lite images both select Alcard Shell as the session after Hello.
 
 Board packages are written to `.alcard-local/packages/alcard/aarch64/` and the common packages to `.alcard-local/packages/alcairn/aarch64/`. The metadata commands in [packaging](packaging.md) show expected revisions and filenames directly from APKBUILD. `shell-install-verify` verifies signatures and performs a real isolated installation into `.alcard-local/session-install/rootfs/`, checking package ownership, permissions, AArch64/musl ELF, libraries and authentication helpers. It uses container root, not host root.
 
@@ -285,7 +283,7 @@ bash build.sh bootctl
 bash build.sh image-atomic-v5
 ```
 
-The separate Atomic worker writes a normal image named `alcard-atomic-zero-v5-<Alpine>-<revision>.img` under `.alcard-local/images/` with a SHA-256 file and JSON manifest. The manifest records both deployments. The builder checks the finished ext4, U-Boot entries and factory recovery before publishing the file locally. It also prints the matching archive repository under `.alcard-local/ostree-v5/publish-*/repo`. Keep it for release publication. Verify it again with `bash build.sh image-verify-v5 <release>`, using the full release ID from the image filename.
+The separate Atomic worker writes a normal image named `alcard-atomic-zero-v5-<Alpine>-<revision>.img` under `.alcard-local/images/` with a SHA-256 file and JSON manifest. The manifest records both deployments. The builder checks the finished ext4, U-Boot entries and factory recovery before publishing the file locally. It also prints the matching archive repository under `.alcard-local/ostree-v5/publish-*/repo`. Keep it for release publication. Verify it again with `bash scripts/verify-image-zero.sh <release> v5`, using the full release ID from the image filename.
 
 The factory archive signs `releases/v5/alcard-shell`. The image includes the archive, public key and cached Shell ref. With `ALCARD_PREVIOUS_RELEASE`, the preceding signed Shell deployment supplies the reserve and pinned FAT recovery. Keep the release signing key across updates. See [packaging](packaging.md).
 

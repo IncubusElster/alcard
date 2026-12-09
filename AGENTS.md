@@ -6,7 +6,7 @@ Read [README.md](README.md), the relevant current topic in [docs/en](docs/en), a
 
 - Target Alpine aarch64, OpenRC, APK and Cardputer Zero. Build the Atomic card with the Alcard Shell session. Keep terminal Settings and serial recovery available.
 - Keep the console workspace free of Wayland/GLib dependencies. The six Cargo workspaces and lockfiles have distinct roles.
-- Retain `alcard-settings --hello` for initial setup and ordinary `alcard-settings` for the Ratatui settings frontend. Future GUI Settings uses shared operations from `alcard-settings-core`.
+- Retain `alcard-settings --hello` for initial setup and ordinary `alcard-settings` for the Ratatui settings frontend. The Shell launches `alcard-settings-gui`. Both Settings frontends use shared operations from `alcard-settings-core`.
 - NetworkManager owns networking. Graphics audio uses PipeWire/WirePlumber. Preserve the separate Shell, PAM locker and graphical polkit agent.
 - Keep English as a required keyboard layout and one system-language setting. Respect small-screen text and contextual softkeys.
 - Keep tests in separate Rust files behind test configuration. Production APKs use release binaries and must exclude tests/examples/fixtures.
