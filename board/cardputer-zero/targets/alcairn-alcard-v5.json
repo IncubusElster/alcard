@@ -6,6 +6,7 @@
   "board": "alcard-board-zero-v5",
   "desktop": "alcard-shell",
   "boot": "uboot",
+  "platform_boot_required": true,
   "recovery": "fat-recovery",
   "remote": "alcard-rc",
   "key": "/etc/apk-ostree/keys/alcard-rc.pub",

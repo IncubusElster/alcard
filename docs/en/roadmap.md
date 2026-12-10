@@ -8,7 +8,7 @@ The operator confirmed that a clean installation of Atomic `3.25.0-rc7` works on
 
 ## Next development work
 
-- [ ] Define the kernel/BSP update unit and its APK version pins. Stage the matching kernel, modules, initramfs and firmware-loaded device tree (DTB) together. Add version selection and recovery for the full DTB, including cards with the original factory DTB. [Boot updates](boot-updates.md)
+- [ ] Verify the coordinated kernel/BSP update on a spare standard v5 starting with the factory DTB. The development bootctl package stages the DTB, overlay map, active overlays and board configuration in the inactive boot slot. After updating, check the Linux device tree, graphics and peripheral detection, then exercise reserve and direct factory recovery. [Boot updates](boot-updates.md)
 - [ ] On a spare standard v5 microSD, verify permanent U-Boot promotion, fallback when a candidate fails before Linux and recovery after an interrupted FAT selector write. Boot the default, reserve and direct FAT recovery with the built-in keyboard. After rollback across kernel versions, check the booted commit, installed packages, module ABI and initramfs.
 - [ ] Show metadata download progress in Settings during a cold update check, including the first check from the 3.24 bridge.
 - [ ] When only layered APKs have updates, show the changed package names and their old and new versions in Settings. On standard v5, check keyboard navigation on the built-in display, audio output selection, an authorized change and return to Shell.

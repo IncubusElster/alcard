@@ -582,6 +582,12 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         return Ok(());
     }
     let _lock = lock()?;
+    // Resolve a required adapter before publishing a new default deployment.
+    let boot_adapter = if system && !mode.check {
+        crate::system_update::adapter()?
+    } else {
+        None
+    };
     let status = read_status()?;
     let default = status
         .deployments
@@ -856,7 +862,9 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
             return Err(Unchanged.into());
         }
         if system && !mode.preview {
-            crate::system_update::prepare()?;
+            if let Some(adapter) = boot_adapter {
+                crate::system_update::prepare(adapter)?;
+            }
             if mode.reboot {
                 reboot()?;
             }
@@ -886,8 +894,8 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         crate::cleanup::retire_origin(&old_origin, mode.keep_origin)?;
     }
     record_label(refspec, &mode)?;
-    if system {
-        crate::system_update::prepare()?;
+    if let Some(adapter) = boot_adapter {
+        crate::system_update::prepare(adapter)?;
     }
     if mode.reboot {
         reboot()?;

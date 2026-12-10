@@ -17,6 +17,9 @@ pub struct Target {
     pub board: String,
     pub desktop: String,
     pub boot: String,
+    /// None discovers a legacy adapter. New targets explicitly select their policy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform_boot_required: Option<bool>,
     pub recovery: String,
     pub key: String,
     pub history_url: String,

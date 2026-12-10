@@ -17,6 +17,11 @@ git -C "$ROOT" -c tar.umask=0022 archive --format=tar --prefix=alcard-bootctl/ \
     --output="$recipe/alcard-bootctl-$revision.tar" "$revision" -- \
     rust board/cardputer-zero/boot/dispatch.cmd LICENSE NOTICE
 export ALCARD_BOOTCTL_BOARD_APK="$localdir/packages/alcard/aarch64/$(alcard_package filename alcard-board-zero-v5)"
+export ALCARD_BOOTCTL_BOOT_APK="$localdir/packages/alcard/aarch64/$(alcard_package filename alcard-boot-zero)"
+series=$(alcard_package alcairn-base alpine_series)
+mirror="$localdir/mirrors/alpine/v$series/main/aarch64"
+kernel="$mirror/linux-rpi-$(alcard_package kernel-version).apk"
+if [[ -f $kernel ]]; then export ALCARD_BOOTCTL_KERNEL_APK="$kernel"; fi
 export ALCARD_BOOTCTL_UBOOT_CACHE="$localdir/cache/bootctl"
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin RUSTC=/usr/bin/rustc RUSTDOC=/usr/bin/rustdoc
 unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_BUILD_TARGET

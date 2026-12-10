@@ -432,7 +432,11 @@ impl Service {
         #[zbus(header)] header: Header<'_>,
     ) -> fdo::Result<String> {
         authorize(conn, &header).await?;
-        let out = Command::new("/usr/libexec/apk-ostree/platform-boot")
+        let Some(adapter) = crate::system_update::adapter().map_err(|e| failure(e.to_string()))?
+        else {
+            return Ok(r#"{"supported":false}"#.to_owned());
+        };
+        let out = Command::new(adapter)
             .arg("status")
             .current_dir("/")
             .output()

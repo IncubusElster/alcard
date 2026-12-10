@@ -258,6 +258,11 @@ fn main() -> ExitCode {
         "countme" if args.is_empty() => automation::countme(),
         "automatic" if args.is_empty() => automation::automatic(),
         "system-update" => transaction::run(cmd, args),
+        "finish-platform-boot"
+            if args.is_empty() && !cli::offline() && unsafe { libc::geteuid() } == 0 =>
+        {
+            system_update::finish()
+        }
         "sync-boot-repos" if args.is_empty() && unsafe { libc::geteuid() } == 0 => {
             repositories::sync_booted()
         }

@@ -93,9 +93,9 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-meshterm` | MeshCore terminal application for the LoRa Cap |
 | `alcard-desktop-shell` | Main graphical session, supervision and PipeWire integration |
 
-Build the standard v5 board package first, then run `bash build.sh bootctl`. The worker exports the Rust workspace, its lockfile and the dispatcher source from the Alcard commit pinned in the [bootctl recipe](../../packaging/apk/alcard-bootctl/APKBUILD). The recipe verifies the source archive against its recorded SHA-512 and builds the release executable and dispatcher. It checks the signatures, package names, versions and architecture of the board and U-Boot APKs and verifies that the board requires that exact U-Boot. The build log records the SHA-256 of both signed archives. The executable embeds the bundle ID and hashes of the four boot files.
+Build the standard v5 board and common boot packages before running `bash build.sh bootctl`. The [bootctl recipe](../../packaging/apk/alcard-bootctl/APKBUILD) verifies the pinned source archive and the signatures, versions and architecture of the board, U-Boot, kernel and common boot APKs. The package contains the loader manifest plus a hashed inventory and immutable copies of the DT files selected by the standard board configuration. Its exact kernel and common boot dependencies keep these inputs aligned.
 
-For an offline build, keep the pinned U-Boot APK under `.alcard-local/cache/bootctl/` and prefetch the locked Rust dependencies. Bump the bootctl APK revision when updating the source pin or either boot input.
+For an offline build, keep the pinned U-Boot APK under `.alcard-local/cache/bootctl/`, the kernel APK in the local Alpine mirror and the board and common boot APKs in the local board repository. Prefetch the locked Rust dependencies. Bump the bootctl APK revision when changing its pinned source or boot inputs.
 
 `alcard-settings` is the executable shipped by `alcard-hello`.
 
