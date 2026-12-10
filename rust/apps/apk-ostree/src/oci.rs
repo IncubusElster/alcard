@@ -10,6 +10,9 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[path = "oci_progress.rs"]
+mod progress;
+
 fn transport(args: &[&str]) -> Result<()> {
     let helper = Path::new("/usr/libexec/apk-ostree/container");
     let mut cmd = if helper.try_exists()? {
@@ -101,7 +104,8 @@ pub fn head_at(
     ));
     let manifest = if image.starts_with("registry:") {
         crate::events::phase("Checking release metadata");
-        let digest = sha256(&image_manifest(image)?)?;
+        let raw = image_manifest(image)?;
+        let digest = sha256(&raw)?;
         if let Ok(saved) = std::fs::read_to_string(&receipt) {
             if let Some((old, rev)) = saved.trim_end().split_once(' ') {
                 if digest == old
@@ -113,7 +117,7 @@ pub fn head_at(
                 }
             }
         }
-        Some(digest)
+        Some((digest, raw))
     } else {
         None
     };
@@ -143,25 +147,51 @@ pub fn head_at(
         std::fs::create_dir_all(&dir)?;
         local = format!("oci:{}:release", dir.display());
         crate::events::phase("Downloading system content");
-        if !Command::new("/usr/bin/skopeo")
+        let (digest, raw) = manifest.as_ref().ok_or("missing registry manifest")?;
+        let progress = crate::events::enabled()
+            .then(|| progress::Download::new(&dir, raw))
+            .flatten();
+        let mut child = Command::new("/usr/bin/skopeo")
             .args([
                 "copy",
                 "--preserve-digests",
-                &pinned_registry(
-                    registry,
-                    manifest.as_deref().ok_or("missing manifest digest")?,
-                )?,
+                &pinned_registry(registry, digest)?,
                 &local,
             ])
-            .status()?
-            .success()
-        {
+            .spawn()?;
+        let status = if let Some(download) = progress.filter(|p| p.total > 0) {
+            let mut last = None;
+            loop {
+                if let Some(status) = child.try_wait()? {
+                    if status.success() {
+                        crate::events::emit(
+                            "transfer",
+                            serde_json::json!({"bytes":download.total,"total_bytes":download.total}),
+                        );
+                    }
+                    break status;
+                }
+                let bytes = download.received();
+                if last.is_none_or(|previous| bytes > previous) {
+                    crate::events::emit(
+                        "transfer",
+                        serde_json::json!({"bytes":bytes,"total_bytes":download.total}),
+                    );
+                    last = Some(bytes);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(450));
+            }
+        } else {
+            child.wait()?
+        };
+        if !status.success() {
             return Err("OCI registry download failed".into());
         }
         local.as_str()
     } else {
         image
     };
+    crate::events::phase("Verifying system image");
     let image = format!("ostree-remote-image:{}:{image}", source.remote);
     transport(&["unencapsulate", &destarg, "--write-ref=imported", &image])?;
     let commit = ostree(&[&destarg, "rev-parse", "imported"])?;
@@ -182,7 +212,7 @@ pub fn head_at(
         repo,
         &["refs", "--force", &format!("--create={reference}"), &commit],
     )?;
-    if let Some(digest) = manifest {
+    if let Some((digest, _)) = manifest {
         let mut file = tempfile::NamedTempFile::new_in(cache)?;
         writeln!(file, "{digest} {commit}")?;
         file.persist(receipt)?;

@@ -108,6 +108,9 @@ impl Operation {
         })
     }
     pub fn terminal_command(&self, value: &str) -> io::Result<Option<Command>> {
+        if matches!(self, Self::Reboot) {
+            return Ok(Some(admin_command("/sbin/reboot")));
+        }
         if let Self::Boot(action) = self {
             let mut command = admin_command(super::boot::CLIENT);
             command.args(action.args());
@@ -189,7 +192,7 @@ impl Operation {
                         .unwrap_or(alcard_l10n::Locale::En),
                 )?;
             }
-            Self::System(_) | Self::Boot(_) => return Err(invalid()),
+            Self::System(_) | Self::Boot(_) | Self::Reboot => return Err(invalid()),
         }
         Ok(())
     }

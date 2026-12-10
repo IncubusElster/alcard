@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/desktop.md)
 
-> Scope: current source tree · Updated: 2026-12-03
+> Scope: current source tree · Updated: 2026-12-10
 
 The Graphics session runs `alcard-shell` under labwc. Shell provides four persistent screens: **Home, Recent, Notifications and Menu**. Quick settings, application options and dialogs are subordinate views.
 
@@ -26,7 +26,7 @@ Outside text entry, the physical F/Z/X/C keys move up/left/down/right. Hover or 
 | 7 | F3 without modifiers | Secondary action; Menu search | Y |
 | 8 | Esc | Back or cancel | B |
 
-Controller names describe the interaction model; a gamepad backend is not implemented. Physical 4–8 are independent of the active XKB layout only outside an editor. Shell bindings apply only while its surface owns keyboard focus. They do not consume digits, Space, Tab, F3 or Esc from another application.
+Controller names describe the interaction model; the Shell has no gamepad backend. The separate graphical Settings application accepts SDL controllers, including Y for its timezone filter. Physical 4–8 are independent of the active XKB layout only outside an editor. Shell bindings apply only while its surface owns keyboard focus. They do not consume digits, Space, Tab, F3 or Esc from another application.
 
 The current dialog or editor takes priority over the underlying screen. In text entry, digits 4–8 and Space are text. Enter submits, Esc discards, Left/Right/Home/End move the cursor, Backspace/Delete remove characters and Ctrl+U clears the field. UTF-8 positions are counted in characters, with XKB compose providing the text. Search accepts 96 characters; the reusable nonsecret editor allows 1,024, accepts at most 32 characters per event and shows a 32-cell viewport. These controls do not handle authentication secrets.
 

@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/settings.md)
 
-> Scope: current source tree · Updated: 2026-12-05
+> Scope: current source tree · Updated: 2026-12-10
 
 Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. The application uses the Shell theme, pixel font and selection highlight. Enter/4 opens a row, F/X moves the selection, Tab/6 refreshes a list and Escape returns to the previous page. The home page starts with its settings list. Inside a section the header shows its path, such as **Language & keyboard / System language**.
 
@@ -13,9 +13,9 @@ alcard-settings --help
 
 `alcard-settings --hello` is the guarded first-boot wizard, described in [Installation](installation.md). It is not a way to reset or reconfigure an already completed installation. The TUI needs an interactive input and output terminal; 40×21 is the compact target.
 
-On Atomic, open **System → System updates** to see the running version and check the enrolled channel. The update includes the signed U-Boot bundle on standard v5. A bootloader-only update offers the same install action. A Hello administrator can install the available release and choose a later reboot or confirm installation with an immediate reboot. Settings shows the current operation, bytes received and completed/known delta parts or objects. The percentage is for the displayed units. Object totals can grow during discovery. Local composition and boot entry publication show their own phase. Press Esc or 8 to cancel a check. OSTree uses zero network retries and a 20-second low-speed window for HTTP. Settings also cancels metadata checks after 90 seconds without transfer progress. An interrupted check can be retried. The next boot version appears after installation. The terminal equivalents are `apk-ostree system-update --check`, `apk-ostree system-update` and `apk-ostree status`.
+On Atomic, open **System → System updates** to see the running version and check the enrolled channel. The update includes the signed U-Boot bundle on standard v5. A bootloader-only update offers the same install action. A Hello administrator can install the available release and choose a later reboot or confirm installation with an immediate reboot. The progress view names the current stage. Registry downloads show bytes received and a percentage of the compressed content missing from the local cache when the image manifest supplies sizes. An animated bar indicates activity during verification, local preparation and boot file updates, or when the transfer total is unknown. A completed staged update offers **Reboot** and **Later**. Press Esc or 8 to cancel a check. OSTree uses zero network retries and a 20-second low-speed window for HTTP. Settings also cancels metadata checks after 90 seconds without transfer progress. An interrupted check can be retried. The next boot version appears after installation. The terminal equivalents are `apk-ostree system-update --check`, `apk-ostree system-update` and `apk-ostree status`.
 
-**System → Update channel** shows the source selected for the next boot. Select and confirm `dev` for release candidates, `stable` for stable releases across Alpine series, or `3.25` for stable 3.25.x releases only. This stages the signed release for the existing profile with its requested packages and leaves reboot to the user. Future system updates follow that channel. On a factory installation first configure the signed public remote with `doas alcard-enroll-rc`. Selecting a channel before its first publication leaves the current deployment in place. The CLI equivalent is `apk-ostree system-update --channel=stable`.
+**System → Update channel** shows the device image, version and selected channel for the next boot as plain text. Only alternative channels declared by the target are selectable below. Select and confirm `dev` for release candidates, `stable` for stable releases across Alpine series, or `3.25` for stable 3.25.x releases only. This stages the signed release for the existing profile with its requested packages and leaves reboot to the user. Future system updates follow that channel. On a factory installation first configure the signed public remote with `doas alcard-enroll-rc`. Selecting a channel before its first publication leaves the current deployment in place. The CLI equivalent is `apk-ostree system-update --channel=stable`.
 
 Each board installs its own `/usr/lib/apk-ostree/target.json`. Hello reads the target name offline. Settings and `apk-ostree system-update --channel=dev` select the signed ref and OCI image for that board. The factory remote supplies offline recovery. The release remote verifies Ed25519 and supplies historical commit metadata. A release publisher must retain the signed parents and missing release objects there before advancing a registry tag. A device on the old client first needs a signed native update containing the new client, board package and release keys. Public OCI tags require separate publication.
 
@@ -49,7 +49,7 @@ Changes are saved immediately for the current user and app ID, across its instal
 | Choice | Up/Down/Tab, then Enter/4 | Choose a value |
 | Confirmation | Enter/4 / Esc/8 | Confirm / cancel |
 
-The footer describes the current context. TUI Tab moves focus; it is not the graphical Shell's slot-6 alias. Shell F3/7 bindings also do not define TUI shortcuts. Ctrl+C exits or requests cancellation where supported. During an external authentication prompt, Ctrl+C belongs to the foreground command; the TUI restores its terminal screen afterward.
+The footer describes the current context. TUI Tab moves focus outside the timezone picker; it is not the graphical Shell's slot-6 alias. Shell F3/7 bindings also do not define TUI shortcuts. Ctrl+C exits or requests cancellation where supported. During an external authentication prompt, Ctrl+C belongs to the foreground command; the TUI restores its terminal screen afterward.
 
 Inventory reads and most service actions run outside the render loop. A pending read can be left with Back. Wi-Fi connection and Bluetooth pairing have explicit cancellation paths; Back does not promise to undo every already submitted system operation. Failed or unavailable services are shown as such, rather than as an invented disabled state.
 
@@ -57,7 +57,7 @@ Inventory reads and most service actions run outside the render loop. A pending 
 
 | Section | Implemented rows and actions |
 | --- | --- |
-| System | Edit hostname; view current user, installed session, Alpine version and kernel version |
+| System | Edit hostname; view current user, Alpine version and kernel version |
 | Language and keyboard | One system language; retained layouts; fixed US boot layout; graphical switching hint; active console layout when running on a numbered Linux VT |
 | Date and time | Timezone, NTP on/off, local date/time; manual time is editable only with NTP disabled |
 | Network | Wi-Fi power, Ethernet/Wi-Fi interfaces, nearby networks, connection state and saved profiles |
@@ -83,7 +83,7 @@ Original US cannot be removed and stays first. RU/ES/DE can be enabled or disabl
 
 ## Date and time
 
-Timezone is an installed IANA zone such as `America/Montevideo`. The backend validates the name and zone file before updating `/etc/localtime` and `/etc/timezone`. Choose the installed timezone from the list with F/X or the arrow keys and confirm with Enter. Settings requests administrator authentication to save it.
+Timezone is an installed IANA zone such as `America/Montevideo`. The backend validates the name and zone file before updating `/etc/localtime` and `/etc/timezone`. Each row starts with the current UTC offset, including daylight saving time. On the timezone list use 7, Tab or the controller Y button in the graphical frontend to open the filter field above the softkeys. Enter applies a city, zone name or UTC offset, Esc restores the previous filter, and applying an empty field shows all zones. Choose the installed timezone from the list with F/X or the arrow keys and confirm with Enter. Settings requests administrator authentication to save it.
 
 NTP uses the installed OpenRC service, preferring `chronyd` and falling back to `ntpd`. Toggling it changes both the running service and its default-runlevel registration. Manual local time uses the exact format `YYYY-MM-DD HH:MM:SS`, is validated by `date`, and is rejected while either NTP service is enabled/running. If `/dev/rtc0` exists, successful manual time setting also writes the hardware clock in UTC.
 
@@ -112,7 +112,7 @@ The upgrade hook imports only the known single Wi-Fi profile format created by o
 
 ## Bluetooth
 
-Settings uses BlueZ: power, bounded discovery and device actions through `bluetoothctl`, with a dedicated D-Bus agent for pairing. The device page shows address, name, paired/connected state, and the relevant pair/connect/disconnect/remove actions. Removing a device requires confirmation.
+Settings uses BlueZ: power, bounded discovery and device actions through `bluetoothctl`, with a dedicated D-Bus agent for pairing. Devices are grouped under **Paired** and **Available**. The detail page offers Pair for a new device, Connect for a paired offline device and Disconnect for a connected device. Paired devices also offer Forget. Removing a device requires confirmation.
 
 The pairing agent supports PIN, passkey and numeric confirmation, binds requests to the selected device and the unique BlueZ service owner, and unregisters when finished. Daemon `Cancel` closes the outstanding prompt and resolves its pending callback; `Release` also ends the registered session. User cancellation requests `CancelPairing`; it does not claim to revoke an already completed pairing. Pairing and connection are distinct operations. A missing controller/service or denied permission is an unavailable result. Physical Bluetooth interoperability is still an acceptance item.
 

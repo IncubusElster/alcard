@@ -49,6 +49,10 @@ pub fn init() {
         let _ = SINK.set(Mutex::new(socket));
     }
 }
+pub fn enabled() -> bool {
+    SINK.get().is_some()
+}
+
 pub fn emit(kind: &str, data: Value) {
     if let Some(stream) = SINK.get() {
         if let Ok(mut stream) = stream.lock() {

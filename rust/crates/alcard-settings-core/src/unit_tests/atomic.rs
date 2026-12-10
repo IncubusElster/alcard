@@ -22,11 +22,16 @@ fn offer_both_reboot_choices_only_with_an_available_update() {
 
 #[test]
 fn unknown_transfer_size_is_not_reported_as_zero() {
-    let transfer = json!({"bytes": 1048576, "delta_bytes":0});
-    assert!(!progress_text(Locale::En, None, &transfer).contains('Δ'));
-    assert!(
-        progress_text(Locale::Ru, None, &json!({"bytes":0,"delta_bytes":2097152}))
-            .contains("Δ 2.0 MiB")
+    let phase = Some("Downloading system content");
+    let transfer = json!({"bytes":1048576,"delta_bytes":2097152});
+    assert_eq!(transfer_percent(phase, &transfer), None);
+    assert_eq!(
+        progress_text(Locale::Ru, phase, &transfer),
+        "Скачиваем обновление…\nПолучено 1.0 MiB"
+    );
+    assert_eq!(
+        transfer_percent(phase, &json!({"bytes":50,"total_bytes":100})),
+        Some(50)
     );
 }
 
@@ -37,7 +42,7 @@ fn show_percentage_for_reported_units_only() {
             Some("Checking release metadata"),
             &json!({"objects_requested":10,"objects_fetched":4})
         ),
-        Some(40)
+        None
     );
     let transfer = json!({"delta_parts": 4,"delta_fetched":1});
     assert_eq!(
@@ -74,9 +79,23 @@ fn selection_uses_next_boot_origin_and_confirms_switch() {
         {"default":true,"origin":"alcard-rc:releases/v5/channels/3.25/alcard-console"}
     ]});
     let rows = channel_rows(&state).unwrap();
-    assert_eq!(rows[0].value, "3.25");
+    assert!(rows[..3]
+        .iter()
+        .all(|r| matches!(r.action, Action::Caption)));
+    assert_eq!(rows[2].value, "3.25");
     assert!(rows.iter().any(|r| matches!(&r.action, Action::Confirm(Operation::Atomic(UpdateAction::Channel), value) if value == "stable")));
     assert!(!rows
         .iter()
         .any(|r| matches!(&r.action, Action::Confirm(_, value) if value == "3.25")));
+}
+
+#[test]
+fn list_only_other_channels_declared_by_the_device() {
+    let state = json!({"target":{"name":"test","channels":{"3.26":{}, "dev":{}}},
+        "channel":"dev", "deployments":[{"default":true,"version":"v1"}]});
+    let rows = channel_rows(&state).unwrap();
+    assert_eq!(
+        rows.iter().map(|r| r.value.as_str()).collect::<Vec<_>>(),
+        ["test", "v1", "dev", "3.26"]
+    );
 }

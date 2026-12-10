@@ -161,6 +161,7 @@ pub fn reboot() -> Result<()> {
     if crate::cli::offline() {
         return Err("cannot reboot an offline sysroot".into());
     }
+    crate::events::phase("Rebooting");
     if !Command::new("/sbin/reboot").status()?.success() {
         return Err("OpenRC reboot failed".into());
     }

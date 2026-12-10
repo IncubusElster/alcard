@@ -44,7 +44,7 @@ if [ "${ALCARD_CI_ACCEPTANCE:-}" = 1 ]; then
 fi
 # These optional package names are a fixed list above, not caller input.
 # shellcheck disable=SC2086
-apk add --no-cache alpine-sdk cargo rust pkgconf libxkbcommon-dev gst-plugins-base-dev gstreamer-dev wayland-dev \
+apk add --no-cache alpine-sdk cargo rust pkgconf libxkbcommon-dev sdl2-dev gst-plugins-base-dev gstreamer-dev wayland-dev \
     glib-dev polkit-elogind-dev linux-pam-dev python3 python3-dev py3-setuptools py3-fonttools py3-pillow \
     kbd bash dbus labwc foot grim wlr-randr wtype util-linux flock setpriv $acceptance_dependencies
 python3 /work/tools/test-session-client.py --shell /bin/ash > "$EVIDENCE/supervisor.log" 2>&1 || {

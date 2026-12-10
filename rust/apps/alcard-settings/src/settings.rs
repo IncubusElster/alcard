@@ -34,7 +34,12 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+mod zones;
+use zones::Zones;
+
 enum Dialog {
+    Zones(Zones),
+    Ready,
     List,
     Edit {
         prompt: String,
@@ -232,6 +237,31 @@ impl Browser {
             locale: locale(),
         }
     }
+    pub fn choosing_zone(&self) -> bool {
+        matches!(self.dialog, Dialog::Zones(_))
+    }
+    pub fn editing(&self) -> bool {
+        matches!(
+            &self.dialog,
+            Dialog::Edit { .. }
+                | Dialog::Pair {
+                    prompt: pairing::Prompt::Pin | pairing::Prompt::Passkey,
+                    ..
+                }
+        ) || matches!(&self.dialog, Dialog::Zones(zones) if zones.draft.is_some())
+    }
+    fn input_intent(&self, key: alcard_input::Key) -> Intent {
+        use alcard_input::Key;
+        if self.choosing_zone() {
+            if self.editing() && matches!(key, Key::Pad(_) | Key::CtrlC | Key::Tab) {
+                return Intent::Ignore;
+            }
+            if !self.editing() && key == Key::Tab {
+                return Intent::Soft(3);
+            }
+        }
+        interpret(key, self.editing())
+    }
     fn reload(&mut self) {
         let page = self.trail.last().unwrap().0.clone();
         self.loading = true;
@@ -288,6 +318,13 @@ impl Browser {
                 self.rows = rows;
                 let current = &mut self.trail.last_mut().unwrap().1;
                 *current = (*current).min(self.rows.len().saturating_sub(1));
+                if self
+                    .rows
+                    .get(*current)
+                    .is_some_and(|r| matches!(r.action, Action::Caption))
+                {
+                    *current = next_row(&self.rows, *current, true);
+                }
             }
             ResultEvent::Rows(Err(error)) => {
                 self.rows.clear();
@@ -295,7 +332,11 @@ impl Browser {
             }
             ResultEvent::Updated(Ok(key)) => {
                 self.status = tr(self.locale, key).into();
-                self.reload();
+                if key == "s.os_ready" {
+                    self.dialog = Dialog::Ready;
+                } else {
+                    self.reload();
+                }
             }
             ResultEvent::Updated(Err(e)) => {
                 self.finished(Err(e));
@@ -468,6 +509,20 @@ impl Browser {
             }
             return Ok(false);
         }
+        if let Dialog::Zones(zones) = &mut self.dialog {
+            if let Some(draft) = &mut zones.draft {
+                match intent {
+                    Intent::Insert(c) if draft.chars().count() < 80 => draft.push(c),
+                    Intent::Erase => {
+                        draft.pop();
+                    }
+                    Intent::CommitEdit => zones.apply_filter(),
+                    Intent::CancelEdit => zones.draft = None,
+                    _ => {}
+                }
+                return Ok(false);
+            }
+        }
         if intent == Intent::Quit {
             return Ok(true);
         }
@@ -488,18 +543,8 @@ impl Browser {
                         self.status.clear();
                         self.reload();
                     }
-                    Intent::FocusNext | Intent::Down => {
-                        if !self.rows.is_empty() {
-                            *index = (*index + 1) % self.rows.len();
-                        }
-                    }
-                    Intent::Up => {
-                        *index = if *index == 0 {
-                            self.rows.len().saturating_sub(1)
-                        } else {
-                            *index - 1
-                        };
-                    }
+                    Intent::FocusNext | Intent::Down => *index = next_row(&self.rows, *index, true),
+                    Intent::Up => *index = next_row(&self.rows, *index, false),
                     Intent::Soft(3) => {
                         if let Some(Row {
                             action: Action::Inline(c),
@@ -574,6 +619,7 @@ impl Browser {
                                 }
                                 Dialog::List
                             }
+                            Action::Caption => Dialog::List,
                             Action::Read => Dialog::Detail(prompt),
                             Action::Open(next) => {
                                 self.trail.push((next, 0));
@@ -594,6 +640,9 @@ impl Browser {
                                 text: Zeroizing::new(String::new()),
                                 secret: true,
                             },
+                            Action::Select(Operation::System("timezone"), values) => {
+                                Dialog::Zones(Zones::new(values, &r.value))
+                            }
                             Action::Select(operation, values) => {
                                 let values =
                                     if matches!(operation, Operation::Preference(None, "theme")) {
@@ -626,6 +675,36 @@ impl Browser {
                     _ => {}
                 }
             }
+            Dialog::Ready => match intent {
+                Intent::Soft(0) => {
+                    self.dialog = Dialog::List;
+                    execute = Some((Operation::Reboot, Zeroizing::default()));
+                }
+                Intent::Soft(4) => {
+                    self.dialog = Dialog::List;
+                    self.status.clear();
+                    self.reload();
+                }
+                _ => {}
+            },
+            Dialog::Zones(zones) => match intent {
+                Intent::Soft(3) => zones.draft = Some(zones.filter.clone()),
+                Intent::FocusNext | Intent::Down if !zones.visible.is_empty() => {
+                    zones.index = (zones.index + 1) % zones.visible.len()
+                }
+                Intent::Up if !zones.visible.is_empty() => {
+                    zones.index = (zones.index + zones.visible.len() - 1) % zones.visible.len()
+                }
+                Intent::Soft(0) => {
+                    if let Some(name) = zones.name() {
+                        execute =
+                            Some((Operation::System("timezone"), Zeroizing::new(name.into())));
+                        self.dialog = Dialog::List;
+                    }
+                }
+                Intent::Soft(4) => self.dialog = Dialog::List,
+                _ => {}
+            },
             Dialog::Edit {
                 operation, text, ..
             } => match intent {
@@ -728,6 +807,27 @@ impl Browser {
             return;
         }
         let footer_key = match &self.dialog {
+            Dialog::Ready => {
+                frame.render_widget(
+                    Paragraph::new(t("s.os_ready")).wrap(Wrap { trim: false }),
+                    body,
+                );
+                "s.reboot_nav"
+            }
+            Dialog::Zones(zones) => {
+                frame.render_stateful_widget(
+                    List::new(zones.labels())
+                        .highlight_symbol(style.marker())
+                        .highlight_style(style.focus()),
+                    body,
+                    &mut ListState::default().with_selected(zones.name().map(|_| zones.index)),
+                );
+                if zones.draft.is_some() {
+                    "s.edit_nav"
+                } else {
+                    "s.filter_nav"
+                }
+            }
             Dialog::List => {
                 let items = self.rows.iter().map(|r| {
                     ListItem::new(match page {
@@ -745,7 +845,12 @@ impl Browser {
                         .highlight_symbol(style.marker())
                         .highlight_style(style.focus()),
                     body,
-                    &mut ListState::default().with_selected(Some(*index)),
+                    &mut ListState::default().with_selected(
+                        self.rows
+                            .get(*index)
+                            .filter(|r| !matches!(r.action, Action::Caption))
+                            .map(|_| *index),
+                    ),
                 );
                 if self.cancel_job.is_some() || self.pairing.is_some() {
                     "s.cancel_nav"
@@ -831,7 +936,21 @@ impl Browser {
         // On the 40-column device a translated label can hide most of its value.
         let mut hint = t(footer_key).to_owned();
         let mut status_text = self.status.clone();
-        if self.job.is_some() {
+        if let Dialog::Zones(zones) = &self.dialog {
+            status_text = zones
+                .draft
+                .as_ref()
+                .map(|s| format!("{}: {s}▏", t("s.filter")))
+                .unwrap_or_else(|| {
+                    if zones.visible.is_empty() {
+                        t("s.none").into()
+                    } else {
+                        zones.filter.clone()
+                    }
+                });
+        } else if matches!(self.dialog, Dialog::Ready) {
+            status_text.clear();
+        } else if self.job.is_some() {
             status_text = t("s.wait").into();
         } else if matches!(self.dialog, Dialog::List) {
             if let Some(row) = self.rows.get(*index) {
@@ -872,6 +991,13 @@ impl Browser {
             footer,
         );
     }
+}
+fn next_row(rows: &[Row], index: usize, forward: bool) -> usize {
+    let len = rows.len();
+    (1..=len)
+        .map(|step| (index + if forward { step } else { len - step }) % len)
+        .find(|&i| !matches!(rows[i].action, Action::Caption))
+        .unwrap_or(index)
 }
 fn update_bar(width: usize, percent: Option<u16>) -> String {
     let Some(percent) = percent else {
@@ -955,17 +1081,7 @@ pub fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
             }
         }
         if let Some(key) = super::map_key(k) {
-            let intent = interpret(
-                key,
-                matches!(
-                    browser.dialog,
-                    Dialog::Edit { .. }
-                        | Dialog::Pair {
-                            prompt: pairing::Prompt::Pin | pairing::Prompt::Passkey,
-                            ..
-                        }
-                ),
-            );
+            let intent = browser.input_intent(key);
             if browser.handle(intent, terminal)? {
                 return Ok(());
             }
