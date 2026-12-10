@@ -159,7 +159,8 @@ def main():
                          "libcamera-ipa", "libcamera-gstreamer", "gstreamer-tools",
                          "gst-plugins-base", "gst-plugins-good", "gst-plugins-bad"},
         "alcard-shell": {"wireplumber", "pipewire-tools", "networkmanager-cli", "bluez", "dbus", "polkit-elogind"},
-        "alcard-files": {"glib", "sdl2", "libxkbcommon"},
+        "alcard-files": {"glib", "eudev-libs", "libxkbcommon"},
+        "alcard-settings-gui": {"eudev-libs", "libxkbcommon"},
         "alcard-desktop-shell": {"alcard-files", "xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock", "pipewire-spa-bluez"},
     }.items():
         declared = {re.split(r"[<>=~]", dep, maxsplit=1)[0] for dep in dependencies.get(owner, [])}
