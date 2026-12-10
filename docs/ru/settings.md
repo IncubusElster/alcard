@@ -22,8 +22,8 @@ alcard-settings --help
     set -e
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
-    apk --no-cache --repositories-file /dev/null -X https://alcard.166-1-227-122.sslip.io/apk/v3.24/alcard fetch -o "$work" alcard-settings-bridge=3.24.4-r0
     package="$work/alcard-settings-bridge-3.24.4-r0.apk"
+    wget -O "$package" "https://alcard.166-1-227-122.sslip.io/apk/v3.24/alcard/aarch64/${package##*/}"
     apk verify "$package"
     apk extract --no-chown --destination "$work" "$package"
     "$work/usr/bin/alcard-settings-bridge"
