@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/hardware.md)
 
-> Scope: current source tree · Updated: 2026-12-05
+> Scope: current source tree · Updated: 2026-12-09
 
 The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Module 0 / RP3A0 (BCM2837)**. The selected software base is Alpine `v3.25`, `linux-rpi=6.18.66-r0`, ABI `6.18.66-0-rpi`. Driver provenance and package/DT contracts are described below. Physical device acceptance remains open.
 
@@ -18,6 +18,8 @@ The standard v5 image enables VC4 with `dtoverlay=vc4-kms-v3d,cma-128` and maps 
 | Cardputer Zero v5 Lite | Shipped profile `alcard-board-zero-v5-lite`; camera and BMI270/BMM150 are absent in the documented Lite configuration |
 | M5Stack v3 | Upstream has a different base DTS; Alcard has no shipping v3 APK/profile |
 
+All physical Cardputer tests use standard v5. Lite has a separate board profile and image with software verification only. The project has no Lite board and does not plan to acquire one.
+
 The two shipped profiles are mutually exclusive. Revision labels v3/v5 describe board/DT revisions, not Linux versions. Confirm the actual SKU, board marking and probe results before enabling optional nodes: public product descriptions and production batches may differ. There is no automatic board-revision detector.
 
 The current external-module and board-reference input is [M5Stack overlays/modules at `a3fd3e8`](https://github.com/m5stack/m5stack-linux-dtoverlays/tree/a3fd3e83c0247e16e194e7e40f7fc1f5be933dd4). The current manufacturer image-build reference is [CardputerZero pi-gen at `3b0e6f6`](https://github.com/CardputerZero/pi-gen/tree/3b0e6f61520afb59598b188c803c1b9e8d63737f/stage2/05-cardputerzero); product wiring is described in [M5Stack's hardware documentation](https://docs.m5stack.com/en/CardputerZero). These sources guide integration; their Debian binaries/services are not copied into Alpine.
@@ -32,7 +34,7 @@ The source pin is supplemented by explicit local patches. The keyboard and power
 | --- | --- | --- |
 | [Keyboard PR 19](https://github.com/m5stack/m5stack-linux-dtoverlays/pull/19), `afd3a786ca5514c1c4c6b3dadd1fe92836bd8158` | [Patch 0002](../../patches/m5stack/0002-tca8418-consume-fast-modifiers.patch) consumes fast modifier taps/chords. An additional guard prevents a held ordinary key from rearming one-shot at the 300 ms boundary. Hardware key maps are retained. | Sym/Fn/Aa tap, hold, double-tap and release ordering on the physical keyboard |
 | [Power-switch PR 20](https://github.com/m5stack/m5stack-linux-dtoverlays/pull/20), `3b6d2738d8606581cddf3f34e213e7682ad9d23d` | [Patch 0003](../../patches/m5stack/0003-powerfail-orderly-shutdown.patch) requests orderly `/sbin/poweroff` through BusyBox/OpenRC and configures a 20-second M5IOE1 hold. The fallback syncs/remounts read-only four seconds before power cut; final shutdown reduces the hold to 200 ms. Local cleanup stops IRQ/delayed work before I²C teardown. | Slider debounce, actual expander timing, service shutdown and filesystem integrity |
-| Microphone routing | [Patch 0004](../../patches/m5stack/0004-audio-microphone-route.patch) selects the ES8389 input after codec registration. The v5 overlay requests 42 dB analog gain for the internal MEMS mic and 24 dB for a plugged headset. | Standard v5 boot readback confirmed the internal route and both gains. Headset transitions and Lite still need device checks. |
+| Microphone routing | [Patch 0004](../../patches/m5stack/0004-audio-microphone-route.patch) selects the ES8389 input after codec registration. The v5 overlay requests 42 dB analog gain for the internal MEMS mic and 24 dB for a plugged headset. | Standard v5 boot readback confirmed the internal route and both gains. Headset switching on standard v5 remains open. |
 | Wi-Fi country mapping | The integrated `wifi@1` DT node enables `brcm,ccode-map-trivial`; no country is hardcoded into the image. | Inspect `iw reg get` and verify connectivity with the actual operating country configured |
 
 On Cardputer Zero the low-battery timer requests an orderly Linux shutdown through `/sbin/poweroff`. Once shutdown finishes, move the slider left to **OFF** to disconnect power. The M5IOE1 hold timer starts when the slider moves to OFF. USB-C2 can charge the device in either switch position. [M5Stack power and charging guide](https://docs.m5stack.com/en/CardputerZero#power-and-charging)
@@ -182,14 +184,14 @@ alcard-diag > /root/alcard-diag.txt
 
 ## Physical acceptance checklist
 
-For each actual board/profile, record the source/package versions and verify:
+For a hardware change, record the source and package versions on standard v5 and select the affected checks below.
 
 1. Cold boot, selected CM0 base DTB, kernel ABI, partition 2/ext4 expansion on a larger card, preserved BOOT partition/identifiers/data, persistent root and normal reboot. Repeated boot must not redo completed work.
 2. Internal DRM/fbcon output, readable Hello/login, panel geometry/colour, backlight cycle and HDMI coexistence.
 3. Built-in keyboard, Fn/Sym/Shift/Meta, fast chords and the 300 ms boundary, LEDs and shared hub-reset effects.
 4. Battery readings/charging, RTC, power-off and the physical switch without filesystem corruption.
 5. Audio playback/capture, headphone routing, amplifier and headset microphone mode.
-6. Equipped sensors and camera with correct IIO/media topology; absent Lite devices do not repeatedly probe.
+6. Sensor and camera detection with the expected IIO and media topology on standard v5.
 7. Wi-Fi/Bluetooth/Ethernet, USB Host/Slave and hub recovery.
 8. IR and external ports with correct mux, power limits and conflict-free ownership.
 

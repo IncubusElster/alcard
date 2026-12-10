@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/overview.md)
 
-> Scope: current source tree · Updated: 2026-12-03
+> Scope: current source tree · Updated: 2026-12-09
 
 Alcard is a compact Alpine Linux distribution and desktop environment for the **M5Stack Cardputer Zero**. It combines board integration, signed APK packages, persistent microSD images, first-run setup, a terminal settings application and a keyboard-oriented Wayland shell. The initial target is the aarch64 CM0/RP3A0 platform with 512 MiB RAM and the built-in 320×170 display.
 
@@ -15,7 +15,7 @@ The Atomic image for standard v5 starts Alcard Shell under labwc. Hello sets up 
 
 | Area | Implemented state | Acceptance boundary |
 | --- | --- | --- |
-| Board integration | Pinned Raspberry Pi kernel, vendor modules, display firmware and v5/v5-lite profiles | Standard v5 boots with the built-in LCD and keyboard. Peripherals and Lite have separate [hardware checks](hardware.md). |
+| Board integration | Pinned Raspberry Pi kernel, vendor modules, display firmware and v5/v5-lite profiles | Standard v5 boots with the built-in LCD and keyboard. Lite coverage is limited to its board configuration, packages and image. [Hardware variants](hardware.md) |
 | Setup | `alcard-settings --hello`, account/admin policy, language, keyboard, time and networking; root-only `alcard-setupd` | Hello/login/reboot scenarios are included in the manual acceptance path |
 | Everyday settings | Eight standard Ratatui sections and an optional Flatpak inventory, one system language and shared operations | Installed Settings and NetworkManager scenarios passed on the documented VM baseline. [Verification scope](status.md) |
 | Networking | NetworkManager manages Wi-Fi, Ethernet and saved profiles. Bluetooth management uses BlueZ. | Standard v5 has joined Wi-Fi. Fresh-card reconnection and physical Bluetooth pairing remain open. |

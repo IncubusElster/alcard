@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/testing.md)
 
-> Scope: current source tree · Updated: 2026-12-05
+> Scope: current source tree · Updated: 2026-12-09
 
 Alcard records what a check actually exercised. Source tests, installed packages, a real login in a VM and a physical device are separate levels of evidence. A green result at one level does not imply success at the next.
 
@@ -81,7 +81,11 @@ python3 tools/test-bootctl-vm.py "$ATOMIC_V5_IMAGE" "$NEW_WORK"
 
 ## Fresh-card channel acceptance
 
-First verify `alcard-keys` is installed and listed in the APK world of the fresh Shell deployment. Then start with a disposable standard v5 Atomic image on its factory remote. Complete Hello offline, enroll the public channel with the packaged keys and repeat enrollment. Verify one APK repository entry, one OSTree remote, the signed index and all three signed profile heads. Stage an update and compare `apk-ostree status --json` before and after reboot. Check the default, booted and reserve checksums, the requested package list and the pinned factory target. Repeat on a spare physical card.
+Select these disposable aarch64 VM scenarios when changing apk-ostree, the Settings update flow, enrollment or the image format. Exercise offline Hello, an update with a requested APK, interrupted download and retry, download-only followed by offline apply, skipping a release and switching channels. After rollback and FAT recovery compare the deployment, requested packages and home data. For OCI, check that the client rejects both an invalid signature and a validly signed image for the other board. In both cases verify that the bootable default stays intact.
+
+For SSH provisioning changes, initialize two independent virtual cards. Leave SSH disabled in Hello on one and enable it on the other. Verify the service state, distinct generated host keys and key persistence across a deployment change. Exercise Settings service failures in isolation. On standard v5, include SSH login and host-key continuity in the next relevant update check.
+
+First verify `alcard-keys` is installed and listed in the APK world of the fresh Shell deployment. Then start with a disposable standard v5 Atomic image on its factory remote. Complete Hello offline, enroll the public channel with the packaged keys and repeat enrollment. Verify one APK repository entry, one OSTree remote, the signed index and all three signed profile heads. Stage an update and compare `apk-ostree status --json` before and after reboot. Check the default, booted and reserve checksums, the requested package list and the pinned factory target.
 
 On an enrolled Atomic system, open **System → OS updates** as the administrator created by Hello. Check once against the running version, then publish a signed successor on the test channel and check again. Confirm the available version, choose **Install, reboot later**, and compare the running and next-boot versions with `apk-ostree status --json`. Reboot and check that the installed release is current. On a disposable card, also disconnect the network during a check to inspect the error, and exercise the separate reboot confirmation.
 
@@ -319,7 +323,9 @@ python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_WORK"
 
 ## Physical acceptance and release evidence
 
-For each board test, record SKU/revision, source SHA, image/package hashes, kernel release/ABI and relevant firmware. Start with cold boot, persistent ROOT, built-in DRM/TTY and keyboard; then verify the hardware matrix, login/UI, network/audio/power behavior and recovery. The [hardware guide](hardware.md) and [boot/update guide](boot-updates.md) contain the acceptance details.
+All physical Cardputer checks use standard v5. For changes to boot, storage or the board stack, use one spare card for the affected steps. Record the SKU, source revision, image hash, packages, kernel ABI and firmware. On that card check Hello, ROOT growth, login to Shell, enrollment, warm reboot, keyboard selection of reserve and FAT recovery, return to default, and shared home and swap across deployments as applicable. For a changed boot chain, exercise rollback with the matching kernel, initramfs and modules. Select peripheral tests from the [hardware matrix](hardware.md) and boot failure cases from the [boot guide](boot-updates.md).
+
+For Lite, verify the board package, DT configuration, factory image, target identity and cold signed OCI import. There is no physical Lite testing program. Exercise maintenance-channel selection with a signed repository and VM. Before promoting stable or series tags, match their OCI digests to the signed commits for the intended target.
 
 For first-card acceptance, collect `alcard-diag` from a root shell as described in [hardware](hardware.md). Use a card larger than the image, compare the BOOT partition and stable root identifiers before/after expansion, check `df -h /` and `/var/log/alcard-growroot.log`, then reboot normally and confirm persistent data and idempotent behavior. Separately test the pending-reboot path and interruption recovery on a disposable test card. Those are physical acceptance tasks; sparse-file results do not mark them passed.
 

@@ -2,9 +2,9 @@
 
 **Language:** English · [Русский](../ru/installation.md)
 
-> Scope: current source tree · Updated: 2026-12-07
+> Scope: current source tree · Updated: 2026-12-09
 
-Alcard targets Alpine 3.25 aarch64 on Cardputer Zero. Standard v5 and v5 Lite have separate Atomic images. Use the image matching the board printed on your device. Boot, the built-in display, keyboard selection and a signed Atomic update have been exercised on standard v5. Fresh installation of the current recipe remains a separate hardware test. See [Building](building.md) and [Boot and updates](boot-updates.md).
+Alcard targets Alpine 3.25 aarch64 on Cardputer Zero. Standard v5 and v5 Lite have separate Atomic images. Use the image matching the board printed on your device. Boot, the built-in display, keyboard selection and a signed Atomic update have been exercised on standard v5. The operator confirmed a clean installation of Atomic `3.25.0-rc7` on standard v5. All physical Cardputer tests use standard v5. Lite has a separate board profile and image with software verification only. The project has no Lite board and does not plan to acquire one. See [Building](building.md) and [Boot and updates](boot-updates.md).
 
 ## Write the image to microSD
 
@@ -127,7 +127,7 @@ fc-match 'Alcard Pixel:style=Regular:pixelsize=8'
 
 The card-image probe boots the active, reserve and pinned recovery deployments. The login VM exercises the virtual terminal, greetd, PAM and elogind.
 
-Use the current CI result for the source and package set being installed. Installed-package, Shell VM and physical Cardputer acceptance have separate scopes. On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Full peripheral acceptance and a fresh-card test of each new image remain open. See [Testing](testing.md) and [Current status](status.md) for the relevant gates.
+Use the current CI result for the source and package set being installed. Installed-package, Shell VM and physical Cardputer acceptance have separate scopes. On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. Peripheral results are recorded per device. See [Testing](testing.md) and [Current status](status.md) for the relevant gates.
 
 ## Source map
 
