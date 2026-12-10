@@ -1,17 +1,14 @@
 name: Alcard CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
     inputs:
       mode:
-        description: Source checks, full acceptance, or Hello continuation from verified APKs
+        description: Static checks, Alpine source checks, full acceptance, or Hello continuation
         type: choice
         required: true
         default: source
-        options: [source, acceptance, hello]
+        options: [source, static, acceptance, hello]
       baseline_run:
         description: For hello only, the run with accepted APK/runtime/login stages
         type: string
@@ -22,8 +19,7 @@ permissions:
   contents: read
   actions: read
 
-# One running workflow for the repository, including manual acceptance. A new
-# push waits instead of discarding a paid acceptance run that is already active.
+# Keep an active manual run when another run is requested.
 concurrency:
   group: alcard-ci
   cancel-in-progress: false
@@ -39,10 +35,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Select the smallest applicable check scope
+      - name: Validate the requested check mode
         id: plan
         env:
-          ALCARD_CI_MODE: ${{ inputs.mode || 'source' }}
+          ALCARD_CI_MODE: ${{ inputs.mode }}
         run: python3 scripts/ci/select-scope.py
 
       - name: Static source, package and documentation preflight

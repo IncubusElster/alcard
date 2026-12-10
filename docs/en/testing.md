@@ -242,15 +242,14 @@ It uses a disposable rootfs under `.alcard-local/`. Read [packaging](packaging.m
 
 [Alcard CI](../../.github/workflows/ci.yml) is the only workflow. Each run has one `ubuntu-24.04-arm` job. A repository-wide concurrency group prevents overlapping runs; stages inside the job are sequential. There is no architecture or login-mode job matrix.
 
-| Trigger/mode | Work performed |
+| Manual mode | Work performed |
 | --- | --- |
-| Documentation/license-only push or pull request | Static source audit, documentation/link checks and inexpensive CI/metadata fixtures |
-| Code, build input or workflow change | The same preflight plus native Alpine source checks |
+| Manual `static` | Static source audit, documentation/link checks and inexpensive CI/metadata fixtures |
 | Manual `source` (default) | Preflight and all six native Alpine workspace checks |
 | Manual `acceptance` | Preflight, source checks once, private D-Bus cases, fresh current APKs, installed runtime, Shell login, interactive Hello and installed Settings |
 | Manual `hello` with `baseline_run` | Verify an earlier run's APK/runtime/login evidence and unchanged production inputs, then run a fresh persistent Hello/Settings guest with those exact signed APKs |
 
-Path selection includes board inputs, patches, package recipes, scripts, tools, keyboard/font data, Rust and the workflow itself. Unknown or incompletely compared paths select the source gate conservatively. Choosing a manual mode is an explicit cost decision; ordinary documentation work does not build APKs or boot a VM.
+Start a run from **Actions → Alcard CI → Run workflow** and select the branch and mode. From the command line, for example, use `gh workflow run ci.yml --ref main -f mode=source`. Pushes and pull requests do not start the workflow.
 
 The host orchestrator [run.sh](../../scripts/ci/run.sh) requires one disposable non-root Actions runner; it deliberately refuses an ordinary workstation invocation. [container.sh](../../scripts/ci/container.sh) installs dependencies and isolated test services only inside its disposable Alpine container, with source/package builds under a normal build user. Do not run fixture root-setup portions on a workstation or installed Cardputer.
 
@@ -270,7 +269,7 @@ python3 tools/test-package-metadata.py
 python3 scripts/ci/settings/test-observer.py
 ```
 
-They test path/mode selection, CI script names against Python standard-library collisions, safe startup of the Settings protocol runner, metadata parsing/drift and the private terminal observer's framing and redaction. The startup check stops at the runner's environment guard; it does not start a private bus or execute an integration case. These fixtures do not replace the application source or runtime gates.
+They test manual mode selection, CI script names against Python standard-library collisions, safe startup of the Settings protocol runner, metadata parsing/drift and the private terminal observer's framing and redaction. The startup check stops at the runner's environment guard; it does not start a private bus or execute an integration case. These fixtures do not replace the application source or runtime gates.
 
 The baseline fixtures reject untrusted or incomplete receipts, modified production inputs and invalid archives. The QMP fixtures use small pipe peers to check startup diagnostics, reply handling, deadlines and cleanup without QEMU or guest code. For either VM mode, the Actions runner also initializes the actual Hello QEMU platform with stopped VCPUs and no disk, kernel or credentials before the expensive gates. The shared virtual NIC arguments explicitly disable the unused PXE option ROM. A successful platform check establishes QEMU startup, not a guest boot or a Settings result.
 

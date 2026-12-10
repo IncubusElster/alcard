@@ -16,7 +16,7 @@ Read [README.md](README.md), the relevant current topic in [docs/en](docs/en), a
 - Inspect current source, recipe metadata and the relevant CI result before changing a contract or readiness claim.
 - Use `bash build.sh audit` and `python3 tools/check-docs.py` for documentation/license edits. Runtime changes need the relevant source and integration checks described in [testing](docs/en/testing.md).
 - Do not invoke package builders or native-auth/VM scripts as harmless read-only checks; inspect their prerequisites and isolated environment requirements.
-- Keep CI economical: one workflow, one runner and sequential stages. Documentation-only changes use static preflight; code/build changes add Alpine source checks. Full package/VM/Hello acceptance is an explicit manual mode; consult the testing guide before dispatching it.
+- GitHub CI is manual only. Dispatch it on request using one workflow, one runner and sequential stages. Consult the testing guide for the smallest applicable mode.
 - Do not automatically regenerate all lockfiles or migrate toolkits during unrelated work. Do not turn a VM result into a claim of physical hardware support.
 - Store generated artifacts and local credentials under ignored `.alcard-local/`; never commit signing private keys, live secrets or developer password hashes.
 

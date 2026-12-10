@@ -51,7 +51,7 @@ These checks do not build APKs or boot a VM. Builds use a prepared Alpine aarch6
 
 ## Current readiness
 
-[Alcard CI](https://github.com/IncubusElster/alcard/actions/workflows/ci.yml) is the single verification entry point. It uses one runner, runs static/documentation preflight on changes, and adds Alpine source checks when code or build inputs change. Full package, VM and Hello acceptance is an explicit manual mode with sequential stages.
+Run [Alcard CI](https://github.com/IncubusElster/alcard/actions/workflows/ci.yml) manually from **Actions → Alcard CI → Run workflow**. Choose `static` for documentation and package metadata, `source` for Alpine source checks, `acceptance` for installed packages and VM tests, or `hello` to repeat Hello and Settings with verified APKs.
 
 **Historical software acceptance:** [full Alpine aarch64 acceptance on `164878f`](https://github.com/IncubusElster/alcard/actions/runs/45096681285) passed with nine freshly signed APKs, Graphics/Graphics Minimal/Console login, interactive Hello, installed Settings/NetworkManager and reboot persistence. Real daemon and virtual Ethernet behavior are distinguished from simulated BlueZ peers and device-specific fixtures in the CI receipts. The current kernel/BSP, ROOT expansion and image-tooling changes are newer than that baseline. Fresh package/image checks must identify the new source and artifacts; the old nine APKs do not validate them. Standard v5 device checks cover the desktop, camera, Wi-Fi, HDMI audio/video and Cap LoRa-1262. Physical suspend/resume, battery discharge and Bluetooth pairing remain open.
 

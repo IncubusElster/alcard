@@ -40,7 +40,7 @@ Graphical source, native authentication, installed APKs and real VT/VM checks ha
 
 Keep tests in separate `unit_tests`/integration files enabled only for testing. Production package builds use release binaries and must exclude test harnesses, examples and fixtures. Verify behavior at the boundary being changed; a text-pattern check is not a substitute for a PAM, NetworkManager, BlueZ or compositor scenario.
 
-Use the single CI workflow with one runner and sequential stages. Documentation-only changes use static preflight; code/build changes add Alpine source checks. Full installed-package, VM and Hello acceptance is a manual mode. Inspect the [testing guide](docs/en/testing.md) before selecting a remote run; run only the level needed for the changed boundary.
+Run GitHub CI manually when the change needs remote verification. Select the smallest suitable mode in the [testing guide](docs/en/testing.md). All modes use one runner and sequential stages.
 
 ## Package and release changes
 
