@@ -8,7 +8,6 @@ The operator confirmed that a clean installation of Atomic `3.25.0-rc7` works on
 
 ## Next development work
 
-- [ ] Show metadata download progress in Settings during a cold update check, including the first check from the 3.24 bridge.
 - [ ] On standard v5, check the APK change list in Settings, keyboard navigation on the built-in display, audio output selection, an authorized change and return to Shell.
 
 ## Release preparation
