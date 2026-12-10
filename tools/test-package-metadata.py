@@ -22,7 +22,7 @@ def rejected(root, message):
 
 def main():
     current = Catalog()
-    assert len(GROUPS["user"]) == len(set(GROUPS["user"])) == 12
+    assert len(GROUPS["user"]) == len(set(GROUPS["user"])) == 13
     with tempfile.TemporaryDirectory(prefix="alcard-package-metadata-") as directory:
         root = Path(directory)
         shutil.copytree(ROOT / "packaging/apk", root / "packaging/apk")
@@ -38,7 +38,7 @@ def main():
             assert output.splitlines() == lines
         atomic = Catalog(root)
         session = atomic["alcard-desktop-shell"]
-        for name in ("alcard-shell", "alcard-lock", "alcard-polkit-agent", "alcard-settings-gui"):
+        for name in ("alcard-shell", "alcard-lock", "alcard-polkit-agent", "alcard-files", "alcard-settings-gui"):
             assert atomic[name].pin in session.dependencies
         lock_path = root / "packaging/alcairn-aports.lock.json"
         locked = json.loads(lock_path.read_text())

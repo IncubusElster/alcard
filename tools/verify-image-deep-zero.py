@@ -758,6 +758,10 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
                 continue
             ensure(f"P:{name}\nV:{versions[name]}\n" in installed,
                    "Wrong installed Atomic package: " + name)
+        if "P:alcard-files\n" in installed:
+            fs.stat(target + "/usr/bin/alcard-files")
+            desktop = fs.text(target + "/usr/share/applications/alcard-files.desktop")
+            ensure("Exec=alcard-files %f" in desktop.splitlines(), "Invalid Files desktop entry")
         fs.stat(target + "/usr/bin/apk-ostree")
         kernel_abi = fs.text(target + "/usr/share/kernel/rpi/kernel.release").strip()
         ensure(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]*", kernel_abi),

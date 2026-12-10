@@ -186,7 +186,7 @@ For a QEMU-only userland exercise, the next section is sufficient; the Cardputer
 
 The standard v5 profile build needs native aarch64 GCC, binutils and `mkimage` from `u-boot-tools`. The signed profile depends on `u-boot-raspberrypi` and supplies the boot script and pre-Linux menu. The image builder stages the primary ext4 and recovery FAT payloads. See [boot and recovery](boot-updates.md).
 
-## Build all twelve user/session packages
+## Build all user/session packages
 
 Run these commands from the repository root on the host, as the normal user:
 
@@ -207,7 +207,7 @@ bash build.sh shell-apks
 bash build.sh shell-install-verify
 ```
 
-The keyboard, font and Hello commands build the input, setup and font packages. `meshterm-apk` builds the pinned MeshTerm client and its SPI extension. `shell-apks` builds Shell, graphical Settings, Camera, the polkit agent, the locker and the desktop session. The Standard and Lite images both select Alcard Shell as the session after Hello.
+The keyboard, font and Hello commands build the input, setup and font packages. `meshterm-apk` builds the pinned MeshTerm client and its SPI extension. `shell-apks` builds Shell, graphical Settings, Files, Camera, the polkit agent, the locker and the desktop session. The Standard and Lite images both select Alcard Shell as the session after Hello.
 
 Board packages are written to `.alcard-local/packages/alcard/aarch64/` and the common packages to `.alcard-local/packages/alcairn/aarch64/`. The metadata commands in [packaging](packaging.md) show expected revisions and filenames directly from APKBUILD. `shell-install-verify` verifies signatures and performs a real isolated installation into `.alcard-local/session-install/rootfs/`, checking package ownership, permissions, AArch64/musl ELF, libraries and authentication helpers. It uses container root, not host root.
 

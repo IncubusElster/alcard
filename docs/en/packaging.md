@@ -48,7 +48,7 @@ rm -f "$lock"
 
 ## Independent APK repository
 
-The [alcairn-aports revision](../../packaging/alcairn-aports.rev) pins the application, desktop session, key and deployment recipes. Set `ALCAIRN_SOURCE_DIR` inside the builder to the directory containing the project repositories (default: siblings of Alcard). Use the names `alcairn-aports`, `alcard-session`, `alcairn-libs`, `alcard-settings`, `alcard-camera`, `alcard-shell`, `alcard-lock`, `alcard-polkit-agent` and `apk-ostree`. A worker opens only the repositories needed for the selected package. It exports the pinned Git objects into a fresh directory, compares recipe metadata with the lock, verifies source SHA-512 and the library gitlink, then invokes abuild. For a separate recipe checkout set `ALCARD_APORTS_SOURCE`. To fetch missing commits from Git, set `ALCAIRN_GIT_BASE` to the parent URL serving `<name>.git`. Manual acceptance uses the GitHub repository owner by default or the repository variable of the same name. The pinned commits must be available there.
+The [alcairn-aports revision](../../packaging/alcairn-aports.rev) pins the application, desktop session, key and deployment recipes. Set `ALCAIRN_SOURCE_DIR` inside the builder to the directory containing the project repositories (default: siblings of Alcard). Use the names `alcairn-aports`, `alcard-session`, `alcairn-libs`, `alcard-settings`, `alcard-files`, `alcard-camera`, `alcard-shell`, `alcard-lock`, `alcard-polkit-agent` and `apk-ostree`. A worker opens only the repositories needed for the selected package. It exports the pinned Git objects into a fresh directory, compares recipe metadata with the lock, verifies source SHA-512 and the library gitlink, then invokes abuild. For a separate recipe checkout set `ALCARD_APORTS_SOURCE`. To fetch missing commits from Git, set `ALCAIRN_GIT_BASE` to the parent URL serving `<name>.git`. Manual acceptance uses the GitHub repository owner by default or the repository variable of the same name. The pinned commits must be available there.
 
 The workers sign common APKs in `.alcard-local/packages/alcairn/aarch64` and board integration APKs in `.alcard-local/packages/alcard/aarch64`. Both indexes are used by the image builder, installed-session verifier and CI guests. Set `ALCARD_APORTS_REPO` to the absolute path inside the builder to use an alternate signed Alcairn repository (the parent of `aarch64`).
 
@@ -85,6 +85,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-fonts-console` | Regular/Bold PSF2 console fonts |
 | `alcard-fonts-gui` | Regular/Bold TTF fonts for applications such as Foot |
 | `alcard-hello` | Ratatui Settings/Hello, setup backend, firstboot/login entry points, shared radio service configuration |
+| `alcard-files` | Two-panel Wayland file manager and desktop entry |
 | `alcard-settings-gui` | Wayland Settings window launched from Shell |
 | `alcard-shell` | Shell and restricted radio helper |
 | `alcard-polkit-agent` | Graphical authentication agent |
@@ -141,7 +142,7 @@ The boot APK depends on OpenRC and the partition/filesystem tools needed on the 
 
 Camera builds from the independently locked [Camera workspace](../../rust/apps/alcard-camera/Cargo.toml). Its ISP and GStreamer capture helper live with the application. Shell and Camera use the same themed artwork from Alcard UI.
 
-Camera ships and updates through the separate `alcard-camera` package. The `alcard-desktop-shell` session depends on Shell, graphical Settings, the polkit agent and the locker. It supplies PipeWire, WirePlumber and the PulseAudio and ALSA compatibility packages. Check the installed target packages for the runtime clients, including `wpctl`, `pw-dump`, `nmcli`, BlueZ and polkit.
+Camera ships and updates through the separate `alcard-camera` package. The `alcard-desktop-shell` session depends on Shell, graphical Settings, Files, the polkit agent and the locker. It supplies PipeWire, WirePlumber and the PulseAudio and ALSA compatibility packages. Check the installed target packages for the runtime clients, including `wpctl`, `pw-dump`, `nmcli`, BlueZ and polkit.
 
 ## How builders produce signed APKs
 

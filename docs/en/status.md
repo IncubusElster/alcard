@@ -10,6 +10,8 @@ On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics deskto
 
 Previously verified images. Fresh standard v5 Classic and Atomic images use Alpine 3.25.0 and kernel ABI `6.18.66-0-rpi`. Both passed partition, filesystem and boot-payload checks and ran Hello Console in aarch64 QEMU. On the Atomic image the initial menu contains r1, rc2 and direct FAT recovery into the pinned rc2 tree. [Installation](installation.md)
 
+The Shell session includes the standalone Files application. Source tests exercise panel search, conflict handling, recursive copies, Trash restoration and the Flatpak confirmation step. Acceptance on the built-in v5 keyboard and integration with the future Store are open. [Desktop](desktop.md)
+
 ## Implemented capabilities
 
 Installed-package and VM passes in the table refer to the historical baseline identified below. They do not automatically apply to the current kernel/BSP or rebuilt images.

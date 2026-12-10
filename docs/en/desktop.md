@@ -156,6 +156,14 @@ Relevant source: [model/navigation](../../rust/apps/alcard-shell/src/model.rs), 
 
 Source tests, native/headless scenarios and installed-session acceptance verify different layers. The current NetworkManager/Settings service paths require focused installed-system acceptance. Actual display, keyboard, power, audio and radio behaviour still require [hardware acceptance](hardware.md); see [Testing](testing.md) and [Current status](status.md).
 
+## Files
+
+Open **Files** from Applications. Both panels start in your home directory. Each keeps its own location, selection and search. Use Left/Right or Z/C to switch tabs and Up/Down or F/X to move through a list. The third tab controls sorting, hidden files and Trash.
+
+Press **4** to open, **5** for actions, **6** to paste after copying or cutting, **7** to search and **8** to go back. Tab or controller Y also opens search. The list filters as you type. Enter accepts the filter and Esc restores the previous selection. Going back from the filesystem root closes Files.
+
+Use the context menu to create a folder, rename, select multiple items, copy, move, view properties or delete. Trash supports restoration. Permanent deletion asks for confirmation. Files opens documents using their desktop MIME handler. Opening a local `.flatpak`, `.flatpakref` or `.flatpakrepo` asks for confirmation and passes the file to `alcard-store.desktop` when installed. Until the Store is available, Files shows a message and preserves your place.
+
 ## Camera
 
 Open Camera (the standalone `alcard-camera` APK) from Applications in Graphics on a camera-equipped v5. The fullscreen viewfinder shows a themed battery icon in its upper right corner. Its fill shows the charge level and a bolt indicates charging. The five keys along the bottom follow the same order as the Shell.

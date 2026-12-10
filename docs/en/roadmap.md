@@ -23,6 +23,8 @@ The [testing guide](testing.md) keeps the regression procedures for ROOT growth 
 
 ## Desktop integrations with external dependencies
 
+Verify Files on the standard v5 with its built-in keyboard. When the Flatpak Store is available, verify opening a local bundle from Files, installing OpenGalaxy from the project server and returning to the original panel.
+
 Exercise the file chooser on the handheld with OpenGalaxy once the game calls the portal. Add AppChooser or wlroots capture when an application needs them. Revisit Flatpak updates in Settings when designing the application store. [Desktop](desktop.md)
 
 ## Future Alcairn images for Retroid Pocket Nova and PC

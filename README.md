@@ -20,7 +20,7 @@ Build the Atomic card for standard v5 with `bash build.sh image-atomic-v5`. Use 
 - Cardputer Zero board profiles, keyboard data, Alcard Pixel fonts and signed APK/image build tooling.
 - Automatic growth of the persistent ROOT partition/filesystem to the card size, a 4 GiB swap file after expansion and an installed hardware diagnostics command.
 
-The user interface currently supports English, Russian and Spanish. MeshTerm 1.0.2 uses English. This documentation has an English primary edition and a maintained Russian translation. The desktop entry launches `alcard-settings-gui`.
+The user interface currently supports English, Russian and Spanish. MeshTerm 1.0.2 uses English. This documentation has an English primary edition and a maintained Russian translation. The desktop entry launches `alcard-settings-gui`. The Shell application menu includes the standalone [Files](https://github.com/IncubusElster/alcard-files) file manager.
 
 ## Atomic on standard v5
 

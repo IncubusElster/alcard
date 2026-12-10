@@ -159,7 +159,8 @@ def main():
                          "libcamera-ipa", "libcamera-gstreamer", "gstreamer-tools",
                          "gst-plugins-base", "gst-plugins-good", "gst-plugins-bad"},
         "alcard-shell": {"wireplumber", "pipewire-tools", "networkmanager-cli", "bluez", "dbus", "polkit-elogind"},
-        "alcard-desktop-shell": {"xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock", "pipewire-spa-bluez"},
+        "alcard-files": {"glib", "sdl2", "libxkbcommon"},
+        "alcard-desktop-shell": {"alcard-files", "xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock", "pipewire-spa-bluez"},
     }.items():
         declared = {re.split(r"[<>=~]", dep, maxsplit=1)[0] for dep in dependencies.get(owner, [])}
         ensure(required <= declared, f"Installed {owner} misses runtime dependencies: {sorted(required - declared)}")
@@ -312,7 +313,7 @@ def main():
     assets.update({f"/usr/share/alcard/icons/{path}": (f"assets/icons/{path}", 0o644)
                    for path in icon_paths()})
     assets.update(radio_assets)
-    for name in ("alcard-shell", "alcard-camera", "alcard-radio-helper", "alcard-filechooser", "alcard-polkit-agent", "alcard-lock", *audio_helpers):
+    for name in ("alcard-shell", "alcard-files", "alcard-camera", "alcard-radio-helper", "alcard-filechooser", "alcard-polkit-agent", "alcard-lock", *audio_helpers):
         if name == "pipewire-pulse":
             # Upstream 1.6 installs this alias; Alpine moves the link to
             # pipewire-pulse while its target remains owned by pipewire.

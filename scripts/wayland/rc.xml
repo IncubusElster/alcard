@@ -29,6 +29,7 @@
         <query identifier="alcard-camera" />
         <query identifier="meshterm" />
         <query identifier="alcard-settings" />
+        <query identifier="alcard-files" />
         <else>
           <action name="MoveToOutput" output="HDMI-A-1" />
           <action name="If">
@@ -48,6 +49,10 @@
           <action name="AutoPlace" policy="center" />
         </then>
       </action>
+    </windowRule>
+    <windowRule identifier="alcard-files" serverDecoration="no">
+      <action name="MoveToOutput" output="SPI-1" />
+      <action name="Maximize" />
     </windowRule>
     <windowRule identifier="alcard-settings" serverDecoration="no">
       <action name="MoveToOutput" output="SPI-1" />

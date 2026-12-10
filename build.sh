@@ -39,8 +39,9 @@ Commands:
   lock-check        Test session locker and PAM client in the existing ARM64 Distrobox
   shell-apk-check   Check native Shell, agent, locker and session APK prerequisites
   meshterm-apk      Build the Cardputer Zero MeshTerm APK
+  files-apk         Build the standalone file manager APK
   camera-apk        Build the standalone camera APK
-  shell-apks        Build signed Shell, GUI Settings, camera, agent, locker and session APKs
+  shell-apks        Build signed Shell, GUI Settings, Files, camera, agent, locker and session APKs
   shell-install-verify Install signed session APKs in a disposable Alpine rootfs
   bsp-check         Check dependency-only BSP metapackage build prerequisites
   keys              Build signed alcard-keys APK
@@ -108,6 +109,7 @@ case "$1" in
   lock-check)      worker='check-lock.sh'; stage='check' ;;
   shell-apk-check)  worker='build-shell-apk.sh'; stage='check'; profile='all' ;;
   meshterm-apk)     worker='build-meshterm.sh'; stage='build' ;;
+  files-apk)        worker='build-shell-apk.sh'; stage='build'; profile='files' ;;
   camera-apk)       worker='build-shell-apk.sh'; stage='build'; profile='camera' ;;
   shell-apks)       worker='build-shell-apk.sh'; stage='build'; profile='all' ;;
   shell-install-verify) worker='verify-session-install.sh'; stage='install' ;;
