@@ -123,7 +123,17 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
     };
     frame.render_widget(Paragraph::new(lines), sections[2]);
 
-    let status = if app.network_job.is_some() {
+    let filter_text;
+    let status = if let Some(zones) = app.wizard.timezone_picker() {
+        if zones.editing() {
+            filter_text = format!("{}: {}▏", t("s.filter"), zones.query());
+            &filter_text
+        } else if zones.name().is_none() {
+            t("s.none")
+        } else {
+            zones.query()
+        }
+    } else if app.network_job.is_some() {
         t("s.wait")
     } else {
         app.wizard.status()
@@ -138,6 +148,14 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &App) {
         sections[4],
     );
 
+    if app
+        .wizard
+        .timezone_picker()
+        .is_some_and(|zones| zones.editing())
+    {
+        frame.render_widget(Paragraph::new(t("s.edit_nav")), sections[5]);
+        return;
+    }
     for i in 0..5 {
         let (label, enabled) = {
             let soft = app.wizard.softkeys()[i];

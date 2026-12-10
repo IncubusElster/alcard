@@ -220,7 +220,10 @@ fn run(terminal: &mut ratatui::DefaultTerminal, mode: LaunchMode) -> io::Result<
         match event::read()? {
             Event::Key(key) if key.kind != KeyEventKind::Release => {
                 if let Some(key) = map_key(key) {
-                    let intent = interpret(key, app.wizard.is_editing());
+                    let intent = match app.wizard.timezone_picker() {
+                        Some(zones) => zones.input_intent(key),
+                        None => interpret(key, app.wizard.is_editing()),
+                    };
                     app.handle(intent);
                 }
             }

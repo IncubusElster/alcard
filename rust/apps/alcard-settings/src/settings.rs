@@ -34,8 +34,7 @@ use std::{
 };
 use zeroize::Zeroizing;
 
-mod zones;
-use zones::Zones;
+use alcard_setup_core::zones::Zones;
 
 enum Dialog {
     Zones(Zones),
@@ -237,9 +236,6 @@ impl Browser {
             locale: locale(),
         }
     }
-    pub fn choosing_zone(&self) -> bool {
-        matches!(self.dialog, Dialog::Zones(_))
-    }
     pub fn editing(&self) -> bool {
         matches!(
             &self.dialog,
@@ -248,17 +244,11 @@ impl Browser {
                     prompt: pairing::Prompt::Pin | pairing::Prompt::Passkey,
                     ..
                 }
-        ) || matches!(&self.dialog, Dialog::Zones(zones) if zones.draft.is_some())
+        ) || matches!(&self.dialog, Dialog::Zones(zones) if zones.editing())
     }
     fn input_intent(&self, key: alcard_input::Key) -> Intent {
-        use alcard_input::Key;
-        if self.choosing_zone() {
-            if self.editing() && matches!(key, Key::Pad(_) | Key::CtrlC | Key::Tab) {
-                return Intent::Ignore;
-            }
-            if !self.editing() && key == Key::Tab {
-                return Intent::Soft(3);
-            }
+        if let Dialog::Zones(zones) = &self.dialog {
+            return zones.input_intent(key);
         }
         interpret(key, self.editing())
     }
@@ -510,16 +500,8 @@ impl Browser {
             return Ok(false);
         }
         if let Dialog::Zones(zones) = &mut self.dialog {
-            if let Some(draft) = &mut zones.draft {
-                match intent {
-                    Intent::Insert(c) if draft.chars().count() < 80 => draft.push(c),
-                    Intent::Erase => {
-                        draft.pop();
-                    }
-                    Intent::CommitEdit => zones.apply_filter(),
-                    Intent::CancelEdit => zones.draft = None,
-                    _ => {}
-                }
+            if zones.editing() {
+                zones.handle(intent);
                 return Ok(false);
             }
         }
@@ -688,13 +670,6 @@ impl Browser {
                 _ => {}
             },
             Dialog::Zones(zones) => match intent {
-                Intent::Soft(3) => zones.draft = Some(zones.filter.clone()),
-                Intent::FocusNext | Intent::Down if !zones.visible.is_empty() => {
-                    zones.index = (zones.index + 1) % zones.visible.len()
-                }
-                Intent::Up if !zones.visible.is_empty() => {
-                    zones.index = (zones.index + zones.visible.len() - 1) % zones.visible.len()
-                }
                 Intent::Soft(0) => {
                     if let Some(name) = zones.name() {
                         execute =
@@ -703,7 +678,7 @@ impl Browser {
                     }
                 }
                 Intent::Soft(4) => self.dialog = Dialog::List,
-                _ => {}
+                other => zones.handle(other),
             },
             Dialog::Edit {
                 operation, text, ..
@@ -820,9 +795,9 @@ impl Browser {
                         .highlight_symbol(style.marker())
                         .highlight_style(style.focus()),
                     body,
-                    &mut ListState::default().with_selected(zones.name().map(|_| zones.index)),
+                    &mut ListState::default().with_selected(zones.name().map(|_| zones.index())),
                 );
-                if zones.draft.is_some() {
+                if zones.editing() {
                     "s.edit_nav"
                 } else {
                     "s.filter_nav"
@@ -937,17 +912,13 @@ impl Browser {
         let mut hint = t(footer_key).to_owned();
         let mut status_text = self.status.clone();
         if let Dialog::Zones(zones) = &self.dialog {
-            status_text = zones
-                .draft
-                .as_ref()
-                .map(|s| format!("{}: {s}▏", t("s.filter")))
-                .unwrap_or_else(|| {
-                    if zones.visible.is_empty() {
-                        t("s.none").into()
-                    } else {
-                        zones.filter.clone()
-                    }
-                });
+            status_text = if zones.editing() {
+                format!("{}: {}▏", t("s.filter"), zones.query())
+            } else if zones.name().is_none() {
+                t("s.none").into()
+            } else {
+                zones.query().to_owned()
+            };
         } else if matches!(self.dialog, Dialog::Ready) {
             status_text.clear();
         } else if self.job.is_some() {

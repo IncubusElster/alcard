@@ -65,7 +65,6 @@ dependencies = [
  "crossterm",
  "libc",
  "ratatui",
- "tz-rs",
  "unicode-width",
  "zeroize",
 ]
@@ -95,6 +94,7 @@ dependencies = [
  "alcard-setup-protocol",
  "serde",
  "serde_json",
+ "tz-rs",
  "zeroize",
 ]
 

@@ -6,7 +6,7 @@ impl Wizard {
     pub fn title(&self) -> &'static str {
         let key = match self.pane {
             Pane::Main => self.step.title_key(),
-            Pane::Timezones { .. } => "time.timezone",
+            Pane::Timezones => "time.timezone",
             Pane::Languages { .. } => "pane.languages",
             Pane::Keyboards { .. } => "pane.keyboards",
             Pane::WifiNetworks { .. } => "pane.wifi",
@@ -30,11 +30,11 @@ impl Wizard {
     }
     pub fn rows(&self) -> Vec<Row> {
         match &self.pane {
-            Pane::Timezones { focus } => self
+            Pane::Timezones => self
                 .timezones
-                .iter()
+                .labels()
                 .enumerate()
-                .map(|(i, zone)| Row::focused(zone.as_str(), i == *focus))
+                .map(|(i, zone)| Row::focused(zone, i == self.timezones.index()))
                 .collect(),
             Pane::Languages { focus } => {
                 let mut rows = vec![
@@ -416,7 +416,14 @@ impl Wizard {
             return keys;
         }
         match &self.pane {
-            Pane::Languages { .. } | Pane::Timezones { .. } => {
+            Pane::Timezones => {
+                if self.timezones.name().is_some() {
+                    keys[0] = Softkey::enabled('4', "action.select");
+                }
+                keys[3] = Softkey::enabled('7', "s.filter");
+                keys[4] = Softkey::enabled('8', "action.back");
+            }
+            Pane::Languages { .. } => {
                 keys[0] = Softkey::enabled('4', "action.select");
                 keys[1] = Softkey::enabled('5', "action.select");
                 keys[4] = Softkey::enabled('8', "action.back");

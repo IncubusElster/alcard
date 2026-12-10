@@ -17,6 +17,24 @@ impl Wizard {
     }
 
     pub fn handle(&mut self, intent: Intent) {
+        if matches!(self.pane, Pane::Timezones) {
+            if self.timezones.editing() {
+                self.timezones.handle(intent);
+                return;
+            }
+            match intent {
+                Intent::Soft(0 | 1) => {
+                    if let Some(zone) = self.timezones.name() {
+                        self.timezone = zone.to_owned();
+                        self.pane = Pane::Main;
+                    }
+                }
+                Intent::Soft(4) => self.pane = Pane::Main,
+                Intent::Quit => self.should_exit = true,
+                other => self.timezones.handle(other),
+            }
+            return;
+        }
         if intent == Intent::Quit {
             self.should_exit = true;
             return;
@@ -131,7 +149,7 @@ impl Wizard {
     fn move_focus(&mut self, forward: bool) {
         let (focus, count) = match &mut self.pane {
             Pane::Main => (&mut self.focus, Self::main_fields(self.step)),
-            Pane::Timezones { focus } => (focus, self.timezones.len()),
+            Pane::Timezones => return,
             Pane::Languages { focus } => (focus, Locale::ALL.len()),
             Pane::Keyboards { focus, .. } => (focus, KeyboardLayout::ALL.len()),
             Pane::WifiNetworks { focus } => (focus, self.wifi_networks.len().max(1)),
@@ -146,14 +164,7 @@ impl Wizard {
     }
     fn activate(&mut self, index: usize) {
         match self.pane.clone() {
-            Pane::Timezones { focus } => match index {
-                0 | 1 => {
-                    self.timezone.clone_from(&self.timezones[focus]);
-                    self.pane = Pane::Main;
-                }
-                4 => self.pane = Pane::Main,
-                _ => {}
-            },
+            Pane::Timezones => {}
             Pane::WifiNetworks { focus } => match index {
                 0 | 1 if !self.wifi_networks.is_empty() => {
                     self.show_wifi_password = false;
@@ -301,12 +312,8 @@ impl Wizard {
                 self.status_key = "status.demo";
             }
             Step::DateTime => {
-                let focus = self
-                    .timezones
-                    .iter()
-                    .position(|zone| zone == &self.timezone)
-                    .unwrap_or(0);
-                self.pane = Pane::Timezones { focus };
+                self.timezones.reset(&self.timezone);
+                self.pane = Pane::Timezones;
             }
             _ => self.status_key = "status.unavailable",
         }

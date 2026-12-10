@@ -6,10 +6,6 @@
 
 The operator confirmed that a clean installation of Atomic `3.25.0-rc7` works on a standard Cardputer Zero v5. This is the board used for physical Cardputer testing. Lite has its own board APK, boot configuration and signed image. Its documented hardware omits the IMX219 camera and BMI270/BMM150 sensors. There is no Lite test device and none is planned. Lite coverage comes from package, image and signed OCI checks. [Current status](status.md) · [Hardware variants](hardware.md)
 
-## Next development work
-
-- [ ] On standard v5, check the APK change list in Settings, keyboard navigation on the built-in display, audio output selection, an authorized change and return to Shell.
-
 ## Release preparation
 
 - [ ] Review the licenses and corresponding source for all distributed components. Include the applicable texts and notices in distributed artifacts. Record the source revision, lockfiles, toolchain/container identity, installed APKs and output hashes with each release. [Licensing](licensing.md) · [Third-party notices](../../THIRD_PARTY_NOTICES.md)

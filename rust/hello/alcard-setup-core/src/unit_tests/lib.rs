@@ -626,3 +626,48 @@ fn ssh_is_an_independent_opt_in_on_the_network_page() {
     wizard.handle(Intent::Soft(1));
     assert!(!wizard.ssh_enabled);
 }
+
+#[test]
+fn hello_filters_zones_as_you_type_and_restores_selection_on_escape() {
+    use alcard_input::{Key, PadButton};
+
+    let mut wizard = Wizard::new();
+    wizard.step = Step::DateTime;
+    wizard.set_timezones(
+        ["Etc/UTC", "America/Lima", "America/Montevideo"]
+            .map(String::from)
+            .to_vec(),
+    );
+    wizard.handle(Intent::Soft(1));
+    assert_eq!(wizard.softkeys()[3].label_key, "s.filter");
+    let send = |w: &mut Wizard, key| {
+        let intent = w.timezone_picker().unwrap().input_intent(key);
+        w.handle(intent);
+    };
+    send(&mut wizard, Key::Tab);
+    send(&mut wizard, Key::Text('a'));
+    assert_eq!(wizard.rows().len(), 2);
+    send(&mut wizard, Key::Text('z'));
+    assert!(wizard.rows().is_empty());
+    send(&mut wizard, Key::Pad(PadButton::A));
+    assert!(wizard.is_editing());
+    send(&mut wizard, Key::Backspace);
+    assert_eq!(wizard.rows().len(), 2);
+    send(&mut wizard, Key::Escape);
+    assert_eq!(wizard.timezone_picker().unwrap().name(), Some("Etc/UTC"));
+    send(&mut wizard, Key::Pad(PadButton::Y));
+    for ch in "utc-03".chars() {
+        send(&mut wizard, Key::Text(ch));
+    }
+    send(&mut wizard, Key::Enter);
+    assert!(!wizard.is_editing());
+    assert_eq!(wizard.rows().len(), 1);
+    assert_eq!(wizard.timezone, "Etc/UTC");
+    send(&mut wizard, Key::Digit(7));
+    send(&mut wizard, Key::Digit(7));
+    assert!(wizard.rows().is_empty());
+    send(&mut wizard, Key::Escape);
+    assert_eq!(wizard.timezone_picker().unwrap().query(), "utc-03");
+    send(&mut wizard, Key::Enter);
+    assert_eq!(wizard.timezone, "America/Montevideo");
+}

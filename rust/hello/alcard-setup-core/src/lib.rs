@@ -6,7 +6,9 @@ mod input;
 mod request;
 mod secrets;
 mod view;
+pub mod zones;
 use secrets::{Passwords, Slot};
+use zones::Zones;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Step {
@@ -87,9 +89,7 @@ enum Pane {
         focus: usize,
         draft: Vec<KeyboardLayout>,
     },
-    Timezones {
-        focus: usize,
-    },
+    Timezones,
     WifiNetworks {
         focus: usize,
     },
@@ -200,7 +200,7 @@ pub struct Wizard {
     pub display_name: String,
     pub doas_for_user: bool,
     pub timezone: String,
-    timezones: Vec<String>,
+    timezones: Zones,
     show_wifi_password: bool,
     pub ntp_enabled: bool,
     pub ssh_enabled: bool,
@@ -237,7 +237,7 @@ impl Wizard {
             display_name: String::new(),
             doas_for_user: true,
             timezone: "Etc/UTC".into(),
-            timezones: vec!["Etc/UTC".into()],
+            timezones: Zones::new(vec!["Etc/UTC".into()], "Etc/UTC"),
             show_wifi_password: false,
             ntp_enabled: false,
             ssh_enabled: false,
@@ -260,11 +260,14 @@ impl Wizard {
     }
     pub fn set_timezones(&mut self, zones: Vec<String>) {
         if !zones.is_empty() {
-            self.timezones = zones;
+            self.timezones = Zones::new(zones, &self.timezone);
         }
     }
+    pub fn timezone_picker(&self) -> Option<&Zones> {
+        matches!(self.pane, Pane::Timezones).then_some(&self.timezones)
+    }
     pub fn is_editing(&self) -> bool {
-        self.editing.is_some()
+        self.editing.is_some() || self.timezone_picker().is_some_and(Zones::editing)
     }
     pub fn set_network_interfaces(
         &mut self,

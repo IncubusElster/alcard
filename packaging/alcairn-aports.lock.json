@@ -1,5 +1,5 @@
 {
-  "revision": "4de257b87c64403570f7fc33b6311e5c8f0a316a",
+  "revision": "b9520bbe149f219c1eabf511d8376fdababdeee9",
   "packages": {
     "alcairn-atomic-init": {
       "pkgver": "0.1.0",
@@ -15,13 +15,13 @@
     },
     "alcard-desktop-shell": {
       "pkgver": "0.1.0",
-      "pkgrel": "50",
-      "depends": "alcard-settings-gui=0.1.0-r3 xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r27 alcard-polkit-agent=0.1.0-r13 alcard-lock=0.1.0-r10 mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-spa-bluez",
+      "pkgrel": "51",
+      "depends": "alcard-settings-gui=0.1.0-r4 xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r27 alcard-polkit-agent=0.1.0-r13 alcard-lock=0.1.0-r10 mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-spa-bluez",
       "makedepends": "cargo pkgconf"
     },
     "alcard-hello": {
       "pkgver": "0.1.0",
-      "pkgrel": "41",
+      "pkgrel": "42",
       "depends": "openssh openssh-server-common-openrc xdg-user-dirs alpine-base alpine-conf openrc doas shadow tzdata kbd-bkeymaps musl-locales kbd dbus>=1.16.2 dbus-openrc networkmanager networkmanager-openrc networkmanager-cli networkmanager-wifi bluez brightnessctl chrony chrony-openrc",
       "makedepends": "cargo pkgconf"
     },
@@ -45,8 +45,8 @@
     },
     "alcard-settings-gui": {
       "pkgver": "0.1.0",
-      "pkgrel": "3",
-      "depends": "alcard-hello=0.1.0-r41 libxkbcommon sdl2 polkit-elogind",
+      "pkgrel": "4",
+      "depends": "alcard-hello=0.1.0-r42 libxkbcommon sdl2 polkit-elogind",
       "makedepends": "cargo pkgconf libxkbcommon-dev sdl2-dev"
     },
     "alcard-shell": {
