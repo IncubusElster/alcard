@@ -2,16 +2,14 @@
 
 **Language:** English · [Русский](../ru/roadmap.md)
 
-> Scope: current source tree · Updated: 2026-12-09
+> Scope: current source tree · Updated: 2026-12-10
 
 The operator confirmed that a clean installation of Atomic `3.25.0-rc7` works on a standard Cardputer Zero v5. This is the board used for physical Cardputer testing. Lite has its own board APK, boot configuration and signed image. Its documented hardware omits the IMX219 camera and BMI270/BMM150 sensors. There is no Lite test device and none is planned. Lite coverage comes from package, image and signed OCI checks. [Current status](status.md) · [Hardware variants](hardware.md)
 
 ## Next development work
 
-- [ ] Verify the coordinated kernel/BSP update on a spare standard v5 starting with the factory DTB. The development bootctl package stages the DTB, overlay map, active overlays and board configuration in the inactive boot slot. After updating, check the Linux device tree, graphics and peripheral detection, then exercise reserve and direct factory recovery. [Boot updates](boot-updates.md)
-- [ ] On a spare standard v5 microSD, verify permanent U-Boot promotion, fallback when a candidate fails before Linux and recovery after an interrupted FAT selector write. Boot the default, reserve and direct FAT recovery with the built-in keyboard. After rollback across kernel versions, check the booted commit, installed packages, module ABI and initramfs.
 - [ ] Show metadata download progress in Settings during a cold update check, including the first check from the 3.24 bridge.
-- [ ] When only layered APKs have updates, show the changed package names and their old and new versions in Settings. On standard v5, check keyboard navigation on the built-in display, audio output selection, an authorized change and return to Shell.
+- [ ] On standard v5, check the APK change list in Settings, keyboard navigation on the built-in display, audio output selection, an authorized change and return to Shell.
 
 ## Release preparation
 

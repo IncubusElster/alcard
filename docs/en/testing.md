@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/testing.md)
 
-> Scope: current source tree · Updated: 2026-12-09
+> Scope: current source tree · Updated: 2026-12-10
 
 Alcard records what a check actually exercised. Source tests, installed packages, a real login in a VM and a physical device are separate levels of evidence. A green result at one level does not imply success at the next.
 
@@ -73,7 +73,7 @@ python3 tools/test-uboot-v3d.py "$UBOOT_BIN" "$BOOT_SCR" "$PI3_DTB"
 
 ## Bootloader update
 
-On a disposable copy of the standard Atomic v5 image, the guest uses the installed bootctl and real FAT partition for staging, trial, cancellation, confirmation and ordinary boot. QEMU also runs the packaged Alpine U-Boot and FAT script. The guest supplies a test mailbox, board identity and physical-menu success flag. Repeat on a spare CM0 card to verify firmware behaviour and physical recovery.
+On a disposable copy of the standard Atomic v5 image, the guest uses the installed bootctl and real FAT partition for staging, trial, cancellation, confirmation and ordinary boot. QEMU also runs the packaged Alpine U-Boot and FAT script. The guest supplies a test mailbox, board identity and physical-menu success flag. Repeat on the installed standard v5 card to verify firmware behaviour and physical recovery.
 
 ```sh
 python3 tools/test-bootctl-vm.py "$ATOMIC_V5_IMAGE" "$NEW_WORK"
@@ -322,7 +322,7 @@ python3 tools/test-image-hello.py "$ATOMIC_IMAGE" "$NEW_WORK"
 
 ## Physical acceptance and release evidence
 
-All physical Cardputer checks use standard v5. For changes to boot, storage or the board stack, use one spare card for the affected steps. Record the SKU, source revision, image hash, packages, kernel ABI and firmware. On that card check Hello, ROOT growth, login to Shell, enrollment, warm reboot, keyboard selection of reserve and FAT recovery, return to default, and shared home and swap across deployments as applicable. For a changed boot chain, exercise rollback with the matching kernel, initramfs and modules. Select peripheral tests from the [hardware matrix](hardware.md) and boot failure cases from the [boot guide](boot-updates.md).
+All physical Cardputer checks use standard v5. For changes to boot, storage or the board stack, use the installed card for the affected steps. Record the SKU, source revision, image hash, packages, kernel ABI and firmware. On that card check Hello, ROOT growth, login to Shell, enrollment, warm reboot, keyboard selection of reserve and FAT recovery, return to default, and shared home and swap across deployments as applicable. For a changed boot chain, exercise rollback with the matching kernel, initramfs and modules. Select peripheral tests from the [hardware matrix](hardware.md) and boot failure cases from the [boot guide](boot-updates.md).
 
 For Lite, verify the board package, DT configuration, factory image, target identity and cold signed OCI import. There is no physical Lite testing program. Exercise maintenance-channel selection with a signed repository and VM. Before promoting stable or series tags, match their OCI digests to the signed commits for the intended target.
 

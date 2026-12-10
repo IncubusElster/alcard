@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/boot-updates.md)
 
-> Scope: current source tree · Updated: 2026-12-09
+> Scope: current source tree · Updated: 2026-12-10
 
 The MBR contains two partitions. BOOT (p1, FAT32, label `ALCARDBOOT`) holds the firmware, kernel, device tree and initramfs. ROOT (p2, ext4, label `ALCARDROOT`) holds the Alpine installation and user data. The defaults are 128 MiB and 3072 MiB, set by `ALCARD_BOOT_MIB` and `ALCARD_ROOT_MIB`. To move from a four-partition image, back up the card and flash the new disk image. There is no in-place layout conversion.
 
@@ -96,7 +96,7 @@ The root filesystem's `/etc/fstab` contains:
 LABEL=ALCARDROOT / ext4 rw,noatime 0 1
 ```
 
-FAT is unmounted during ordinary operation. APK stages kernel files in `/boot` on ROOT. The image builder copies a matched pair into the ABI directory and into FAT. An APK upgrade alone does not refresh either boot copy. The standard v5 updater first boots the candidate once. Direct recovery keeps its factory kernel and initramfs on FAT. Recovery from interrupted FAT writes still needs testing on a spare card.
+FAT is unmounted during ordinary operation. APK stages kernel files in `/boot` on ROOT. The image builder copies a matched pair into the ABI directory and into FAT. An APK upgrade alone does not refresh either boot copy. The standard v5 updater first boots the candidate once. Direct recovery keeps its factory kernel and initramfs on FAT.
 
 ## Updating U-Boot on standard v5
 
@@ -112,7 +112,7 @@ On a standard v5 upgraded from 3.24 to `3.25.0-rc1`, the firmware can still load
 
 In the updated standard-v5 boot script both normal Atomic entries use a RAM copy of the firmware tree. For the known CM0 V3D node it carries both driver match strings, `brcm,bcm2835-v3d` and `brcm,vc4-v3d`. The change preserves the board overlays and the original DTB for direct FAT recovery. On a card with the old DTB use **System updates** or `apk-ostree system-update` to prepare the boot script with the OS. After the trial, inspect the two strings above and run a graphical login.
 
-The packaged script passed a QEMU handoff check with each input binding. On a standard v5 with the updated FAT DTB, the rc2 trial confirmed slot B, Linux received both bindings and the operator reached the Shell desktop. GLES reported `VC4 V3D 2.1`. A physical trial starting with the original FAT DTB remains open.
+The packaged script passed a QEMU handoff check with each input binding. On a standard v5 with the updated FAT DTB, the rc2 trial confirmed slot B, Linux received both bindings and the operator reached the Shell desktop. GLES reported `VC4 V3D 2.1`. On standard v5 the signed 3.24 factory DTB was loaded from an isolated slot with U-Boot 2026.04 and kernel 6.18.64. With the new candidate loader unavailable, the card booted r3 through the previous slot and cleared the trial. Retrying the system update promoted U-Boot 2026.10 with the signed slot DTB and overlays. Linux registered the VC4 driver, SPI display, keyboard, audio codec, IMX219 camera and motion sensors. The operator confirmed the graphical screen.
 
 ```sh
 alcard-bootctl status
@@ -125,7 +125,7 @@ doas alcard-bootctl confirm
 
 The signed utility embeds SHA-256 hashes derived from the verified Alpine U-Boot APK, the signed board APK and the dispatcher built with it. Stage verifies the installed files offline and reads back the inactive FAT slot. The dispatcher loads the original script for factory boots and the selected slot’s script and menu for managed boots. In the CLI, `apk-ostree upgrade` stages the OS and `apk-ostree system-update` also prepares the bootloader when needed. The FAT slots are independent of OSTree menu entries 0 and 1.
 
-Use `trial` without `--reboot` to arm the next restart. Confirmation requires the firmware tryboot flag from this boot, a matching U-Boot version, bundle and menu receipt, normal Linux boot and intact staged files. It changes the default selector and restores the direct recovery configuration. After a hung trial, cycle power and boot the previous default. Use `doas alcard-bootctl cancel` to clear the trial and restore direct recovery. A single FAT partition still needs spare-card testing under power loss, especially during selector replacement. Inspect firmware and kernel evidence with:
+Use `trial` without `--reboot` to arm the next restart. Confirmation requires the firmware tryboot flag from this boot, a matching U-Boot version, bundle and menu receipt, normal Linux boot and intact staged files. It changes the default selector and restores the direct recovery configuration. After a hung trial, cycle power and boot the previous default. Use `doas alcard-bootctl cancel` to clear the trial and restore direct recovery. On the installed v5 card the operator toggled the hardware switch while the updater’s file-write routine repeatedly replaced the FAT selector with either of two bootable configurations. The next boot used slot B. A read-only filesystem check passed and all other boot files matched the backup. The SD supply voltage and the exact write phase at interruption were unmeasured. Inspect firmware and kernel evidence with:
 
 ```sh
 tr -d '\000' </proc/device-tree/chosen/u-boot,version; echo
@@ -153,7 +153,7 @@ The client checks the commit signature and signed branch binding. Preview obtain
 
 With `--stage`, the OpenRC boot service finalizes the prepared deployment as it stops, while local filesystems are still mounted. With `--lock-finalization`, an administrator must run `apk-ostree finalize-deployment`. Before finalization, `apk-ostree cancel` discards the prepared result. Inspect the optional `prepared` object in `status --json` separately from the boot menu. Package requests use `install`, `uninstall`, `override remove|replace|reset` and `reset`. The client resolves them in a private checkout and stores them in the derived deployment for the next base upgrade. Inspect the package sets with `db list 0`, `db diff 0 1 --json` and `db version`.
 
-An enrolled standard v5 upgraded from rc5 to rc6 over the public channel and booted the new layered deployment. The reserve and pinned factory entries were verified in the inventory. Cached deployment and rollback were also exercised in aarch64 QEMU. In QEMU a dropped HTTPS connection during content download left rc5 bootable by default. Retrying `apk-ostree upgrade` delivered rc6. After `apk-ostree rollback` the VM booted the original rc5 commit with rc6 in reserve. During a disposable key rotation, QEMU booted the overlap reserve from the second U-Boot entry and fetched content signed by the new key. The FAT kernel and initramfs booted the pinned factory with the old key package, which could still fetch the retained transition. The [roadmap](roadmap.md) tracks physical recovery after bootloader or FAT write failures on standard v5. For the live channel, use the packaged keys and profile names in the [enrollment instructions](packaging.md).
+An enrolled standard v5 upgraded from rc5 to rc6 over the public channel and booted the new layered deployment. The reserve and pinned factory entries were verified in the inventory. Cached deployment and rollback were also exercised in aarch64 QEMU. In QEMU a dropped HTTPS connection during content download left rc5 bootable by default. Retrying `apk-ostree upgrade` delivered rc6. After `apk-ostree rollback` the VM booted the original rc5 commit with rc6 in reserve. During a disposable key rotation, QEMU booted the overlap reserve from the second U-Boot entry and fetched content signed by the new key. The FAT kernel and initramfs booted the pinned factory with the old key package, which could still fetch the retained transition. For the live channel, use the packaged keys and profile names in the [enrollment instructions](packaging.md).
 
 ## Image creation, identity, and verification
 
