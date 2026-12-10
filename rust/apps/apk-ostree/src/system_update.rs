@@ -3,6 +3,55 @@ use crate::{backend::Result, deployment, events, target::Target};
 use std::{path::Path, process::Command};
 
 const ADAPTER: &str = "/usr/libexec/apk-ostree/platform-boot";
+const READY: &str = "/run/apk-ostree-reboot-ready";
+
+pub fn begin() -> Result<Option<&'static Path>> {
+    if !crate::cli::offline() {
+        match std::fs::remove_file(READY) {
+            Ok(()) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    adapter()
+}
+
+/// Called under the transaction lock, after the default boot entry is published.
+pub fn complete(helper: Option<&Path>, commit: &str, restart: bool) -> Result<()> {
+    if let Some(helper) = helper {
+        prepare(helper)?;
+    }
+    if restart {
+        return crate::transaction::reboot();
+    }
+    if !crate::cli::offline() {
+        std::fs::write(READY, commit)?;
+    }
+    Ok(())
+}
+
+pub fn reboot_ready() -> Result<()> {
+    let _lock = crate::transaction::lock()?;
+    if crate::cli::offline() {
+        return Err("cannot reboot an offline sysroot".into());
+    }
+    let expected = match std::fs::read_to_string(READY) {
+        Ok(commit) => commit,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err("no completed system update is ready to reboot".into())
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let status = deployment::read_status()?;
+    if !status
+        .deployments
+        .iter()
+        .any(|d| d.default && d.stateroot == crate::cli::stateroot() && d.checksum == expected)
+    {
+        return Err("the default deployment has changed since the system update".into());
+    }
+    crate::transaction::reboot()
+}
 
 fn select(helper: &Path, required: Option<bool>) -> Result<Option<&Path>> {
     if required == Some(false) {

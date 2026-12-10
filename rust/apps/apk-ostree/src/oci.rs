@@ -77,6 +77,37 @@ fn pinned_registry(registry: &str, digest: &str) -> Result<String> {
     Ok(format!("docker://{prefix}/{repository}@sha256:{digest}"))
 }
 
+/// Published target images identify the signed history commit in their manifest.
+fn advertised_commit(raw: &[u8]) -> Result<Option<String>> {
+    let manifest: serde_json::Value = serde_json::from_slice(raw)?;
+    let Some(value) = manifest.pointer("/annotations/ostree.commit") else {
+        return Ok(None);
+    };
+    let commit = value
+        .as_str()
+        .filter(|v| checksum(v))
+        .ok_or("invalid OSTree commit annotation")?;
+    Ok(Some(commit.to_owned()))
+}
+
+fn verify_advertised(raw: &[u8], imported: &str) -> Result<()> {
+    if advertised_commit(raw)?.is_some_and(|rev| rev != imported) {
+        return Err("registry manifest and embedded OSTree commit disagree".into());
+    }
+    Ok(())
+}
+
+pub fn check_head(source: &Source<'_>) -> Result<Option<String>> {
+    let Some(image) = source.image.filter(|image| image.starts_with("registry:")) else {
+        return Ok(None);
+    };
+    if !crate::target::Target::installed()?.is_some_and(|target| target.channel(source).is_some()) {
+        return Ok(None);
+    }
+    crate::events::phase("Checking release metadata");
+    advertised_commit(&image_manifest(image)?)
+}
+
 pub fn head(source: &Source<'_>, cached: bool) -> Result<String> {
     let key = Path::new("/etc/apk-ostree/keys").join(format!("{}.pub", source.remote));
     let cache = Path::new("/var/cache/apk-ostree/oci");
@@ -112,6 +143,7 @@ pub fn head_at(
                     && checksum(rev)
                     && at(repo, &["rev-parse", &reference]).is_ok_and(|r| r == rev)
                 {
+                    verify_advertised(&raw, rev)?;
                     source.verify_at(repo, key, rev)?;
                     return Ok(rev.to_owned());
                 }
@@ -197,6 +229,9 @@ pub fn head_at(
     let commit = ostree(&[&destarg, "rev-parse", "imported"])?;
     if !checksum(&commit) {
         return Err("invalid embedded OSTree commit".into());
+    }
+    if let Some((_, raw)) = &manifest {
+        verify_advertised(raw, &commit)?;
     }
     at(
         repo,

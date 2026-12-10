@@ -69,3 +69,19 @@ fn registry_progress_counts_missing_compressed_blobs_and_live_writes() {
     );
     assert!(super::progress::Download::new(dir, br#"{"manifests":[]}"#).is_none());
 }
+
+#[test]
+fn registry_check_uses_only_a_valid_commit_annotation() {
+    let commit = "ab".repeat(32);
+    let manifest = serde_json::json!({"annotations":{"ostree.commit":commit}}).to_string();
+    assert_eq!(
+        super::advertised_commit(manifest.as_bytes())
+            .unwrap()
+            .as_deref(),
+        Some(commit.as_str())
+    );
+    assert!(super::verify_advertised(manifest.as_bytes(), &commit).is_ok());
+    assert!(super::verify_advertised(manifest.as_bytes(), &"cd".repeat(32)).is_err());
+    assert!(super::advertised_commit(br#"{"annotations":{"ostree.commit":"stable"}}"#).is_err());
+    assert!(super::advertised_commit(b"{}").unwrap().is_none());
+}

@@ -12,7 +12,7 @@ use std::{
 pub const USAGE: &str = "apk-ostree upgrade|update [--preview|--download-only|--cache-only]
 apk-ostree deploy VERSION|CHECKSUM [--preview|--download-only|--cache-only]
 apk-ostree rebase REMOTE:BRANCH|alcard-base|alcard-console|alcard-shell [--preview|--download-only|--cache-only]
-apk-ostree system-update [--check|--reboot|--channel=dev|--channel=stable|--channel=MAJOR.MINOR]
+apk-ostree system-update [--check|--reboot|--reboot-ready|--channel=dev|--channel=stable|--channel=MAJOR.MINOR]
 apk-ostree rollback
 apk-ostree cleanup
 apk-ostree upgrade|deploy VERSION|rebase REMOTE:BRANCH --stage|--lock-finalization
@@ -426,6 +426,7 @@ fn resolve(
     refspec: &str,
     revision: Option<&str>,
     mode: &Mode,
+    advertised: Option<&str>,
 ) -> Result<String> {
     if let Some(r) = revision {
         if !component(r) {
@@ -448,7 +449,9 @@ fn resolve(
     if !mode.cached && source.image.is_none() {
         crate::events::pull(source.remote, source.branch, "metadata")?;
     }
-    let mut current = if source.image.is_some() {
+    let mut current = if let Some(commit) = advertised {
+        commit.to_owned()
+    } else if source.image.is_some() {
         crate::oci::head(source, mode.cached)?
     } else {
         repo(&["rev-parse", refspec])?
@@ -461,7 +464,12 @@ fn resolve(
             && !history_fetched
             && repo(&["show", &current]).is_err()
         {
-            crate::events::pull(source.remote, &head, "metadata")?;
+            let scope = if advertised.is_some() {
+                "commit"
+            } else {
+                "metadata"
+            };
+            crate::events::pull(source.remote, &head, scope)?;
             history_fetched = true;
         }
         source.verify(&current)?;
@@ -534,6 +542,9 @@ pub fn publish_with_args(
 
 pub fn run(command: &str, args: &[String]) -> Result<()> {
     let system = command == "system-update";
+    if system && args == ["--reboot-ready"] {
+        return crate::system_update::reboot_ready();
+    }
     let channel = if system && args.len() == 1 {
         args[0].strip_prefix("--channel=")
     } else {
@@ -548,7 +559,9 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         && args != ["--check"]
         && args != ["--reboot"]
     {
-        return Err("expected system-update [--check|--reboot|--channel=CHANNEL]".into());
+        return Err(
+            "expected system-update [--check|--reboot|--reboot-ready|--channel=CHANNEL]".into(),
+        );
     }
     let args = if channel.is_some() { &[] } else { args };
     let command = if system { "upgrade" } else { command };
@@ -585,7 +598,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
     let _lock = lock()?;
     // Resolve a required adapter before publishing a new default deployment.
     let boot_adapter = if system && !mode.check {
-        crate::system_update::adapter()?
+        crate::system_update::begin()?
     } else {
         None
     };
@@ -775,10 +788,23 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         "rebase" => args.get(1).copied(),
         _ => None,
     };
+    // A manifest annotation is only a lookup key. resolve checks the signed
+    // metadata, channel binding and device identity before reporting an update.
+    let advertised = if system && mode.check && !mode.cached {
+        crate::oci::check_head(&Source::parse(refspec)?)?
+    } else {
+        None
+    };
     let target = if command == "deploy" && mode.cliwrap.is_some() && revision.is_none() {
         requests.base().to_owned()
     } else {
-        resolve(&Source::parse(refspec)?, refspec, revision, &mode)?
+        resolve(
+            &Source::parse(refspec)?,
+            refspec,
+            revision,
+            &mode,
+            advertised.as_deref(),
+        )?
     };
     if mode.forbid_older {
         let date = |rev: &str| -> Result<String> {
@@ -828,7 +854,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         || (layered && (!changed || matches!(command, "upgrade" | "update")));
     if inspect && layered && !mode.cached && mode.preview {
         let source = Source::parse(refspec)?;
-        if source.image.is_none() {
+        if source.image.is_none() || advertised.is_some() {
             // A metadata-only pull may have the commit but neither solver input.
             crate::events::pull(source.remote, &target, "solver-config")?;
             if mode.check {
@@ -863,12 +889,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
             return Err(Unchanged.into());
         }
         if system && !mode.preview {
-            if let Some(adapter) = boot_adapter {
-                crate::system_update::prepare(adapter)?;
-            }
-            if mode.reboot {
-                reboot()?;
-            }
+            crate::system_update::complete(boot_adapter, &default.checksum, mode.reboot)?;
         }
         return Ok(());
     }
@@ -895,10 +916,9 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         crate::cleanup::retire_origin(&old_origin, mode.keep_origin)?;
     }
     record_label(refspec, &mode)?;
-    if let Some(adapter) = boot_adapter {
-        crate::system_update::prepare(adapter)?;
-    }
-    if mode.reboot {
+    if system {
+        crate::system_update::complete(boot_adapter, &commit, mode.reboot)?;
+    } else if mode.reboot {
         reboot()?;
     }
     Ok(())

@@ -80,7 +80,8 @@ pub fn pull(remote: &str, revision: &str, mode: &str) -> Result<()> {
     );
     let helper = Path::new("/usr/libexec/apk-ostree/container");
     static COUNTERS: OnceLock<bool> = OnceLock::new();
-    if SINK.get().is_some()
+    if mode != "commit"
+        && SINK.get().is_some()
         && *COUNTERS.get_or_init(|| {
             Command::new(helper)
                 .arg("alcard-capabilities")
@@ -129,6 +130,7 @@ pub fn pull(remote: &str, revision: &str, mode: &str) -> Result<()> {
             "--low-speed-time-seconds=20",
         ];
         match mode {
+            "commit" => args.push("--commit-metadata-only"),
             "metadata" => args.extend(["--commit-metadata-only", "--depth=-1"]),
             "database" => args.extend([
                 "--disable-static-deltas",

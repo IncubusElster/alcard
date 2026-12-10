@@ -109,7 +109,9 @@ impl Operation {
     }
     pub fn terminal_command(&self, value: &str) -> io::Result<Option<Command>> {
         if matches!(self, Self::Reboot) {
-            return Ok(Some(admin_command("/sbin/reboot")));
+            let mut command = Command::new("/usr/bin/apk-ostree");
+            command.args(["system-update", "--reboot-ready"]);
+            return Ok(Some(command));
         }
         if let Self::Boot(action) = self {
             let mut command = admin_command(super::boot::CLIENT);

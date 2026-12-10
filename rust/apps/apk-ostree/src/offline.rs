@@ -42,7 +42,12 @@ pub fn enter(cmd: &str, args: &[String]) -> Result<()> {
     if args.iter().any(|s| {
         matches!(
             s.as_str(),
-            "--reboot" | "--apply-live" | "--shutdown" | "--import-proc-cmdline" | "--editor"
+            "--reboot"
+                | "--reboot-ready"
+                | "--apply-live"
+                | "--shutdown"
+                | "--import-proc-cmdline"
+                | "--editor"
         )
     }) || (!matches!(cmd, "cleanup") && args.iter().any(|s| matches!(s.as_str(), "-r" | "-A")))
     {
