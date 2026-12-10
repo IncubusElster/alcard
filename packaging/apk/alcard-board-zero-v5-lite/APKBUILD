@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 pkgname=alcard-board-zero-v5-lite
 pkgver=0.1.0
-pkgrel=9
+pkgrel=10
 pkgdesc="Cardputer Zero v5 Lite board profile (without BMI270/BMM150 or camera)"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"

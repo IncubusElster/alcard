@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=alcard-bootctl
 pkgver=0.1.0
-pkgrel=9
+pkgrel=10
 pkgdesc="Cardputer Zero boot inventory, firmware trial and confirmation"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
 license="GPL-3.0-or-later"
 depends="blkid findmnt mount umount raspberrypi-utils-vcmailbox linux-rpi=6.18.66-r0 alcard-boot-zero=0.1.0-r11"
-makedepends="cargo u-boot-tools dtc alcard-board-zero-v5=0.1.0-r22 u-boot-raspberrypi=2026.10-r3"
+makedepends="cargo u-boot-tools dtc alcard-board-zero-v5=0.1.0-r23 u-boot-raspberrypi=2026.10-r3"
 options="!strip net"
 _commit=192db213f6c60fae4ae0e89136884f0143b16409
 source="$pkgname-$_commit.tar"
