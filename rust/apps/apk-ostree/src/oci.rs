@@ -104,8 +104,7 @@ pub fn check_head(source: &Source<'_>) -> Result<Option<String>> {
     if !crate::target::Target::installed()?.is_some_and(|target| target.channel(source).is_some()) {
         return Ok(None);
     }
-    crate::events::phase("Checking release metadata");
-    advertised_commit(&image_manifest(image)?)
+    advertised_commit(&registry_metadata(image)?)
 }
 
 pub fn head(source: &Source<'_>, cached: bool) -> Result<String> {
@@ -134,8 +133,7 @@ pub fn head_at(
         reference.rsplit('/').next().unwrap()
     ));
     let manifest = if image.starts_with("registry:") {
-        crate::events::phase("Checking release metadata");
-        let raw = image_manifest(image)?;
+        let raw = registry_metadata(image)?;
         let digest = sha256(&raw)?;
         if let Ok(saved) = std::fs::read_to_string(&receipt) {
             if let Some((old, rev)) = saved.trim_end().split_once(' ') {
@@ -450,6 +448,13 @@ pub fn export_with(
         );
     }
     Ok(())
+}
+
+fn registry_metadata(image: &str) -> Result<Vec<u8>> {
+    crate::events::phase("Checking release metadata");
+    let manifest = image_manifest(image)?;
+    crate::events::emit("transfer", serde_json::json!({"bytes": manifest.len()}));
+    Ok(manifest)
 }
 
 fn image_manifest(image: &str) -> Result<Vec<u8>> {

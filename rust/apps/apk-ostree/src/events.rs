@@ -79,20 +79,25 @@ pub fn pull(remote: &str, revision: &str, mode: &str) -> Result<()> {
         json!({"operation":"pull","source":remote,"revision":revision,"mode":mode,"running":true}),
     );
     let helper = Path::new("/usr/libexec/apk-ostree/container");
-    static COUNTERS: OnceLock<bool> = OnceLock::new();
-    if mode != "commit"
-        && SINK.get().is_some()
-        && *COUNTERS.get_or_init(|| {
-            Command::new(helper)
-                .arg("alcard-capabilities")
-                .output()
-                .is_ok_and(|o| {
-                    o.status.success()
-                        && o.stdout
-                            .split(|b| b.is_ascii_whitespace())
-                            .any(|v| v == b"bounded-pull-progress")
-                })
-        })
+    static CAPABILITIES: OnceLock<Vec<u8>> = OnceLock::new();
+    let capability = if mode == "commit" {
+        b"commit-pull-progress".as_slice()
+    } else {
+        b"bounded-pull-progress".as_slice()
+    };
+    if enabled()
+        && CAPABILITIES
+            .get_or_init(|| {
+                Command::new(helper)
+                    .arg("alcard-capabilities")
+                    .output()
+                    .ok()
+                    .filter(|out| out.status.success())
+                    .map(|out| out.stdout)
+                    .unwrap_or_default()
+            })
+            .split(|b| b.is_ascii_whitespace())
+            .any(|v| v == capability)
     {
         let mut child = Command::new(helper)
             .args([

@@ -49,6 +49,7 @@ def main():
         for i in range(16):
             (work / f"tree/{i}").write_bytes(os.urandom(150000))
         ost("--repo=vendor", "init", "--mode=archive")
+        ost("--repo=vendor", "commit", "-b", "dev", "-s", "parent", "--tree=dir=tree")
         ost("--repo=vendor", "commit", "-b", "dev", "-s", "test", "--tree=dir=tree")
         ost("--repo=vendor", "summary", "--update")
         (work / "sysroot").mkdir()
@@ -65,6 +66,12 @@ def main():
                                   cwd=work, env=env, text=True, capture_output=True, timeout=45)
 
         try:
+            head = pull("head", "commit")
+            assert head.returncode == 0, head.stderr
+            assert any(json.loads(row)["bytes"] > 0 for row in head.stdout.splitlines())
+            objects = [p for p in (work / "head/objects").rglob("*") if p.is_file()]
+            assert len([p for p in objects if p.suffix == ".commit"]) == 1, objects
+            assert all(p.suffix in (".commit", ".commitmeta") for p in objects), objects
             partial_pull = pull("partial", "solver-config")
             assert partial_pull.returncode == 0, partial_pull.stderr
             ost("--repo=partial", "cat", "test:dev", "/usr/etc/apk/world")
