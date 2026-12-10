@@ -3,6 +3,7 @@ mod automatic;
 mod bundle;
 mod card;
 mod system;
+mod tree;
 use bundle::Bundle;
 use card::Card;
 use serde_json::{json, Value};

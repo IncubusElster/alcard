@@ -11,21 +11,26 @@ use std::{
 
 pub const FACTORY: &str =
     "[all]\narm_64bit=1\nkernel=alcard-uboot.bin\nauto_initramfs=0\ninclude alcard.cfg\n";
-fn slot_config(slot: &str) -> String {
-    format!("[all]\narm_64bit=1\nkernel=alcard-{slot}/uboot.bin\nauto_initramfs=0\ncmdline=alcard-{slot}/cmdline.txt\ninclude alcard.cfg\n")
+fn slot_config(slot: &str, tree: bool) -> String {
+    let profile = if tree {
+        format!("device_tree=alcard-{slot}/{}\noverlay_prefix=alcard-{slot}/overlays/\ninclude alcard-{slot}/alcard.cfg", crate::tree::DTB)
+    } else {
+        "include alcard.cfg".to_owned()
+    };
+    format!("[all]\narm_64bit=1\nkernel=alcard-{slot}/uboot.bin\nauto_initramfs=0\ncmdline=alcard-{slot}/cmdline.txt\n{profile}\n")
 }
 fn active(config: &str) -> Result<&'static str> {
     if config == FACTORY {
         return Ok("factory");
     }
     for slot in ["a", "b"] {
-        if config == slot_config(slot) {
+        if config == slot_config(slot, false) || config == slot_config(slot, true) {
             return Ok(slot);
         }
     }
     Err("Unrecognized config.txt, preserving existing boot configuration".into())
 }
-fn write_file(path: &Path, data: &[u8]) -> Result<()> {
+pub(crate) fn write_file(path: &Path, data: &[u8]) -> Result<()> {
     // All writes are serialized by the runtime lock. The reserved temporary
     // name can be reused after a crash without truncating an active file.
     let parent = path.parent().ok_or("Missing parent")?;
@@ -130,13 +135,13 @@ impl Card<'_> {
             return Ok(None);
         }
         for slot in ["a", "b"] {
-            if text == slot_config(slot) {
+            if text == slot_config(slot, false) || text == slot_config(slot, true) {
                 return Ok(Some(slot));
             }
         }
         Err("Existing tryboot.txt belongs to another update".into())
     }
-    fn args(&self, slot: &str) -> Result<String> {
+    fn args(&self, slot: &str, dt: bool) -> Result<String> {
         let line = self.text("cmdline.txt")?;
         let line = line.trim_end();
         check(
@@ -144,31 +149,44 @@ impl Card<'_> {
                 && token(line, "root").is_some()
                 && token(line, "root") == token(self.cmdline, "root")
                 && !line.split_whitespace().any(|s| {
-                    ["alcard.slot=", "alcard.bundle=", "alcard.menu="]
-                        .iter()
-                        .any(|k| s.starts_with(k))
+                    [
+                        "alcard.slot=",
+                        "alcard.bundle=",
+                        "alcard.menu=",
+                        "alcard.dt=",
+                    ]
+                    .iter()
+                    .any(|k| s.starts_with(k))
                 }),
             "Invalid factory cmdline.txt",
         )?;
+        let tree = if dt { " alcard.dt=slot" } else { "" };
         Ok(format!(
-            "{line} alcard.slot={slot} alcard.bundle={}\n",
+            "{line} alcard.slot={slot} alcard.bundle={}{tree}\n",
             self.bundle.id
         ))
     }
-    fn verified_slot(&self, slot: &str) -> Result<()> {
+    fn verify_loader(&self, slot: &str, dt: bool) -> Result<()> {
         self.bundle.verify(&self.fat.join("boot.scr.uimg"), 3)?;
         for (i, name) in NAMES.iter().enumerate() {
             self.bundle
                 .verify(&self.fat.join(format!("alcard-{slot}/{name}")), i)?;
         }
         check(
-            self.text(&format!("alcard-{slot}/cmdline.txt"))? == self.args(slot)?,
+            self.text(&format!("alcard-{slot}/cmdline.txt"))? == self.args(slot, dt)?,
             "Staged kernel arguments changed",
         )
     }
+    fn verified_slot(&self, slot: &str) -> Result<()> {
+        self.verify_loader(slot, self.bundle.tree.is_some())?;
+        if let Some(tree) = &self.bundle.tree {
+            tree.verify(&self.fat.join(format!("alcard-{slot}")))?;
+        }
+        Ok(())
+    }
     pub fn stage(&self, available: u64) -> Result<()> {
         let slot = self.target()?;
-        if self.active()? != "factory" && self.verified_slot(self.active()?).is_ok() {
+        if self.active()? != "factory" && self.current()? {
             return Err("This bundle is already active".into());
         }
         check(
@@ -179,12 +197,15 @@ impl Card<'_> {
             token(self.cmdline, "alcard.slot") != Some(slot),
             "Reboot into the current default before replacing this slot",
         )?;
-        let args = self.args(slot)?;
+        let args = self.args(slot, self.bundle.tree.is_some())?;
         let mut needed = 128 * 1024;
         for i in 0..SOURCES.len() {
             let path = self.bundle.source(i);
             self.bundle.verify(&path, i)?;
             needed += fs::metadata(path)?.len();
+        }
+        if let Some(tree) = &self.bundle.tree {
+            needed += tree.space()?;
         }
         check(available >= needed, "Insufficient free space on BOOT")?;
         let dispatcher = self.fat.join("boot.scr.uimg");
@@ -196,6 +217,9 @@ impl Card<'_> {
         for (i, name) in NAMES.iter().enumerate() {
             write_file(&dest.join(name), &fs::read(self.bundle.source(i))?)?;
             self.bundle.verify(&dest.join(name), i)?;
+        }
+        if let Some(tree) = &self.bundle.tree {
+            tree.stage(&dest)?;
         }
         write_file(&dest.join("cmdline.txt"), args.as_bytes())?;
         if !dispatcher.try_exists()? {
@@ -215,7 +239,10 @@ impl Card<'_> {
             "A different trial is pending",
         )?;
         self.verified_slot(slot)?;
-        write_file(&self.fat.join("tryboot.txt"), slot_config(slot).as_bytes())
+        write_file(
+            &self.fat.join("tryboot.txt"),
+            slot_config(slot, self.bundle.tree.is_some()).as_bytes(),
+        )
     }
     pub fn confirm(&self) -> Result<()> {
         let slot = token(self.cmdline, "alcard.slot")
@@ -228,7 +255,30 @@ impl Card<'_> {
                 && matches!(token(self.cmdline, "alcard.boot"), Some("ext4" | "ostree")),
             "Missing successful candidate, menu or normal Linux boot receipt",
         )?;
-        self.verified_slot(slot)?;
+        // A trial armed by the rc7 loader still uses the factory DT files.
+        // Confirm exactly the selector that actually booted. A later update
+        // can stage a separate trial with the signed DT payload.
+        let pending_config = self.text("tryboot.txt")?;
+        let config = if self.trial_slot()?.is_some() {
+            pending_config
+        } else {
+            self.text("config.txt")?
+        };
+        if config == slot_config(slot, false) {
+            check(
+                token(self.cmdline, "alcard.dt").is_none(),
+                "Trial used a different DT selector",
+            )?;
+            self.verify_loader(slot, false)?;
+        } else {
+            check(
+                token(self.cmdline, "alcard.dt") == Some("slot")
+                    && self.bundle.tree.is_some()
+                    && config == slot_config(slot, true),
+                "Unexpected DT trial selector",
+            )?;
+            self.verified_slot(slot)?;
+        }
         let pending = self.trial_slot()?;
         let current = self.active()?;
         if pending.is_none() && current == slot {
@@ -238,7 +288,7 @@ impl Card<'_> {
             pending == Some(slot),
             "Trial configuration no longer matches this boot",
         )?;
-        write_file(&self.fat.join("config.txt"), slot_config(slot).as_bytes())?;
+        write_file(&self.fat.join("config.txt"), config.as_bytes())?;
         self.restore_direct()
     }
     pub fn restore_direct(&self) -> Result<()> {
@@ -248,7 +298,10 @@ impl Card<'_> {
     pub fn current(&self) -> Result<bool> {
         let slot = self.active()?;
         if slot != "factory" {
-            return Ok(self.verified_slot(slot).is_ok());
+            return Ok(
+                self.text("config.txt")? == slot_config(slot, self.bundle.tree.is_some())
+                    && self.verified_slot(slot).is_ok(),
+            );
         }
         for (index, name) in ["alcard-uboot.bin", "boot.scr", "alcard-menu.img"]
             .iter()
@@ -257,6 +310,9 @@ impl Card<'_> {
             if !self.bundle.matches(&self.fat.join(name), index)? {
                 return Ok(false);
             }
+        }
+        if let Some(tree) = &self.bundle.tree {
+            return Ok(tree.verify(self.fat).is_ok());
         }
         Ok(true)
     }

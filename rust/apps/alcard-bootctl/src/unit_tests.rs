@@ -171,3 +171,99 @@ fn factory_copy_is_current_only_when_all_three_boot_payloads_match() {
     fs::write(card.fat.join("alcard-menu.img"), b"older menu").unwrap();
     assert!(!card.current().unwrap());
 }
+
+fn add_tree(f: &mut Fixture, revision: u8) {
+    let root = f.tmp.path();
+    let dir = root.join(crate::tree::DIR);
+    fs::create_dir_all(dir.join("overlays")).unwrap();
+    let mut index = String::new();
+    for (file, payload) in [
+        ("alcard.cfg", "[all]\ndtoverlay=alcard-zero-v5\n".to_owned()),
+        (crate::tree::DTB, format!("dtb {revision}")),
+        ("overlays/overlay_map.dtb", "map".to_owned()),
+        (
+            "overlays/alcard-zero-v5.dtbo",
+            format!("overlay {revision}"),
+        ),
+    ] {
+        let path = dir.join(file);
+        fs::write(&path, payload).unwrap();
+        index += &format!("{}  {file}\n", bundle::digest(&path).unwrap());
+    }
+    let path = root.join(crate::tree::INDEX);
+    fs::write(&path, index).unwrap();
+    // Keep the same loader for DT-only updates.
+    let mut text = format!(
+        "board v1 tree-sha256={}\n{}",
+        bundle::digest(&path).unwrap(),
+        format!("{revision:x}").repeat(64)
+    );
+    for p in SOURCES {
+        text += &format!("\n{}", bundle::digest(&root.join(p)).unwrap());
+    }
+    f.bundle = Bundle::parse(root, &text).unwrap();
+}
+
+#[test]
+fn dt_only_updates_verify_each_slot_and_preserve_factory_recovery() {
+    let mut f = Fixture::new();
+    let fat = f.tmp.path().join("fat");
+    fs::write(fat.join(crate::tree::DTB), "factory tree").unwrap();
+    for (rev, slot) in [(1, "a"), (2, "b")] {
+        add_tree(&mut f, rev);
+        let mut c = f.boot(LINE, false);
+        c.fat = &fat;
+        assert!(!c.current().unwrap());
+        c.stage(u64::MAX).unwrap();
+        let staged = fat.join(format!("alcard-{slot}"));
+        fs::write(staged.join("overlays/alcard-zero-v5.dtbo"), "bad").unwrap();
+        assert!(c.trial().is_err());
+        assert_eq!(c.trial_slot().unwrap(), None);
+        c.stage(u64::MAX).unwrap();
+        c.trial().unwrap();
+        let selector = fs::read_to_string(fat.join("tryboot.txt")).unwrap();
+        for setting in [
+            format!("device_tree=alcard-{slot}/{}", crate::tree::DTB),
+            format!("overlay_prefix=alcard-{slot}/overlays/"),
+            format!("include alcard-{slot}/alcard.cfg"),
+        ] {
+            assert!(selector.lines().any(|l| l == setting));
+        }
+        let args = fs::read_to_string(staged.join("cmdline.txt")).unwrap();
+        let trial = format!("{} alcard.menu={slot} alcard.boot=ostree", args.trim());
+        c.trial_boot = true;
+        c.cmdline = &trial;
+        fs::write(staged.join(crate::tree::DTB), "broken").unwrap();
+        assert!(c.confirm().is_err());
+        fs::write(staged.join(crate::tree::DTB), format!("dtb {rev}")).unwrap();
+        c.confirm().unwrap();
+        assert!(c.current().unwrap());
+        assert_eq!(fs::read_to_string(fat.join("tryboot.txt")).unwrap(), DIRECT);
+        assert_eq!(
+            fs::read_to_string(fat.join(crate::tree::DTB)).unwrap(),
+            "factory tree"
+        );
+    }
+}
+
+#[test]
+fn rc7_trial_remains_legacy_until_a_separate_dt_trial() {
+    let mut f = Fixture::new();
+    let fat = f.tmp.path().join("fat");
+    let mut c = f.boot(LINE, false);
+    c.fat = &fat;
+    c.stage(u64::MAX).unwrap();
+    c.trial().unwrap();
+    let legacy = fs::read_to_string(fat.join("tryboot.txt")).unwrap();
+    let args = fs::read_to_string(fat.join("alcard-a/cmdline.txt")).unwrap();
+    let trial = format!("{} alcard.menu=a alcard.boot=ostree", args.trim());
+    add_tree(&mut f, 1);
+    let mut booted = f.boot(&trial, true);
+    booted.fat = &fat;
+    booted.confirm().unwrap();
+    assert_eq!(fs::read_to_string(fat.join("config.txt")).unwrap(), legacy);
+    assert!(!booted.current().unwrap());
+    booted.stage(u64::MAX).unwrap();
+    booted.trial().unwrap();
+    assert_eq!(booted.trial_slot().unwrap(), Some("b"));
+}

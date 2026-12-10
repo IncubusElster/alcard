@@ -17,6 +17,7 @@ pub struct Bundle {
     pub version: String,
     pub id: String,
     hashes: Vec<String>,
+    pub tree: Option<crate::tree::Tree>,
     root: PathBuf,
 }
 
@@ -51,12 +52,21 @@ impl Bundle {
             is_digest(&id) && hashes.len() == SOURCES.len() && hashes.iter().all(|h| is_digest(h)),
             "Invalid package build manifest",
         )?;
+        let tree = Self::tree_digest(&version)
+            .map(|hash| crate::tree::Tree::load(root, hash))
+            .transpose()?;
         Ok(Self {
+            tree,
             root: root.into(),
             id,
             version,
             hashes,
         })
+    }
+    pub fn tree_digest(version: &str) -> Option<&str> {
+        version
+            .split_whitespace()
+            .find_map(|v| v.strip_prefix("tree-sha256="))
     }
     pub fn firmware_version(&self) -> Result<&str> {
         self.version

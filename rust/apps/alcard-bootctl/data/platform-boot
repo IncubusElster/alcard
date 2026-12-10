@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -eu
 case "$1" in
+    abi-version) echo 2 ;;
     status) exec /usr/bin/alcard-bootctl status --json ;;
     applicable)
         [ -r /proc/device-tree/compatible ] &&
             tr '\000' '\n' < /proc/device-tree/compatible | grep -Fxq raspberrypi,0-compute-module &&
             apk info --exists alcard-board-zero-v5 >/dev/null || exit 77
         ;;
+    finish) exec /usr/bin/alcard-bootctl finish-system ;;
     prepare) shift; exec /usr/bin/alcard-bootctl prepare-system "$@" ;;
     *) exit 2 ;;
 esac

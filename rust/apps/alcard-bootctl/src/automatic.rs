@@ -16,7 +16,7 @@ pub const MANIFEST: &str = "usr/share/alcard/bootctl/bundle";
 /// Read the vendor files from the verified base, including when the default is layered.
 pub fn export(base: &str, path: &Path) -> Result<Bundle> {
     check(is_digest(base), "Invalid signed base checksum")?;
-    for file in SOURCES.iter().copied().chain([MANIFEST]) {
+    let extract = |file: &str| -> Result<()> {
         let dest = path.join(file);
         fs::create_dir_all(dest.parent().unwrap())?;
         let out = fs::File::create(dest)?;
@@ -24,9 +24,22 @@ pub fn export(base: &str, path: &Path) -> Result<Bundle> {
             .args(["--repo=/sysroot/ostree/repo", "cat", base, file])
             .stdout(out)
             .status()?;
-        check(ok.success(), "Cannot extract signed boot bundle")?;
+        check(ok.success(), "Cannot extract signed boot bundle")
+    };
+    for file in SOURCES.iter().copied().chain([MANIFEST]) {
+        extract(file)?;
     }
-    Bundle::parse(path, &fs::read_to_string(path.join(MANIFEST))?)
+    let manifest = fs::read_to_string(path.join(MANIFEST))?;
+    if Bundle::tree_digest(manifest.lines().next().unwrap_or_default()).is_some() {
+        extract(crate::tree::INDEX)?;
+    }
+    let bundle = Bundle::parse(path, &manifest)?;
+    if let Some(tree) = &bundle.tree {
+        for name in tree.names() {
+            extract(&format!("{}/{name}", crate::tree::DIR))?;
+        }
+    }
+    Ok(bundle)
 }
 
 pub fn prepare(card: &Card<'_>, deployment: &str) -> Result<()> {
