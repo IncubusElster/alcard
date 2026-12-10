@@ -63,12 +63,19 @@ python3 "$ROOT/tools/image-zero.py" pack --work "$stage" --profile "$profile" \
     --boot-mib "$ALCARD_BOOT_MIB" --root-mib "$ALCARD_ROOT_MIB" --output "$work/$name.img"
 python3 "$ROOT/tools/verify-image-deep-zero.py" --image "$work/$name.img" --profile "$profile" --atomic
 (cd "$work" && sha256sum "$name.img" > "$name.img.sha256")
-dest="$ROOT/.alcard-local/images"
+# A release transaction owns its staging directory until verification completes.
+if [[ -n ${ALCARD_RELEASE_STAGE:-} ]]; then
+    [[ $(realpath -e "$ALCARD_RELEASE_STAGE") == "$ROOT/.alcard-local/releases/$profile/".prepare.* ]]
+    dest="$ALCARD_RELEASE_STAGE/assets"
+    publish="$ALCARD_RELEASE_STAGE/factory"
+else
+    dest="$ROOT/.alcard-local/images"
+    publish="$ROOT/.alcard-local/ostree-$profile/publish-${work##*.}"
+fi
 [[ ! -L "$dest" ]]
 mkdir -p "$dest"
 exec 9>"$dest/.$name.lock"
 flock -x 9
-publish="$ROOT/.alcard-local/ostree-"$profile"/publish-${work##*.}"
 for suffix in json img.sha256 img; do
     target="$dest/$name.$suffix"
     [[ ! -L "$target" && ( ! -e "$target" || -f "$target" ) ]] || { echo "ERROR: invalid output: $target" >&2; exit 1; }

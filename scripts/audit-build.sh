@@ -42,7 +42,7 @@ for path in (list(root.glob("tools/**/*.py")) + list(root.glob("scripts/**/*.py"
              + list(root.glob("keyboard-zero/*.py"))):
     ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 main = (root/"build.sh").read_text()
-for name in ("all-v5", "keyboard", "keyboard-check", "bootctl", "hello", "fonts", "fonts-gui", "qemu-hello",
+for name in ("all-v5", "release-dev", "release-stable", "keyboard", "keyboard-check", "bootctl", "hello", "fonts", "fonts-gui", "qemu-hello",
              "shell-apk-check", "shell-apks", "shell-install-verify",
              "image-check-v5", "image-atomic-v5", "apk-ostree", "apk-ostree-oci"):
     if not re.search(r"(?:^  |\|)" + re.escape(name) + r"(?:\||\))", main, re.M):
@@ -51,6 +51,8 @@ required = [
     "tools/build-alcard-fonts.py", "tools/ensure-greetd-user.py",
     "tools/package_metadata.py", "scripts/package-metadata.sh",
     "tools/image_identity.py", "tools/test-image-identity.py", "tools/test-growroot.py",
+    "scripts/prepare-release-dev.sh", "scripts/prepare-release-stable.sh",
+    "scripts/prepare-release.sh", "scripts/prepare-release-oci.sh",
     "scripts/build-all-zero.sh", "scripts/boot/alcard-growroot", "scripts/boot/alcard-growroot.initd",
     "scripts/boot/alcard-diag",
     "scripts/hello/tty1-dispatch", "scripts/hello/firstboot-init",

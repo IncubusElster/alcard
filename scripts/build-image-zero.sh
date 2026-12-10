@@ -46,7 +46,7 @@ fi
 for revision in "$ALCARD_ACTIVE_RELEASE" "$ALCARD_RESERVE_RELEASE"; do
     [[ "$revision" =~ ^(rc|r)[1-9][0-9]*$ ]] || die "Invalid Alcard release revision: $revision"
 done
-[[ "$ALCARD_ACTIVE_RELEASE" != "$ALCARD_RESERVE_RELEASE" ]] || die 'Expected distinct releases'
+[[ -n ${ALCARD_RELEASE_STAGE:-} || "$ALCARD_ACTIVE_RELEASE" != "$ALCARD_RESERVE_RELEASE" ]] || die 'Expected distinct releases'
 export ALCARD_ROOT_MIB=${ALCARD_ROOT_MIB:-3072} ALCARD_BOOT_MIB=${ALCARD_BOOT_MIB:-128}
 for cmd in apk "${format_tools[@]}" python3 sha256sum depmod mkinitfs du awk git; do
     command -v "$cmd" >/dev/null || die "Missing build dependency: $cmd"

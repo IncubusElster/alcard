@@ -22,6 +22,24 @@ The command rebuilds the hardware, session and deployment APKs, then assembles a
 
 Keep the image, its JSON manifest and SHA-256 file together. [Installation](installation.md)
 
+## Prepare a dev or stable release
+
+Use the running Alpine aarch64 builder with signed APKs in `.alcard-local/packages/{alcard,alcairn}/aarch64`. In addition to the image prerequisites it needs the pinned `apk-ostree` and `apk-ostree-oci` packages, skopeo and zstd. Make the checkout visible at the same absolute path inside the builder. The commands below are independent examples. The second argument identifies the most recently published bundle for that board, including its factory reserve and channel history. Choose the next unused version for the channel.
+
+```sh
+bash build.sh release-dev 3.25.0-rc8 3.25.0-rc7 v5
+bash build.sh release-dev 3.25.0-rc8 3.25.0-rc7 v5-lite
+bash build.sh release-stable 3.25.0-r2 3.25.0-rc7 v5
+```
+
+Both boards use the existing release signer at `.alcard-local/keys/release.key`. Set `ALCARD_ATOMIC_SIGNING_KEY` to an absolute builder path to use an existing key elsewhere. Its Ed25519 public key must match the release key shipped on the cards. Keep the keys directory private (0700) and the private key at 0600. APK signing continues to use the existing abuild configuration. The SSH upload identity can be kept in the same private directory as `upload_ed25519`.
+
+The release builder uses the local signed Alpine mirror at `.alcard-local/mirrors/alpine/v<series>/` when present. An explicit `ALCARD_ALPINE_REPOSITORY_BASE` takes precedence.
+
+Each command creates the permanent directories it needs and finishes a bundle under `.alcard-local/releases/<profile>/<version>/`. Its `assets/` contains the compressed factory image, checksums, image identity and a release manifest with GHCR digests and signed channel commits, `factory/` holds the verified factory archive and `history/` the signed update repository. The `oci/` layout carries the version and the eligible channel tags. An RC prepares `dev`. A stable release prepares its Alpine series and advances `stable` when eligible. Each channel carries its own signed commit. `manifest.json` records the version-tagged OCI manifest for the next build.
+
+Concurrent preparations for one board are serialized. A failed preparation can be retried and a completed version is protected from replacement. Preparing the bundle is local. Uploading release assets, serving the signed history and publishing the OCI tags are separate operations. Keep the last published bundle available when starting the next release.
+
 ## Build environment
 
 The host needs Git, Bash, Python 3, rootless Podman and Distrobox. The static audit runs Python directly on the host; use Python 3.11+ to cover the repository's Python tools as well. On an x86-64 host, ARM64 QEMU user-mode/binfmt must already work. No build script installs host packages, creates the Distrobox or writes a physical SD card.

@@ -8,9 +8,11 @@ BOX_NAME="${ALCARD_BUILD_BOX:-alcard-arm64}"
 
 usage() {
   cat <<'HELP'
-Usage: ./build.sh <command> [release]
+Usage: ./build.sh <command> [arguments]
 
 Commands:
+  release-dev VERSION PREVIOUS [v5|v5-lite]     Prepare a signed rcN from built APKs
+  release-stable VERSION PREVIOUS [v5|v5-lite]  Prepare a signed rN from built APKs
   all-v5            Rebuild v5 APKs and build the verified Atomic card
   audit             Static check of scripts, APKBUILD and full-image package graph
   doctor            Check ARM64 Distrobox/kernel-module build environment
@@ -64,6 +66,14 @@ Use the -v5-lite suffix for the corresponding Lite compose, image and all comman
 Sources, intermediate files and APK outputs remain in .alcard-local/.
 HELP
 }
+
+case ${1:-} in
+  release-dev|release-stable)
+    worker="$PROJECT_ROOT/scripts/prepare-$1.sh"
+    shift
+    exec bash "$worker" "$@"
+    ;;
+esac
 
 if [[ ( ${1:-} == image-verify-v5 || ${1:-} == image-verify-v5-lite ) && $# -eq 2 ]]; then
   exec bash "$PROJECT_ROOT/scripts/verify-image-zero.sh" "$2" "${1#image-verify-}"

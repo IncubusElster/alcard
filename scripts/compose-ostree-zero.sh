@@ -21,6 +21,11 @@ base_version=$(cat "$tree/etc/alpine-release")
 [[ "$base_version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
 active_version="$base_version-$ALCARD_ACTIVE_RELEASE"
 reserve_version="$base_version-$ALCARD_RESERVE_RELEASE"
+if [[ -n ${ALCARD_RELEASE_STAGE:-} ]]; then
+    [[ "$active_version" == "$ALCARD_RELEASE_VERSION" ]]
+    reserve_version=$ALCARD_PREVIOUS_VERSION
+    [[ "$active_version" != "$reserve_version" ]]
+fi
 active_ref=alcard/$profile/0
 reserve_ref=alcard/$profile/1
 mkdir "$output"
