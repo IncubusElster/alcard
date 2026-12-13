@@ -108,11 +108,13 @@ NetworkManager owns Wi-Fi/Ethernet connections, DHCP, saved profiles and network
 
 The Network page lists saved profiles, Wi-Fi power when a Wi-Fi device exists, and Ethernet/Wi-Fi interfaces. An interface page can activate or disconnect it and shows available GENERAL/IP4/IP6 details. Nearby Wi-Fi entries show SSID, signal and security; identical SSIDs are deduplicated. Unsupported/hidden empty SSIDs are not fabricated into selectable networks. An active scan denied by policy can fall back to NetworkManager's available AP cache.
 
-For a protected network with already sufficient permissions, the TUI collects a masked password. An operation-local D-Bus secret agent supplies it only to the expected NetworkManager owner and selected connection. Existing compatible profiles are retained; a new connection uses NetworkManager's profile creation path. If elevated permissions are needed, the row confirms the operation and lets the terminal authorization/nmcli prompt obtain the required input. Account and Wi-Fi passwords are not placed in command arguments. Failure is reported; successful activation is not an Internet-connectivity test.
+For WPA/WPA2/WPA3 Personal and WEP, both Settings frontends open a masked Wi-Fi password field. Enter submits and Esc cancels. Open and Enhanced Open (OWE) networks only need confirmation. Enterprise networks require an existing compatible profile. When a password is supplied, a new activation excludes open access points with the same SSID.
+
+A temporary D-Bus agent supplies the password only to the expected NetworkManager owner for this connection. Passwords stay out of command arguments. Settings reuses compatible saved profiles and restricts new ones to the current user through [NetworkManager connection permissions](https://networkmanager.dev/docs/api/latest/settings-connection.html). These profiles require an active login. Hello runs as root before login and creates system profiles. Editing or forgetting a shared profile can still require administrator authentication. Activation does not check Internet access.
 
 The cancellable client tracks the exact `ActiveConnection` returned by its activation request and the unique service owner. Cancellation or timeout revokes its pending secret and requests deactivation of that object; it never disconnects by interface or saved-profile UUID. An already connected matching network is left active. A delayed reply can be cleaned up by a bounded background operation. If NetworkManager has not returned the handle or acknowledged cleanup, the caller receives an explicit unconfirmed-cancellation result rather than a guarantee that the connection stopped. A restarted daemon or a different connection is not a substitute cancellation target.
 
-Starting a new activation may replace the previous connection; cancellation does not restore it. This ownership mechanism applies to shared `network::connect_until` callers, including Hello and the ordinary authorized asynchronous Wi-Fi operation. The elevated foreground `nmcli` path continues to use terminal input and its own command lifecycle.
+Starting a new activation may replace the previous connection. Cancellation does not restore it. Hello and both Settings frontends use the same cancellable `network::connect_until` path.
 
 Saved Ethernet/Wi-Fi profiles are selected by UUID. The profile page supports:
 
@@ -127,7 +129,7 @@ The upgrade hook imports only the known single Wi-Fi profile format created by o
 
 ## Bluetooth
 
-Settings uses BlueZ: power, bounded discovery and device actions through `bluetoothctl`, with a dedicated D-Bus agent for pairing. Devices are grouped under **Paired** and **Available**. The detail page offers Pair for a new device, Connect for a paired offline device and Disconnect for a connected device. Paired devices also offer Forget. Removing a device requires confirmation.
+Settings uses BlueZ: power, bounded discovery and device actions through `bluetoothctl`, with a dedicated D-Bus agent for pairing. Devices are grouped under **Paired** and **Available**. The detail page offers Pair for a new device, Connect for a paired offline device and Disconnect for a connected device. Paired devices also offer Forget. Removing a device requires confirmation. When a code must be typed on the remote device, Settings shows the code and only offers cancellation.
 
 The pairing agent supports PIN, passkey and numeric confirmation, binds requests to the selected device and the unique BlueZ service owner, and unregisters when finished. Daemon `Cancel` closes the outstanding prompt and resolves its pending callback; `Release` also ends the registered session. User cancellation requests `CancelPairing`; it does not claim to revoke an already completed pairing. Pairing and connection are distinct operations. A missing controller/service or denied permission is an unavailable result. Physical Bluetooth interoperability is still an acceptance item.
 
@@ -147,7 +149,7 @@ Sound uses the current user's PipeWire/WirePlumber service. It lists Audio/Sink 
 
 Appearance and Shell policy settings are stored in `$XDG_CONFIG_HOME/alcard/shell.toml`, normally `~/.config/alcard/shell.toml`. Saving uses a per-file lock, validates the whole candidate, writes a private temporary file, then atomically replaces the target and syncs the directory. An invalid existing configuration is reported rather than overwritten as if it were valid. Successful writes request SIGHUP only for matching `/usr/bin/alcard-shell` processes owned by the caller, with pidfds protecting against PID reuse.
 
-System mutations use the root-only `alcard-setupd --setting KEY VALUE` allowlist. This path cannot perform firstboot account provisioning. The TUI temporarily leaves alternate-screen/raw mode for doas or su; NetworkManager operations similarly request elevation when its reported permissions require it. Permission to perform an operation is still enforced by the target backend. User-controlled values are separate arguments; the fixed su wrapper preserves argument boundaries.
+System mutations use the root-only `alcard-setupd --setting KEY VALUE` allowlist. This path cannot perform firstboot account provisioning. The TUI temporarily leaves alternate-screen/raw mode for doas or su. For saved profile changes, Settings checks the applicable NetworkManager permission (`settings.modify.own` or `settings.modify.system`). Permission to perform an operation is still enforced by the target backend. User-controlled values are separate arguments; the fixed su wrapper preserves argument boundaries.
 
 Both frontends use the same settings browser and validated operations. Graphical administrator actions request authorization through the session polkit agent. [Security](security.md)
 

@@ -898,7 +898,11 @@ impl Browser {
                     }
                 };
                 frame.render_widget(Paragraph::new(shown).wrap(Wrap { trim: false }), body);
-                "s.edit_nav"
+                if matches!(prompt, pairing::Prompt::Display(_)) {
+                    "s.cancel_nav"
+                } else {
+                    "s.edit_nav"
+                }
             }
             Dialog::Detail(text) => {
                 frame.render_widget(
