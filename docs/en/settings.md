@@ -40,7 +40,7 @@ Each board installs its own `/usr/lib/apk-ostree/target.json`. Hello reads the t
 
 On Atomic, **Flatpak apps** appears in the main Settings menu when the Flatpak client is installed. OpenGalaxy has two game launchers and appears once in this list. Open the app to see its full ref and installation. Each installed branch and installation has its own pair of permission views.
 
-To update apps and runtimes installed for your account, run `flatpak update --user` in the terminal.
+Use **Store → Updates** or run `flatpak update --user` to update applications and runtimes for your account. Manage permissions in Settings.
 
 **Declared permissions** come from the installed app metadata. **Effective permissions** show the sandbox context Flatpak resolves for the current user, including overrides. Each socket, device and filesystem has its own row. D-Bus entries identify the bus, name and policy. Select a row to read a long value. These views are read-only. Portal decisions and access to individual documents are tracked separately.
 

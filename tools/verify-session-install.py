@@ -161,8 +161,9 @@ def main():
         "alcard-shell": {"wireplumber", "pipewire-tools", "networkmanager-cli", "bluez", "dbus", "polkit-elogind"},
         "alcard-files": {"glib", "eudev-libs", "libxkbcommon", "bluez", "bluez-libs", "bluez-obexd", "udisks2",
                          "gvfs", "gvfs-mtp", "gvfs-fuse", "fuse3", "libmtp-udev"},
+        "alcard-store": {"flatpak", "flatpak-libs", "curl", "glib", "libxkbcommon", "eudev-libs"},
         "alcard-settings-gui": {"eudev-libs", "libxkbcommon"},
-        "alcard-desktop-shell": {"alcard-files", "xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock", "pipewire-spa-bluez"},
+        "alcard-desktop-shell": {"alcard-files", "alcard-store", "xdg-desktop-portal", "xdg-document-portal", "kanshi", "pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa", "flock", "pipewire-spa-bluez"},
     }.items():
         declared = {re.split(r"[<>=~]", dep, maxsplit=1)[0] for dep in dependencies.get(owner, [])}
         ensure(required <= declared, f"Installed {owner} misses runtime dependencies: {sorted(required - declared)}")
@@ -316,7 +317,7 @@ def main():
                    for path in icon_paths()})
     assets.update(radio_assets)
     libexec = ("alcard-radio-helper", "alcard-filechooser", "opp-channel")
-    for name in ("alcard-shell", "alcard-files", "alcard-camera", *libexec, "alcard-polkit-agent", "alcard-lock", *audio_helpers):
+    for name in ("alcard-shell", "alcard-files", "alcard-store", "alcard-camera", *libexec, "alcard-polkit-agent", "alcard-lock", *audio_helpers):
         if name == "pipewire-pulse":
             # Upstream 1.6 installs this alias; Alpine moves the link to
             # pipewire-pulse while its target remains owned by pipewire.

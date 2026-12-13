@@ -162,7 +162,11 @@ Open **Files** from Applications. Both panels start in your home directory. Each
 
 Press **4** to open, **5** for actions, **6** to share or to paste after copying or cutting, **7** to search and **8** to go back. Tab or controller Y also opens search. The list filters as you type. Enter accepts the filter and Esc restores the previous selection. Going back from the filesystem root closes Files.
 
-Use the context menu to create a folder, rename, select multiple items, copy, move, view properties or delete. Trash supports restoration. Permanent deletion asks for confirmation. Files opens documents using their desktop MIME handler. Opening a local `.flatpak`, `.flatpakref` or `.flatpakrepo` asks for confirmation and passes the file to `alcard-store.desktop` when installed. Until the Store is available, Files shows a message and preserves your place.
+Use the context menu to create a folder, rename, select multiple items, copy, move, view properties or delete. Trash supports restoration. Permanent deletion asks for confirmation. Files opens documents using their desktop MIME handler. Opening a local `.flatpak`, `.flatpakref` or `.flatpakrepo` asks for confirmation and passes the file to `alcard-store.desktop` when installed. If the Store is missing, Files shows a message and preserves your place.
+
+The Store manages Flatpaks for the current user. Switch between Catalog, Installed, Updates and Settings with Left/Right or Z/C. Select with Up/Down or F/X. Press **4** for the main action, **5** for details, **7** for live search and **8** to go back or exit. Review the source, download size, runtimes and requested access before confirming. Removing an app keeps its data.
+
+Store Settings can add Flathub or an HTTPS link to a `.flatpakrepo` with a GPG key. Remove unused runtimes there before removing a source they still use. A local bundle needs temporary disk space for a private copy and may need a network connection for missing runtimes. Only open files you trust.
 
 ### Places, USB drives and Android
 

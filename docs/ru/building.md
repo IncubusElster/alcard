@@ -88,10 +88,12 @@ podman exec --user 0 alcard-arm64 apk add \
   bc perl bison flex openssl-dev elfutils-dev \
   "linux-rpi=$ALCARD_KERNEL_VERSION" "linux-rpi-dev=$ALCARD_KERNEL_VERSION" \
   cargo rust rustfmt rust-clippy pkgconf \
-  libxkbcommon-dev eudev-dev bluez-dev gst-plugins-base-dev gstreamer-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
+  libxkbcommon-dev eudev-dev bluez-dev flatpak-dev gst-plugins-base-dev gstreamer-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
   python3-dev py3-setuptools py3-fonttools py3-pillow kbd \
   dosfstools e2fsprogs e2fsprogs-extra mtools mkinitfs cpio
 ```
+
+В подготовленном сборщике команда `bash build.sh store-apk` собирает только Магазин. В локальное зеркало пакетов для образа включите `flatpak-libs`.
 
 Используйте согласованные репозитории `v3.25/main` и `v3.25/community`. Не добавляйте `edge` в это сборочное окружение. Если закреплённые пакеты ядра исчезли с зеркала, восстановите соответствующий доверенный снимок пакетов либо подготовьте согласованное обновление BSP; замена только версии заголовков не исправляет проблему.
 

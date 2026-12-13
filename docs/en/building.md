@@ -88,10 +88,12 @@ podman exec --user 0 alcard-arm64 apk add \
   bc perl bison flex openssl-dev elfutils-dev \
   "linux-rpi=$ALCARD_KERNEL_VERSION" "linux-rpi-dev=$ALCARD_KERNEL_VERSION" \
   cargo rust rustfmt rust-clippy pkgconf \
-  libxkbcommon-dev eudev-dev bluez-dev gst-plugins-base-dev gstreamer-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
+  libxkbcommon-dev eudev-dev bluez-dev flatpak-dev gst-plugins-base-dev gstreamer-dev wayland-dev glib-dev polkit-elogind-dev linux-pam-dev \
   python3-dev py3-setuptools py3-fonttools py3-pillow kbd \
   dosfstools e2fsprogs e2fsprogs-extra mtools mkinitfs cpio
 ```
+
+Run `bash build.sh store-apk` in the prepared builder to build just the Store. Include `flatpak-libs` in an offline runtime mirror.
 
 Use the matching `v3.25/main` and `v3.25/community` repositories. Do not mix `edge` into this build environment. If the pinned kernel packages have disappeared from a mirror, restore the matching trusted package snapshot or prepare a coordinated BSP update; changing only the header version is not a repair.
 

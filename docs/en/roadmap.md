@@ -23,9 +23,9 @@ The [testing guide](testing.md) keeps the regression procedures for ROOT growth 
 
 ## Desktop integrations with external dependencies
 
-Verify Files on the standard v5 with its built-in keyboard. When the Flatpak Store is available, verify opening a local bundle from Files, installing OpenGalaxy from the project server and returning to the original panel. For Bluetooth, send a file and a ZIP folder to a real OPP receiver, then check refusal, retry and cancellation.
+Verify Files on the standard v5 with its built-in keyboard. With the Store APK installed, verify opening a local bundle from Files, installing OpenGalaxy from the project server and returning to the original panel. For Bluetooth, send a file and a ZIP folder to a real OPP receiver, then check refusal, retry and cancellation.
 
-Exercise the file chooser on the handheld with OpenGalaxy once the game calls the portal. Add AppChooser or wlroots capture when an application needs them. Revisit Flatpak updates in Settings when designing the application store. [Desktop](desktop.md)
+Exercise the file chooser on the handheld with OpenGalaxy once the game calls the portal. Add AppChooser or wlroots capture when an application needs them. Check application and runtime updates in the Store, including cancellation and removal of unused runtimes. [Desktop](desktop.md)
 
 On standard v5 verify the Places drawer, persistent favorites, USB drive hotplug and safe removal, and bidirectional Android MTP copies over a host connection. [Test procedure](testing.md)
 

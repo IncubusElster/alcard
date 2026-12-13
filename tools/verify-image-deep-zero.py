@@ -758,6 +758,13 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
                 continue
             ensure(f"P:{name}\nV:{versions[name]}\n" in installed,
                    "Wrong installed Atomic package: " + name)
+        if row["role"] == "0" and "alcard-store" in versions:
+            fs.stat(target + "/usr/bin/alcard-store")
+            store = fs.text(target + "/usr/share/applications/alcard-store.desktop")
+            ensure("Exec=alcard-store %f" in store.splitlines(), "Missing Store file handler")
+            for mime in ("application/vnd.flatpak", "application/vnd.flatpak.ref", "application/vnd.flatpak.repo"):
+                ensure(mime + ";" in store, "Store MIME type missing: " + mime)
+            ensure("P:flatpak-libs\n" in installed, "Store needs libflatpak")
         if "P:alcard-files\n" in installed:
             if row["role"] == "0":
                 for component in (

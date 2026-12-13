@@ -48,7 +48,9 @@ rm -f "$lock"
 
 ## Independent APK repository
 
-The [alcairn-aports revision](../../packaging/alcairn-aports.rev) pins the application, desktop session, key and deployment recipes. Set `ALCAIRN_SOURCE_DIR` inside the builder to the directory containing the project repositories (default: siblings of Alcard). Use the names `alcairn-aports`, `alcard-session`, `alcairn-libs`, `alcard-settings`, `alcard-files`, `alcard-camera`, `alcard-shell`, `alcard-lock`, `alcard-polkit-agent` and `apk-ostree`. A worker opens only the repositories needed for the selected package. It exports the pinned Git objects into a fresh directory, compares recipe metadata with the lock, verifies source SHA-512 and the library gitlink, then invokes abuild. For a separate recipe checkout set `ALCARD_APORTS_SOURCE`. To fetch missing commits from Git, set `ALCAIRN_GIT_BASE` to the parent URL serving `<name>.git`. Manual acceptance uses the GitHub repository owner by default or the repository variable of the same name. The pinned commits must be available there.
+The [alcairn-aports revision](../../packaging/alcairn-aports.rev) pins the application, desktop session, key and deployment recipes. Set `ALCAIRN_SOURCE_DIR` inside the builder to the directory containing the project repositories (default: siblings of Alcard). Use the names `alcairn-aports`, `alcard-session`, `alcairn-libs`, `alcard-settings`, `alcard-files`, `alcard-store`, `alcard-camera`, `alcard-shell`, `alcard-lock`, `alcard-polkit-agent` and `apk-ostree`. A worker opens only the repositories needed for the selected package. It exports the pinned Git objects into a fresh directory, compares recipe metadata with the lock, verifies source SHA-512 and the library gitlink, then invokes abuild. For a separate recipe checkout set `ALCARD_APORTS_SOURCE`. To fetch missing commits from Git, set `ALCAIRN_GIT_BASE` to the parent URL serving `<name>.git`. Manual acceptance uses the GitHub repository owner by default or the repository variable of the same name. The pinned commits must be available there.
+
+For the planned OpenGalaxy remote, publish the signed aarch64 app and AppStream catalog over HTTPS. Bundle extra libraries in the app. Use a compatible shared runtime from Flathub and set `RuntimeRepo` in the `.flatpakref` to the Flathub repository descriptor. A fully independent deployment must supply the runtime and required extensions as well. The APK recipe builds the Store client only.
 
 The workers sign common APKs in `.alcard-local/packages/alcairn/aarch64` and board integration APKs in `.alcard-local/packages/alcard/aarch64`. Both indexes are used by the image builder, installed-session verifier and CI guests. Set `ALCARD_APORTS_REPO` to the absolute path inside the builder to use an alternate signed Alcairn repository (the parent of `aarch64`).
 
@@ -86,6 +88,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-fonts-gui` | Regular/Bold TTF fonts for applications such as Foot |
 | `alcard-hello` | Ratatui Settings/Hello, setup backend, firstboot/login entry points, shared radio service configuration |
 | `alcard-files` | Two-panel Wayland file manager, desktop entry and Bluetooth Object Push via D-Bus activation of `bluez-obexd`. The unprivileged `opp-channel` helper uses `bluez-libs` to discover the RFCOMM channel. USB volumes via UDisks2 and MTP via GVfs, FUSE and libmtp udev rules |
+| `alcard-store` | Wayland Store for per-user Flatpak installations, local packages and remote management via libflatpak |
 | `alcard-settings-gui` | Wayland Settings window launched from Shell |
 | `alcard-shell` | Shell and restricted radio helper |
 | `alcard-polkit-agent` | Graphical authentication agent |

@@ -40,6 +40,7 @@ Commands:
   shell-apk-check   Check native Shell, agent, locker and session APK prerequisites
   meshterm-apk      Build the Cardputer Zero MeshTerm APK
   files-apk         Build the standalone file manager APK
+  store-apk         Build the standalone Flatpak Store APK
   camera-apk        Build the standalone camera APK
   shell-apks        Build signed Shell, GUI Settings, Files, camera, agent, locker and session APKs
   shell-install-verify Install signed session APKs in a disposable Alpine rootfs
@@ -110,6 +111,7 @@ case "$1" in
   shell-apk-check)  worker='build-shell-apk.sh'; stage='check'; profile='all' ;;
   meshterm-apk)     worker='build-meshterm.sh'; stage='build' ;;
   files-apk)        worker='build-shell-apk.sh'; stage='build'; profile='files' ;;
+  store-apk)        worker='build-shell-apk.sh'; stage='build'; profile='store' ;;
   camera-apk)       worker='build-shell-apk.sh'; stage='build'; profile='camera' ;;
   shell-apks)       worker='build-shell-apk.sh'; stage='build'; profile='all' ;;
   shell-install-verify) worker='verify-session-install.sh'; stage='install' ;;
