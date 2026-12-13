@@ -482,3 +482,22 @@ printf '%s|%s|%s|%s' "$LANG" "$LC_MESSAGES" "$LANGUAGE" "${LC_ALL-unset}" > obse
         );
     }
 }
+
+#[test]
+fn menu_keeps_foot_and_custom_shortcuts_but_skips_its_service_launchers() {
+    let t = Tmp::new();
+    for (id, name, cmd) in [
+        ("foot.desktop", "Foot", "foot"),
+        ("footclient.desktop", "Foot Client", "footclient"),
+        ("foot-server.desktop", "Foot Server", "foot --server"),
+        ("custom.desktop", "Foot Client", "footclient"),
+    ] {
+        t.add(
+            id,
+            &format!("[Desktop Entry]\nType=Application\nName={name}\nExec={cmd}\n"),
+        );
+    }
+    let apps = discover_in(std::slice::from_ref(&t.0), Locale::Ru, &["ALCARD".into()]);
+    let ids: Vec<_> = apps.iter().map(|app| app.id.as_str()).collect();
+    assert_eq!(ids, ["foot.desktop", "custom.desktop"]);
+}

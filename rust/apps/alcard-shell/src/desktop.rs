@@ -466,6 +466,10 @@ fn parse_app(
     locale: Locale,
     desktops: &[String],
 ) -> Option<DesktopApp> {
+    // Foot ships two service launchers alongside the standalone terminal.
+    if matches!(id.as_str(), "footclient.desktop" | "foot-server.desktop") {
+        return None;
+    }
     let m = main_group(text);
     if m.get("Type").is_none_or(|s| s != "Application")
         || is_true(m.get("Hidden"))
