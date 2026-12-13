@@ -30,7 +30,6 @@
         <query identifier="meshterm" />
         <query identifier="alcard-settings" />
         <query identifier="alcard-files" />
-        <query identifier="alcard-store" />
         <else>
           <action name="MoveToOutput" output="HDMI-A-1" />
           <action name="If">
@@ -51,11 +50,18 @@
         </then>
       </action>
     </windowRule>
-    <windowRule identifier="alcard-files" serverDecoration="no">
-      <action name="MoveToOutput" output="SPI-1" />
-      <action name="Maximize" />
+    <windowRule identifier="alcard-store">
+      <action name="If">
+        <query monitor="HDMI-A-1" />
+        <then>
+          <action name="UnMaximize" />
+          <action name="ResizeTo" width="960" height="540" />
+          <action name="FitToOutput" />
+          <action name="AutoPlace" policy="center" />
+        </then>
+      </action>
     </windowRule>
-    <windowRule identifier="alcard-store" serverDecoration="no">
+    <windowRule identifier="alcard-files" serverDecoration="no">
       <action name="MoveToOutput" output="SPI-1" />
       <action name="Maximize" />
     </windowRule>

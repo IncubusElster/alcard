@@ -164,9 +164,11 @@ Press **4** to open, **5** for actions, **6** to share or to paste after copying
 
 Use the context menu to create a folder, rename, select multiple items, copy, move, view properties or delete. Trash supports restoration. Permanent deletion asks for confirmation. Files opens documents using their desktop MIME handler. Opening a local `.flatpak`, `.flatpakref` or `.flatpakrepo` asks for confirmation and passes the file to `alcard-store.desktop` when installed. If the Store is missing, Files shows a message and preserves your place.
 
-The Store manages Flatpaks for the current user. Switch between Catalog, Installed, Updates and Settings with Left/Right or Z/C. Select with Up/Down or F/X. Press **4** for the main action, **5** for details, **7** for live search and **8** to go back or exit. Review the source, download size, runtimes and requested access before confirming. Removing an app keeps its data.
+The Store manages Flatpaks for the current user. Switch between Catalog, Installed, Updates and Settings with Left/Right or Z/C. Select with Up/Down or F/X. Press **4** for the main action, **5** for details, **6** for the Catalog display filter, **7** for live search and **8** to go back or exit. Review the source, download size, runtimes and requested access before confirming. Removing an app keeps its data.
 
-Store Settings can add Flathub or an HTTPS link to a `.flatpakrepo` with a GPG key. Remove unused runtimes there before removing a source they still use. A local bundle needs temporary disk space for a private copy and may need a network connection for missing runtimes. Only open files you trust.
+On first launch the Store offers Alcairn and Flathub with the public keys in the bundled repository descriptors. Accept or decline once. Manage sources individually under Settings afterwards. The Cardputer source group selects one repository, initially Alcairn. External display lists apps from the remaining repositories. This grouping makes no hardware compatibility claim. Changing monitors leaves the saved filter alone. Both choices are stored under `$XDG_CONFIG_HOME/alcard-store` (default `~/.config/alcard-store`).
+
+The Store follows ordinary window routing on HDMI. Its initial desktop window is 960×540 when space permits. Resizing adapts the row count and the pixel scale. Store Settings can add Alcairn, Flathub or an HTTPS link to a `.flatpakrepo` with a GPG key. Remove unused runtimes there before removing a source they still use. A local bundle needs temporary disk space for a private copy and may need a network connection for missing runtimes. Only open files you trust.
 
 ### Places, USB drives and Android
 
