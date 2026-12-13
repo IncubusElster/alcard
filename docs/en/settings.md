@@ -2,9 +2,9 @@
 
 **Language:** English · [Русский](../ru/settings.md)
 
-> Scope: current source tree · Updated: 2026-12-10
+> Scope: current source tree · Updated: 2026-12-13
 
-Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. The application uses the Shell theme, pixel font and selection highlight. Enter/4 opens a row, F/X moves the selection, Tab/6 refreshes a list and Escape returns to the previous page. The home page starts with its settings list. Inside a section the header shows its path, such as **Language & keyboard / System language**.
+Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. The application uses the Shell theme, pixel font and selection highlight. Enter/4 opens a row, F/X moves the selection and Escape returns to the previous page. Graphical lists leave the third softkey empty. They load on entry and reload after changes. Reopen a page to read external changes. Tab opens the filter in the time zone picker. The home page starts with its settings list. Inside a section the header shows its path, such as **Language & keyboard / System language**.
 
 ```sh
 alcard-settings
@@ -54,9 +54,9 @@ Changes are saved immediately for the current user and app ID, across its instal
 
 | Context | Keys | Result |
 | --- | --- | --- |
-| List | Up/Down or Tab | Select a row |
+| List | Up/Down, or Tab in the terminal | Select a row |
 | List | Enter/4; Space/5 also activates the selected row | Open, edit, choose or perform the row's action |
-| List | 6 | Refresh the current page |
+| Terminal list | 6 | Refresh the current page |
 | List | Esc/8, Backspace or Shift+Tab | Return; exit from the top level |
 | Text/password field | Ordinary characters, digits 4–8 and Space | Enter text, not softkey actions |
 | Text/password field | Backspace | Delete the last character |
