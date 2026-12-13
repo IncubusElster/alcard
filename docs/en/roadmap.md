@@ -27,6 +27,12 @@ Verify Files on the standard v5 with its built-in keyboard. When the Flatpak Sto
 
 Exercise the file chooser on the handheld with OpenGalaxy once the game calls the portal. Add AppChooser or wlroots capture when an application needs them. Revisit Flatpak updates in Settings when designing the application store. [Desktop](desktop.md)
 
+On standard v5 verify the Places drawer, persistent favorites, USB drive hotplug and safe removal, and bidirectional Android MTP copies over a host connection. [Test procedure](testing.md)
+
+## USB Gadget on Cardputer Zero
+
+Plan the reverse direction separately. In Slave mode on USB-C2 expose a dedicated exchange image to a computer or phone with explicit user consent. Never export the running system card or a filesystem mounted locally for writing. Verify exclusive access, safe eject, cable removal and return to Host mode on standard v5.
+
 ## Future Alcairn images for Retroid Pocket Nova and PC
 
 The following targets are agreed for a later development phase. Each target still needs an installable image and verification on its own hardware.

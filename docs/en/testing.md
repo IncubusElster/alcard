@@ -316,6 +316,10 @@ On a standard v5 with the installed packages, confirm the recipient address, com
 
 Open/protected Wi-Fi, wrong credentials, the actual adapter's saved-profile reconnect behavior, RF conditions and physical Bluetooth interoperability remain separate acceptance work. An Ethernet DHCP result is evidence for Ethernet and the exercised Settings path. It is not Wi-Fi authentication evidence. Physical adapters and platform behavior require the intended device or a separately identified radio-capable test platform.
 
+## Files and removable media
+
+Run `cargo test --locked -- --include-ignored` in the pinned Files checkout. The GIO round trip uses local test directories. Check the installed desktop's D-Bus activation files, GVfs monitors, FUSE helper and libmtp rules. On standard v5 add, rename and reorder two favorites, restart Files and check persistence. Insert a disposable USB drive, open it in both panels, check properties, copy a file, close open files and unmount. Verify that both panels return home and the system card never appears as removable. Connect an unlocked Android phone in MTP mode, copy a folder both ways, compare checksums and test a duplicate name and cancellation. Record physical results separately.
+
 ## Console and profile switching on the finished image
 
 Run the Atomic v5 image probe in a disposable QEMU environment with Python, qemu-system-aarch64, fdtput, debugfs and mtools. Allow space for a partition copy and a sparse 16 GiB virtual card. It checks interrupted Hello, retry, the first Shell frame, reserve boot and pinned FAT recovery with the same home directory.

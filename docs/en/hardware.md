@@ -41,6 +41,10 @@ On Cardputer Zero the low-battery timer requests an orderly Linux shutdown throu
 
 The power-switch node does not use the optional LCD-reset GPIO as a power latch. The LCD remains on the upstream DRM driver and the existing verified initialization bytes. Battery profile changes are described with the module policy below.
 
+## Connecting storage to Cardputer Zero
+
+Select **Host** (right/down) and use USB-C1 or USB-A with a data cable. Unlock the Android phone, choose **File transfer / MTP** in its USB notification and allow access. In Files open Places and refresh with **7**. If no device appears, check the port, cable and role, then compare `lsusb` with `gio mount -li` in the same graphical session. A phone in MTP mode does not create a block partition. USB-C2 in Slave mode is a separate direction. Alcard does not currently export a USB disk. [M5Stack USB routing](https://docs.m5stack.com/en/compute/cardputerzero/usage) · [Android USB transfer](https://support.google.com/android/answer/9064445)
+
 ## Complete device/provider matrix
 
 | Device or function | Selected implementation | Device acceptance |

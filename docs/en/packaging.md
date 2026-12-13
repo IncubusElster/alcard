@@ -85,7 +85,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-fonts-console` | Regular/Bold PSF2 console fonts |
 | `alcard-fonts-gui` | Regular/Bold TTF fonts for applications such as Foot |
 | `alcard-hello` | Ratatui Settings/Hello, setup backend, firstboot/login entry points, shared radio service configuration |
-| `alcard-files` | Two-panel Wayland file manager, desktop entry and Bluetooth Object Push via D-Bus activation of `bluez-obexd` |
+| `alcard-files` | Two-panel Wayland file manager, desktop entry and Bluetooth Object Push via D-Bus activation of `bluez-obexd`. USB volumes via UDisks2 and MTP via GVfs, FUSE and libmtp udev rules |
 | `alcard-settings-gui` | Wayland Settings window launched from Shell |
 | `alcard-shell` | Shell and restricted radio helper |
 | `alcard-polkit-agent` | Graphical authentication agent |

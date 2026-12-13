@@ -164,6 +164,14 @@ Press **4** to open, **5** for actions, **6** to share or to paste after copying
 
 Use the context menu to create a folder, rename, select multiple items, copy, move, view properties or delete. Trash supports restoration. Permanent deletion asks for confirmation. Files opens documents using their desktop MIME handler. Opening a local `.flatpak`, `.flatpakref` or `.flatpakrepo` asks for confirmation and passes the file to `alcard-store.desktop` when installed. Until the Store is available, Files shows a message and preserves your place.
 
+### Places, USB drives and Android
+
+On Panel 1 press **Left / Z** to slide out Places. Either panel also has **Places** in its actions. Navigate with Up/Down or F/X. Press **Right / C** or **8 / Esc** to close it. The list includes Home, existing XDG folders, Trash, the filesystem root, favorites and detected devices. Add a folder to favorites from its actions. In Places press **5** to change a bookmark label, reorder it, view its path or remove the bookmark. Local favorites share the GTK 3 bookmarks file under the XDG configuration directory.
+
+**4** opens a device, connecting it first if needed. **5** shows actions including properties, available space when reported and safe ejection where supported. Confirm ejection for the whole drive. **6** mounts or unmounts the selected volume, **7** refreshes. Close open files before retrying a busy drive. Unmounting or unplugging a device sends affected panels home and clears clipboard selections referring to it.
+
+Follow the [USB host instructions](hardware.md). Open the MTP device and its internal storage, then use Copy in one panel and Paste in the other. Files supports copying files and folders in either direction. To protect originals, MTP offers Skip and Keep both on conflicts and disables Cut and Replace. An interrupted upload may leave a partial item. Verify the destination before removing the original.
+
 ### Share via Bluetooth
 
 Select a file or mark several entries, then choose **Share → Bluetooth** with **6** or controller Share. When Paste occupies that key, use the actions menu (**5**, or **4** in selection mode). Files can turn Bluetooth on with your confirmation. Paired devices appear above available ones. Press **7**, Tab or controller Y to search again, **5** for details and **4** to select or pair. Check the name, address, attachments and total size before sending. The receiver must support Bluetooth Object Push (OPP) and may ask you to accept each file.

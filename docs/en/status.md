@@ -12,6 +12,8 @@ Previously verified images. Fresh standard v5 Classic and Atomic images use Alpi
 
 The Shell session includes the standalone Files application. Source tests exercise panel search, conflict handling, recursive copies, Trash restoration and the Flatpak confirmation step. Acceptance on the built-in v5 keyboard and integration with the future Store are open. [Desktop](desktop.md) Source tests cover outgoing Bluetooth transfers and temporary ZIP batches with simulated BlueZ and OBEX peers. Installed-package and physical transfer acceptance remain open.
 
+Files includes a Places drawer, GTK bookmarks, removable storage and Android MTP. Source checks cover bookmarks, removal from both panels, filtering of system devices and GIO copies using local directories. Physical USB and MTP acceptance on standard v5 is pending. USB Gadget remains planned.
+
 ## Implemented capabilities
 
 Installed-package and VM passes in the table refer to the historical baseline identified below. They do not automatically apply to the current kernel/BSP or rebuilt images.

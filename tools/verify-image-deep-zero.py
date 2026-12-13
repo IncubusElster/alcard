@@ -759,6 +759,16 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
             ensure(f"P:{name}\nV:{versions[name]}\n" in installed,
                    "Wrong installed Atomic package: " + name)
         if "P:alcard-files\n" in installed:
+            if row["role"] == "0":
+                for component in (
+                    "bin/fusermount3", "lib/udev/rules.d/69-libmtp.rules", "lib/udev/mtp-probe",
+                    "lib/gio/modules/libgvfsdbus.so", "libexec/gvfs/gvfsd-fuse", "libexec/gvfs/gvfsd-mtp",
+                    "libexec/gvfs/gvfs-mtp-volume-monitor", "libexec/gvfs/gvfs-udisks2-volume-monitor",
+                    "libexec/udisks2/udisksd", "share/dbus-1/system-services/org.freedesktop.UDisks2.service",
+                    "share/dbus-1/services/org.gtk.vfs.MTPVolumeMonitor.service",
+                    "share/dbus-1/services/org.gtk.vfs.UDisks2VolumeMonitor.service",
+                ):
+                    fs.stat(target + "/usr/" + component)
             fs.stat(target + "/usr/bin/alcard-files")
             desktop = fs.text(target + "/usr/share/applications/alcard-files.desktop")
             ensure("Exec=alcard-files %f" in desktop.splitlines(), "Invalid Files desktop entry")
