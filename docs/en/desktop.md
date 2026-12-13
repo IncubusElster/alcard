@@ -160,9 +160,17 @@ Source tests, native/headless scenarios and installed-session acceptance verify 
 
 Open **Files** from Applications. Both panels start in your home directory. Each keeps its own location, selection and search. Use Left/Right or Z/C to switch tabs and Up/Down or F/X to move through a list. The third tab controls sorting, hidden files and Trash.
 
-Press **4** to open, **5** for actions, **6** to paste after copying or cutting, **7** to search and **8** to go back. Tab or controller Y also opens search. The list filters as you type. Enter accepts the filter and Esc restores the previous selection. Going back from the filesystem root closes Files.
+Press **4** to open, **5** for actions, **6** to share or to paste after copying or cutting, **7** to search and **8** to go back. Tab or controller Y also opens search. The list filters as you type. Enter accepts the filter and Esc restores the previous selection. Going back from the filesystem root closes Files.
 
 Use the context menu to create a folder, rename, select multiple items, copy, move, view properties or delete. Trash supports restoration. Permanent deletion asks for confirmation. Files opens documents using their desktop MIME handler. Opening a local `.flatpak`, `.flatpakref` or `.flatpakrepo` asks for confirmation and passes the file to `alcard-store.desktop` when installed. Until the Store is available, Files shows a message and preserves your place.
+
+### Share via Bluetooth
+
+Select a file or mark several entries, then choose **Share → Bluetooth** with **6** or controller Share. When Paste occupies that key, use the actions menu (**5**, or **4** in selection mode). Files can turn Bluetooth on with your confirmation. Paired devices appear above available ones. Press **7**, Tab or controller Y to search again, **5** for details and **4** to select or pair. Check the name, address, attachments and total size before sending. The receiver must support Bluetooth Object Push (OPP) and may ask you to accept each file.
+
+Files offers to pack each folder as a temporary ZIP including hidden files. Allow space for the uncompressed contents in the user cache. Links, special files and unsupported names stop preparation. Leave the originals in place until the queue finishes. Cancellation and normal completion remove the temporary archives.
+
+The progress view shows the current file, transferred bytes and estimated speed and time when enough data is available. Press **4** to hide it and **6** or **Bluetooth transfer** in actions to return. After an error, **4** retries the current file and **5** skips it. **8** or Esc cancels the remaining work. Files reports the sent and skipped counts. The receiver keeps completed files. Incoming transfers are outside this workflow.
 
 ## Camera
 

@@ -129,6 +129,8 @@ The upgrade hook imports only the known single Wi-Fi profile format created by o
 
 ## Bluetooth
 
+Settings and [Files](desktop.md) share the BlueZ pairing agent from `alcard-bluetooth`. Start a file transfer in Files.
+
 Settings uses BlueZ: power, bounded discovery and device actions through `bluetoothctl`, with a dedicated D-Bus agent for pairing. Devices are grouped under **Paired** and **Available**. The detail page offers Pair for a new device, Connect for a paired offline device and Disconnect for a connected device. Paired devices also offer Forget. Removing a device requires confirmation. When a code must be typed on the remote device, Settings shows the code and only offers cancellation.
 
 The pairing agent supports PIN, passkey and numeric confirmation, binds requests to the selected device and the unique BlueZ service owner, and unregisters when finished. Daemon `Cancel` closes the outstanding prompt and resolves its pending callback; `Release` also ends the registered session. User cancellation requests `CancelPairing`; it does not claim to revoke an already completed pairing. Pairing and connection are distinct operations. A missing controller/service or denied permission is an unavailable result. Physical Bluetooth interoperability is still an acceptance item.

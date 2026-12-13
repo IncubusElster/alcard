@@ -310,6 +310,10 @@ The persistent Hello guest uses an isolated virtual Ethernet interface and the a
 
 The [private-bus runner](../../scripts/ci/settings-services.py) executes the production client/agent code against simulated NetworkManager and BlueZ peers. The cases check operation ownership, delayed replies, service/device disappearance and Bluetooth prompt/cancel lifecycles without depending on radio hardware. Their result must name the simulated participant. Passing these cases does not prove that real NetworkManager accepts a Wi-Fi password or that a physical Bluetooth device pairs.
 
+For Bluetooth sharing, use the pinned `alcairn-libs` and `alcard-files` checkouts with their submodules. With dbus-daemon and dbus-run-session available, run `cargo test --locked -p alcard-bluetooth -- --include-ignored` and `cargo test --locked -p alcard-share` in the library repository. Run `cargo test --locked -- --include-ignored` in Files. Private peers exercise power, recipient selection, pairing, Object Push completion and cancellation. The Files test checks that nothing is sent before confirmation and that a temporary ZIP disappears after a mixed batch.
+
+On a standard v5 with the installed packages, confirm the recipient address, compare a received file and an extracted folder with the originals and verify that the clipboard survives. Check rejection, retry and cancellation on a real OPP receiver. Verify that hiding and reopening the transfer preserves both panels.
+
 Open/protected Wi-Fi, wrong credentials, the actual adapter's saved-profile reconnect behavior, RF conditions and physical Bluetooth interoperability remain separate acceptance work. An Ethernet DHCP result is evidence for Ethernet and the exercised Settings path. It is not Wi-Fi authentication evidence. Physical adapters and platform behavior require the intended device or a separately identified radio-capable test platform.
 
 ## Console and profile switching on the finished image
