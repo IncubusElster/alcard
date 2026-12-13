@@ -4,7 +4,8 @@ use std::io::{self, BufRead, Read, Write};
 use std::sync::Arc;
 use tiny_skia::Pixmap;
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Settings {
     pub wide: bool,
     pub full: bool,

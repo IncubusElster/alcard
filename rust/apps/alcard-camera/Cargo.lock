@@ -19,8 +19,11 @@ dependencies = [
  "chrono",
  "nix",
  "pkg-config",
+ "serde",
  "smithay-client-toolkit",
+ "tempfile",
  "tiny-skia",
+ "toml",
  "wayland-client",
 ]
 

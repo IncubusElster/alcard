@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/testing.md)
 
-> Scope: current source tree · Updated: 2026-12-10
+> Scope: current source tree · Updated: 2026-12-13
 
 Alcard records what a check actually exercised. Source tests, installed packages, a real login in a VM and a physical device are separate levels of evidence. A green result at one level does not imply success at the next.
 
@@ -129,6 +129,8 @@ The battery fixture runs with `sh tools/test-battery-guard.sh`. It uses syntheti
 ## Camera framing and shutter
 
 Run `cargo test --locked --manifest-path rust/apps/alcard-camera/Cargo.toml --bin alcard-camera` in the graphical build environment. For both sensor sizes and aspect ratios the synthetic test checks the four corners of the 192×144 or 256×144 preview, the packed luma/chroma crop passed to the JPEG encoder and the handling of short frames.
+
+Source tests reopen per-user settings in a temporary directory and check cancellation, malformed input and write failures. On a standard v5, save 16:9 and 8 MP, switch to video with 7, save 1080p and exit. Reopen Camera and check that video preview is idle at 1080p. Cancel an edit to 720p with Esc and reopen to verify 1080p. Switch back to photo and verify 16:9 and 8 MP.
 
 The ISP tests use synthetic GStreamer video sources. They check that different timestamps cannot be paired and that the shutter can still read the selected frame after a contrasting frame and stream shutdown. On a camera-equipped v5 with Camera closed, run the same test binary with `--ignored --exact isp::tests::measure_cardputer_isp_preview --nocapture` and `LIBCAMERA_RPI_CONFIG_FILE=/usr/share/alcard/camera/still.yaml`. This measures preparation in both aspect ratios using the actual ISP pipeline, discarding frames without saving photos. Measure displayed cadence separately.
 

@@ -1,5 +1,5 @@
 {
-  "revision": "a1febb13a65eecc3a1b884ca8ebbad6a94ba5205",
+  "revision": "66838bac67524175b1bbcb162683dd0e9a4a7470",
   "packages": {
     "alcairn-atomic-init": {
       "pkgver": "0.1.0",
@@ -9,7 +9,7 @@
     },
     "alcard-camera": {
       "pkgver": "0.1.0",
-      "pkgrel": "14",
+      "pkgrel": "15",
       "depends": "alsa-utils setpriv xdg-user-dirs pulseaudio-utils libcamera-raspberrypi libcamera-ipa libcamera-gstreamer gstreamer-tools gst-plugins-base gst-plugins-good gst-plugins-bad libxkbcommon",
       "makedepends": "cargo pkgconf libxkbcommon-dev gstreamer-dev gst-plugins-base-dev"
     },

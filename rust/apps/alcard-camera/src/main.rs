@@ -1,6 +1,7 @@
 //! Handheld camera. Media frames and user input meet only on the UI thread.
 mod isp;
 mod media;
+mod preferences;
 mod still;
 mod thumbnails;
 mod ui;
@@ -81,7 +82,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         &qh,
     );
     window.set_app_id("alcard-camera");
-    let (prefs, warning) = ConfigSource::from_environment(Overrides::default()).startup();
+    let source = ConfigSource::from_environment(Overrides::default());
+    let config = source.path().map(|path| path.with_file_name("camera.toml"));
+    let (prefs, warning) = source.startup();
     if let Some(error) = warning {
         eprintln!("Camera preferences: {error}");
     }
@@ -91,7 +94,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     window.commit();
     let shm = Shm::bind(&globals, &qh)?;
     let buffers = Buffers::new(&shm)?;
-    let mut camera = Camera::new(locale, prefs.theme);
+    let mut camera = Camera::new(locale, prefs.theme, config);
     camera.live();
     let mut state = Runtime {
         registry: RegistryState::new(&globals),

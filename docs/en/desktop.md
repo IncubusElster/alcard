@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/desktop.md)
 
-> Scope: current source tree · Updated: 2026-12-10
+> Scope: current source tree · Updated: 2026-12-13
 
 The Graphics session runs `alcard-shell` under labwc. Shell provides four persistent screens: **Home, Recent, Notifications and Menu**. Quick settings, application options and dialogs are subordinate views.
 
@@ -194,7 +194,9 @@ Open Camera (the standalone `alcard-camera` APK) from Applications in Graphics o
 | 7 | Switch between photo and video |
 | 8 | Exit. During recording, confirm to finish and save the MP4 |
 
-In video settings, Z/C or the left/right arrows switch the **Quality** row between 720p and 1080p. Both target 30 fps. In photo settings the first row switches between 4:3 and 16:9. Use F/X or up/down to reach **Resolution**, then Z/C to choose 2 or 8 MP. Press 4 or Enter to apply, or 8 to discard. The choices last until Camera closes.
+In video settings, Z/C or the left/right arrows switch the **Quality** row between 720p and 1080p. Both target 30 fps. In photo settings the first row switches between 4:3 and 16:9. Use F/X or up/down to reach **Resolution**, then Z/C to choose 2 or 8 MP. Press 4 or Enter to save, or 8 or Esc to discard pending changes.
+
+Camera remembers the last photo or video mode as soon as you press 7. It saves the confirmed aspect ratio, photo resolution and video quality in `$XDG_CONFIG_HOME/alcard/camera.toml` (default `~/.config/alcard/camera.toml`). Reopening in video mode starts the viewfinder with recording off. Missing or invalid settings default to photo mode, 4:3, 2 MP and 720p. If saving fails, a warning appears and the choices remain active for this session.
 
 Photos default to 4:3 at 2 MP (1640×1232). This mode requests 20 fps. At 8 MP (3280×2464, 15 fps requested) Camera asks the ISP for a second, 410×308 preview stream. It pairs the outputs by timestamp and retains the large buffer for the shutter. If the paired stream is unavailable or stalls, Camera resumes single-stream preview at the selected photo resolution. Choose 8 MP when detail matters more than preview speed. The 4:3 viewfinder uses the full sensor field. The 16:9 viewfinder shows the same central crop as the JPEG (1632×918 or 3264×1836). The shutter encodes the last preview frame submitted to Wayland in the background.
 
