@@ -85,7 +85,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-fonts-console` | Консольные PSF2 Regular/Bold |
 | `alcard-fonts-gui` | TTF Regular/Bold для приложений, например Foot |
 | `alcard-hello` | Settings/Hello на Ratatui, служба настройки, точки входа первичной настройки и авторизации, общая конфигурация радиослужб |
-| `alcard-files` | Двухпанельный файловый менеджер Wayland, ярлык и отправка по Bluetooth Object Push с запуском `bluez-obexd` через D-Bus. USB-тома через UDisks2 и MTP через GVfs, FUSE и правила udev для libmtp |
+| `alcard-files` | Двухпанельный файловый менеджер Wayland, ярлык и отправка по Bluetooth Object Push с запуском `bluez-obexd` через D-Bus. Непривилегированный помощник `opp-channel` использует `bluez-libs` для поиска канала RFCOMM. USB-тома через UDisks2 и MTP через GVfs, FUSE и правила udev для libmtp |
 | `alcard-settings-gui` | Окно Настроек Wayland, открываемое из Shell |
 | `alcard-shell` | Shell и вспомогательная программа управления радиоустройствами с ограниченными полномочиями |
 | `alcard-polkit-agent` | Графический агент авторизации |

@@ -761,7 +761,7 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
         if "P:alcard-files\n" in installed:
             if row["role"] == "0":
                 for component in (
-                    "bin/fusermount3", "lib/udev/rules.d/69-libmtp.rules", "lib/udev/mtp-probe",
+                    "libexec/alcard/opp-channel", "bin/fusermount3", "lib/udev/rules.d/69-libmtp.rules", "lib/udev/mtp-probe",
                     "lib/gio/modules/libgvfsdbus.so", "libexec/gvfs/gvfsd-fuse", "libexec/gvfs/gvfsd-mtp",
                     "libexec/gvfs/gvfs-mtp-volume-monitor", "libexec/gvfs/gvfs-udisks2-volume-monitor",
                     "libexec/udisks2/udisksd", "share/dbus-1/system-services/org.freedesktop.UDisks2.service",

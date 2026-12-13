@@ -176,6 +176,8 @@ Follow the [USB host instructions](hardware.md). Open the MTP device and its int
 
 Select a file or mark several entries, then choose **Share → Bluetooth** with **6** or controller Share. When Paste occupies that key, use the actions menu (**5**, or **4** in selection mode). Files can turn Bluetooth on with your confirmation. Paired devices appear above available ones. Press **7**, Tab or controller Y to search again, **5** for details and **4** to select or pair. Check the name, address, attachments and total size before sending. The receiver must support Bluetooth Object Push (OPP) and may ask you to accept each file.
 
+After confirmation, Files looks up the recipient's Object Push service and prefers its RFCOMM channel. This can be slower but avoids a connection reset observed with a large ZIP on standard v5. If the channel is unavailable or BlueZ reports that the connection failed, Files leaves transport selection to BlueZ. Once sending begins, retry is manual to avoid duplicates.
+
 Files offers to pack each folder as a temporary ZIP including hidden files. Allow space for the uncompressed contents in the user cache. Links, special files and unsupported names stop preparation. Leave the originals in place until the queue finishes. Cancellation and normal completion remove the temporary archives.
 
 The progress view shows the current file, transferred bytes and estimated speed and time when enough data is available. Press **4** to hide it and **6** or **Bluetooth transfer** in actions to return. After an error, **4** retries the current file and **5** skips it. **8** or Esc cancels the remaining work. Files reports the sent and skipped counts. The receiver keeps completed files. Incoming transfers are outside this workflow.
