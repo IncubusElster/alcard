@@ -202,7 +202,10 @@ class SettingsAcceptance:
     def network(self):
         self.home()
         self.open_row(3, 'home', 'network')
-        self.open_row(1, 'network', 'device')
+        self.key('down')  # Skip both headings and the offline caption.
+        self.ui('network', selected=4)
+        self.key('enter')
+        self.ui('network', dialog='confirm')
         self.key('enter')  # NetworkManager Device.Connect creates the first profile.
         self.authorize()
         created = self.call('readback')
@@ -212,6 +215,20 @@ class SettingsAcceptance:
         assert '192.0.2.100/24' in created['device'].get('IP4.ADDRESS[1]', '')
         assert created['device']['GENERAL.CON-UUID'] == self.uuid
         self.record('ethernet_profile_created_and_dhcp_activated_through_tui', readback=created)
+
+        self.ui('network', selected=0)
+        self.key('down')
+        self.ui('network', selected=2)
+        self.key('disconnect')
+        self.ui('network', dialog='confirm')
+        self.key('escape')
+        self.ui('network', selected=2)
+        self.key('menu')
+        self.ui('actions', selected=1)
+        self.back('network')
+        self.ui('network', selected=2)
+        self.key('info')
+        self.ui('device')
 
         self.profile()
         self.choose_row(8, 'profile')
@@ -284,7 +301,7 @@ class SettingsAcceptance:
         finally:
             self.call('service', action='start', timeout=35)
         self.open_row(3, 'home', 'network')
-        self.open_row(1, 'network', 'device')
+        self.open_row(0, 'network', 'profiles')
         self.record('networkmanager_service_recovery', readback=self.call('readback'))
         self.home()
 

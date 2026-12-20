@@ -53,6 +53,16 @@ class ObserverTests(unittest.TestCase):
                 self.assertEqual((state['page'], state['locale'], state['selected'], state['dialog']),
                                  ('home', 'ru', 1, 'list'))
 
+    def test_network_headers_count_as_rows_and_subpages_have_distinct_titles(self):
+        self.acceptance.screen.feed(self.frame(
+            'Сеть', '  Сохранённые сети\r\n  Текущая сеть\r\n▌ Office · wlan0\r\n  Доступные сети',
+            '4 Проф. 5 Откл. 6 Меню 7 Инфо 8 Назад'))
+        state = self.acceptance.state()
+        self.assertEqual((state['page'], state['selected']), ('network', 2))
+        for title, page in [('Сохранённые сети', 'profiles'), ('Acciones de red', 'actions')]:
+            self.acceptance.screen.feed(self.frame(title, '▌ Office', ''))
+            self.assertEqual(self.acceptance.state()['page'], page)
+
     def test_picker_and_confirmation_use_visible_content(self):
         self.acceptance.screen.feed(self.frame(
             'Idioma y teclado', 'Idioma del sistema\r\n\r\n  Inglés\r\n  Ruso\r\n▌ Español',

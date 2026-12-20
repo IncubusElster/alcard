@@ -1,5 +1,5 @@
 {
-  "revision": "6a26df1afb304603dacc36c64416e2fdd4c5adb9",
+  "revision": "bce4896974443a117f53c0868d8a745a73cb15ad",
   "packages": {
     "alcairn-atomic-init": {
       "pkgver": "0.1.0",
@@ -15,8 +15,8 @@
     },
     "alcard-desktop-shell": {
       "pkgver": "0.1.0",
-      "pkgrel": "62",
-      "depends": "alcard-store=0.1.0-r2 alcard-files=0.1.0-r5 alcard-settings-gui=0.1.0-r8 xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r28 alcard-polkit-agent=0.1.0-r13 alcard-lock=0.1.0-r10 mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-spa-bluez",
+      "pkgrel": "63",
+      "depends": "alcard-store=0.1.0-r2 alcard-files=0.1.0-r5 alcard-settings-gui=0.1.0-r9 xdg-desktop-portal xdg-document-portal flatpak alcard-shell=0.1.0-r28 alcard-polkit-agent=0.1.0-r13 alcard-lock=0.1.0-r10 mesa-dri-gallium mesa-egl mesa-gles foot>=1.27.0 dbus elogind eudev eudev-openrc udev-init-scripts-openrc xkeyboard-config alcard-fonts-gui=0.1.0-r0 greetd greetd-agreety labwc>=0.20.0 kanshi setpriv flock pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-spa-bluez",
       "makedepends": "cargo pkgconf"
     },
     "alcard-files": {
@@ -27,7 +27,7 @@
     },
     "alcard-hello": {
       "pkgver": "0.1.0",
-      "pkgrel": "44",
+      "pkgrel": "45",
       "depends": "openssh openssh-server-common-openrc xdg-user-dirs alpine-base alpine-conf openrc doas shadow tzdata kbd-bkeymaps musl-locales kbd dbus>=1.16.2 dbus-openrc networkmanager networkmanager-openrc networkmanager-cli networkmanager-wifi bluez brightnessctl chrony chrony-openrc",
       "makedepends": "cargo pkgconf"
     },
@@ -51,8 +51,8 @@
     },
     "alcard-settings-gui": {
       "pkgver": "0.1.0",
-      "pkgrel": "8",
-      "depends": "alcard-hello=0.1.0-r44 libxkbcommon eudev-libs polkit-elogind",
+      "pkgrel": "9",
+      "depends": "alcard-hello=0.1.0-r45 libxkbcommon eudev-libs polkit-elogind",
       "makedepends": "cargo pkgconf libxkbcommon-dev eudev-dev"
     },
     "alcard-shell": {

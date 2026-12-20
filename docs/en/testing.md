@@ -320,6 +320,8 @@ Check that the unprivileged `/usr/libexec/alcard/opp-channel` helper returns the
 
 On a standard v5 with the installed packages, confirm the recipient address, compare a received file and an extracted folder with the originals and verify that the clipboard survives. Check rejection, retry and cancellation on a real OPP receiver. Verify that hiding and reopening the transfer preserves both panels.
 
+On the handheld, check that navigation skips both network headings. Test 5 with cancellation, 6 for Wi-Fi profile actions and 7 for addresses. Start entering a password, change the order or visibility of nearby networks and wait at least 15 seconds. Verify the original SSID and adapter remain visible, digits 4–8 enter text and cancellation resumes scanning. With a test network, verify the resulting connection matches the selection.
+
 Open/protected Wi-Fi, wrong credentials, the actual adapter's saved-profile reconnect behavior, RF conditions and physical Bluetooth interoperability remain separate acceptance work. An Ethernet DHCP result is evidence for Ethernet and the exercised Settings path. It is not Wi-Fi authentication evidence. Physical adapters and platform behavior require the intended device or a separately identified radio-capable test platform.
 
 ## Files and removable media

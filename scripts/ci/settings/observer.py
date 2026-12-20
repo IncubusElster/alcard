@@ -28,7 +28,8 @@ PAGES = {
     'language': ('Language & keyboard', 'Язык и клавиатура', 'Idioma y teclado'),
     'clock': ('Date & time', 'Дата и время', 'Fecha y hora'),
     'network': ('Network', 'Сеть', 'Red'),
-    'profiles': ('Saved connections', 'Сохранённые подключения', 'Conexiones guardadas'),
+    'profiles': ('Saved networks', 'Сохранённые сети', 'Redes guardadas'),
+    'actions': ('Network actions', 'Действия с сетью', 'Acciones de red'),
     'profile': ('Connection profile', 'Профиль подключения', 'Perfil de conexión'),
     'device': ('Interface', 'Интерфейс', 'Interfaz'),
     'bluetooth': ('Bluetooth',),
@@ -42,7 +43,7 @@ STATUS = {'saved': ('Done', 'Готово', 'Listo'),
 CONFIRM = ('Apply this change?', 'Применить изменение?', '¿Aplicar el cambio?')
 PICKER = ('↑↓ Select', '↑↓ Выбор', '↑↓ Elegir')
 KEYS = {'up': b'\x1b[A', 'down': b'\x1b[B', 'enter': b'\r',
-        'back': b'8', 'escape': b'\x1b', 'refresh': b'6',
+        'back': b'8', 'escape': b'\x1b', 'refresh': b'6', 'menu': b'6', 'info': b'7', 'disconnect': b'5',
         'interrupt': b'\x03', 'erase': b'\x7f'}
 
 

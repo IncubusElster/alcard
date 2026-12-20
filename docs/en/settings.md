@@ -4,7 +4,7 @@
 
 > Scope: current source tree · Updated: 2026-12-13
 
-Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. The application uses the Shell theme, pixel font and selection highlight. Enter/4 opens a row, F/X moves the selection and Escape returns to the previous page. Graphical lists leave the third softkey empty. They load on entry and reload after changes. Reopen a page to read external changes. Tab opens the filter in the time zone picker. The home page starts with its settings list. Inside a section the header shows its path, such as **Language & keyboard / System language**.
+Settings opens a borderless Wayland window below the Shell status bar on the handheld. Run `alcard-settings` for the terminal interface. The application uses the Shell theme, pixel font and selection highlight. Enter/4 opens a row, F/X moves the selection and Escape returns to the previous page. Lists load on entry and reload after changes. The Network list also refreshes automatically. Its active connection uses the third softkey for a menu. Tab opens the filter in the time zone picker. The home page starts with its settings list. Inside a section the header shows its path, such as **Language & keyboard / System language**.
 
 ```sh
 alcard-settings
@@ -54,9 +54,11 @@ Changes are saved immediately for the current user and app ID, across its instal
 
 | Context | Keys | Result |
 | --- | --- | --- |
-| List | Up/Down, or Tab in the terminal | Select a row |
-| List | Enter/4; Space/5 also activates the selected row | Open, edit, choose or perform the row's action |
-| Terminal list | 6 | Refresh the current page |
+| List | Up/Down | Select a row, skipping headings |
+| List | Enter/4 | Open, edit, choose or perform the row’s action |
+| Current connection | 4 / 5 / 6 / 7 | Profile / disconnect / menu / information |
+| Other terminal rows | Tab / 6 | Move down / refresh the page |
+| Lists outside the network overview | Space/5 | Secondary action where shown, otherwise activate the row |
 | List | Esc/8, Backspace or Shift+Tab | Return; exit from the top level |
 | Text/password field | Ordinary characters, digits 4–8 and Space | Enter text, not softkey actions |
 | Text/password field | Backspace | Delete the last character |
@@ -106,7 +108,11 @@ NTP uses the installed OpenRC service, preferring `chronyd` and falling back to 
 
 NetworkManager owns Wi-Fi/Ethernet connections, DHCP, saved profiles and network secrets in Hello and installed Settings. Inventory and profile operations use fixed `/usr/bin/nmcli` with structured arguments, not command-shell interpolation. Cancellable Wi-Fi activation uses the system D-Bus API. The underlying Wi-Fi implementation is NetworkManager's responsibility; Alcard no longer starts a separate standalone `wpa_supplicant`/DHCP workflow alongside it.
 
-The Network page lists saved profiles, Wi-Fi power when a Wi-Fi device exists, and Ethernet/Wi-Fi interfaces. An interface page can activate or disconnect it and shows available GENERAL/IP4/IP6 details. Nearby Wi-Fi entries show SSID, signal and security; identical SSIDs are deduplicated. Unsupported/hidden empty SSIDs are not fabricated into selectable networks. An active scan denied by policy can fall back to NetworkManager's available AP cache.
+**Saved networks** opens the profile list. **Current network** and **Available networks** are headings that navigation skips. On an active Wi-Fi or Ethernet connection, press 4 to edit its profile, 5 to confirm disconnection, 6 for autoconnect and DHCP options, or 7 (Tab, controller Y) for interface and IP details. The Wi-Fi menu also offers **Forget** with confirmation. Disconnect targets the displayed activation. Profile changes use its UUID.
+
+Press 4 on an available network to connect. Wi-Fi entries show SSID, signal and security. Each adapter lists the strongest entry per visible SSID and omits its current SSID. The Wi-Fi switch follows the list when a managed adapter exists. The first view uses NetworkManager’s cache. Background scans repeat after 15 seconds while the list is open and can fall back to the cache if policy denies scanning.
+
+Selection follows the adapter and SSID when signal strength changes. If the target disappears, focus returns to **Saved networks**. Password entry and confirmation suspend refresh and discard pending results. The dialog retains the original adapter and SSID throughout the operation.
 
 For WPA/WPA2/WPA3 Personal and WEP, both Settings frontends open a masked Wi-Fi password field. Enter submits and Esc cancels. Open and Enhanced Open (OWE) networks only need confirmation. Enterprise networks require an existing compatible profile. When a password is supplied, a new activation excludes open access points with the same SSID.
 

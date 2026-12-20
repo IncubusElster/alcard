@@ -34,3 +34,15 @@ fn dhcp_clears_previous_static_values_in_one_change() {
         assert!(args.windows(2).any(|a| a == [key, ""]));
     }
 }
+
+#[test]
+fn disconnect_targets_the_captured_activation() {
+    let path = "/org/freedesktop/NetworkManager/ActiveConnection/57";
+    let op = Operation::Disconnect {
+        active_path: path.into(),
+    };
+    assert_eq!(
+        op.network_args("").unwrap(),
+        ["connection", "down", "apath", path]
+    );
+}
