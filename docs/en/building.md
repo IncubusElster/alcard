@@ -182,7 +182,7 @@ bash build.sh install-verify-lite
 
 The module builder selects providers from the exact kernel `.config` and `Module.symvers`. A BQ27xxx/provider conflict is an intentional stop; do not force a duplicate module into the package. See [hardware](hardware.md) for provider rules.
 
-`verify-bsp*` checks signatures, module ABI, firmware hashes, merged DT and relevant Kconfig. `install-verify*` uses `.alcard-local/verify/install-rootfs/` with `apk --root --usermode --no-scripts`, then checks module indexes. It exercises package resolution without modifying the host's `/boot`; it does not perform full package scripts or create a bootable image.
+`verify-bsp*` checks signatures, module ABI, firmware hashes, merged DT and relevant Kconfig. `install-verify*` uses `.alcard-local/verify/install-rootfs/` with `apk --root --usermode --no-scripts`. It links `/lib` to `usr/lib` as in the image builder and checks that `modules.dep` includes kernel modules and all 13 external modules. The check leaves the host’s `/boot` untouched and skips package scripts and image creation.
 
 For a QEMU-only userland exercise, the next section is sufficient; the Cardputer BSP is not the kernel used by the virtual machine.
 

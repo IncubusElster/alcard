@@ -4,7 +4,7 @@
 
 > Scope: current source tree · Updated: 2026-12-09
 
-The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Module 0 / RP3A0 (BCM2837)**. The selected software base is Alpine `v3.25`, `linux-rpi=6.18.66-r0`, ABI `6.18.66-0-rpi`. Driver provenance and package/DT contracts are described below. Physical device acceptance remains open.
+The initial hardware target is **M5Stack Cardputer Zero v5, ARM64, Compute Module 0 / RP3A0 (BCM2837)**. The selected software base is Alpine `3.25.1`, `linux-rpi=6.18.68-r0`, ABI `6.18.68-0-rpi`. Driver provenance and package/DT contracts are described below. Physical device acceptance remains open.
 
 A driver existing in Linux source, an enabled Alpine Kconfig option, a successful package build and a working physical device are four different claims. This page identifies the implementation and the remaining checks without treating one as evidence for another.
 

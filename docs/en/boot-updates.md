@@ -35,7 +35,7 @@ cat /proc/swaps
 
 ## Boot files and configuration ownership
 
-The image uses the Alpine kernel and Raspberry Pi boot firmware. Alcard supplies its board DT overlays, device firmware, and external modules. The current kernel package is pinned to `linux-rpi=6.18.66-r0`, with module ABI `6.18.66-0-rpi`; see [packaging](packaging.md) for the complete source package inventory.
+The image uses the Alpine kernel and Raspberry Pi boot firmware. Alcard supplies its board DT overlays, device firmware, and external modules. The build pins the kernel package to `linux-rpi=6.18.68-r0`, with module ABI `6.18.68-0-rpi`; see [packaging](packaging.md) for the complete source package inventory.
 
 | Component | Owner and current location |
 | --- | --- |

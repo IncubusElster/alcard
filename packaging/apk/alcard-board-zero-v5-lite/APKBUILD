@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 pkgname=alcard-board-zero-v5-lite
 pkgver=0.1.0
-pkgrel=10
+pkgrel=11
 pkgdesc="Cardputer Zero v5 Lite board profile (without BMI270/BMM150 or camera)"
 url="https://github.com/IncubusElster/alcard"
 arch="aarch64"
 license="GPL-2.0-only AND GPL-3.0-or-later AND GPL-2.0-or-later AND CC0-1.0"
 options="!strip"
-depends="alcard-bsp-zero=0.1.0-r9 u-boot-raspberrypi=2026.10-r3 !alcard-board-zero-v5"
+depends="alcard-bsp-zero=0.1.0-r10 u-boot-raspberrypi=2026.10-r3 !alcard-board-zero-v5"
 makedepends="u-boot-tools"
 source="$pkgname-$pkgver.tar.gz"
 builddir="$srcdir/$pkgname-$pkgver"

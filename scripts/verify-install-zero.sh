@@ -61,6 +61,9 @@ install_test() {
     mkdir -p "$CHECK"
     rm -rf -- "$TESTROOT"
     mkdir -p "$TESTROOT/etc/apk/keys" "$TESTROOT/boot" "$TESTROOT/var/cache/apk"
+    # Match build-image-zero.sh so linux-rpi and the external modules share one tree.
+    mkdir -p "$TESTROOT/usr/lib"
+    ln -s usr/lib "$TESTROOT/lib"
 
     # The isolated apk database trusts exactly the public keys that were used
     # successfully by apk verify on the build container.
@@ -144,11 +147,17 @@ EOF
     # --no-scripts prevents package hooks and trigger execution in the
     # non-bootable rootfs; generate and inspect module dependency metadata here.
     log "Running depmod against isolated rootfs, ABI $ABI"
+    local moddir="$TESTROOT/usr/lib/modules/$ABI"
+    [[ -s "$moddir/modules.order" && -s "$moddir/modules.builtin" ]] ||
+        fail "Missing linux-rpi module metadata for $ABI"
     depmod -b "$TESTROOT" -m /usr/lib/modules -a "$ABI" ||
         fail 'depmod failed for the isolated rootfs'
-    [[ -s "$TESTROOT/usr/lib/modules/$ABI/modules.dep" ||
-       -s "$TESTROOT/lib/modules/$ABI/modules.dep" ]] ||
-        fail 'modules.dep not generated'
+    grep -q '^kernel/' "$moddir/modules.dep" ||
+        fail 'modules.dep lacks in-tree kernel modules'
+    for mod in "$base"/*.ko; do
+        grep -Fq "extra/alcard/${mod##*/}:" "$moddir/modules.dep" ||
+            fail "modules.dep lacks ${mod##*/}"
+    done
     log "PASS: $BOARD pulled common BSP, all 13 modules and depmod"
     log "Test rootfs remains at: ${TESTROOT#"$ROOT"/}"
     log 'This rootfs is not a bootable installed image; boot FAT, initramfs and hardware remain unverified.'

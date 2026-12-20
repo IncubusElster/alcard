@@ -105,7 +105,7 @@ For an offline build, keep the pinned U-Boot APK under `.alcard-local/cache/boot
 
 ## Hardware package boundary
 
-The fixed kernel base is `linux-rpi=6.18.66-r0`, with ABI `6.18.66-0-rpi`. The external-module package is `alcard-kmods-rpi=6.18.66-r0`; its revision is maintained separately from the kernel package revision. Matching `linux-rpi-dev` is a build dependency and is not installed on the target merely to support modules.
+The fixed kernel base is `linux-rpi=6.18.68-r0`, with ABI `6.18.68-0-rpi`. The external-module package is `alcard-kmods-rpi=6.18.68-r0`; its revision is maintained separately from the kernel package revision. Matching `linux-rpi-dev` is a build dependency and is not installed on the target merely to support modules.
 
 | Owner | Installed material |
 | --- | --- |
