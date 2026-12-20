@@ -151,7 +151,9 @@ Settings exposes brightness when `brightnessctl` can read a backlight, and shows
 
 When Shell is installed, the page edits idle-lock time, screen-off time, low/critical battery thresholds and opt-in automatic suspend. Their validation, defaults and safeguards are documented in [Power and audio](power-audio.md).
 
-Sound uses the current user's PipeWire/WirePlumber service. It lists Audio/Sink outputs, identifies the default when available, accepts volume 0–100%, toggles mute and sets the chosen sink as default. Output IDs are checked against a fresh list. There is no full route/profile editor. The Graphics session starts the audio stack; Minimal and Console do not start it automatically. Their Sound page depends on separately available services and does not silently launch daemons. Volume is a software control, not a measured speaker level or guarantee about codec gain.
+In **Sound**, select **Volume**. The current value appears on the right as `< 50% >`. Press Left/Right or Z/C to change the default output by five percentage points per press within 0–100%. Graphical Settings also accepts the controller D-pad. The value updates after WirePlumber reports the new level. Enter leaves the list open. Mute is independent.
+
+Sound uses the current user's PipeWire/WirePlumber service. It lists Audio/Sink outputs, identifies the default when available and sets the chosen sink as default. Output IDs are checked against a fresh list. There is no full route/profile editor. The Graphics session starts the audio stack; Minimal and Console do not start it automatically. Their Sound page depends on separately available services and does not silently launch daemons. Volume is a software control, not a measured speaker level or guarantee about codec gain.
 
 ## Preferences and authorization
 

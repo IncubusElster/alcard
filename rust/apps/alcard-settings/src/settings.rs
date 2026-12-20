@@ -37,6 +37,7 @@ use zeroize::Zeroizing;
 use alcard_setup_core::zones::Zones;
 
 mod networks;
+mod volume;
 
 enum Dialog {
     Zones(Zones),
@@ -76,6 +77,7 @@ struct Browser {
     appearance: crate::appearance::Appearance,
     trail: Vec<(Page, usize)>,
     network: networks::Refresh,
+    volume: Option<volume::Steps>,
     rows: Vec<Row>,
     dialog: Dialog,
     status: String,
@@ -227,6 +229,7 @@ impl Browser {
             appearance: crate::appearance::Appearance::new(),
             trail: vec![(Page::Home, 0)],
             network: networks::Refresh::default(),
+            volume: None,
             rows: settings::rows(&Page::Home).expect("static home menu"),
             dialog: Dialog::List,
             status: String::new(),
@@ -258,12 +261,16 @@ impl Browser {
     }
     fn reload(&mut self) {
         self.network.pause();
+        self.volume = None;
         let page = self.trail.last().unwrap().0.clone();
         self.loading = true;
         self.job = Some(worker(move || ResultEvent::Rows(settings::rows(&page))));
     }
     fn poll(&mut self) {
         self.poll_network();
+        if self.job.is_none() {
+            self.poll_volume();
+        }
         if let Some(session) = &self.pairing {
             match session.events.try_recv() {
                 Ok(pairing::Event::Prompt(prompt, reply)) => {
@@ -435,6 +442,13 @@ impl Browser {
             return Ok(());
         }
         let (_, index) = self.trail.last().unwrap();
+        if matches!(
+            self.rows.get(*index).map(|r| &r.action),
+            Some(Action::Volume(_))
+        ) {
+            self.adjust_volume(forward);
+            return Ok(());
+        }
         if let Some(Row {
             action: Action::Inline(control),
             ..
@@ -614,7 +628,9 @@ impl Browser {
                                 }
                                 Dialog::List
                             }
-                            Action::Caption | Action::Connected { .. } => Dialog::List,
+                            Action::Caption | Action::Connected { .. } | Action::Volume(_) => {
+                                Dialog::List
+                            }
                             Action::Read => Dialog::Detail(prompt),
                             Action::Open(next) => {
                                 self.trail.push((next, 0));
@@ -818,6 +834,13 @@ impl Browser {
             }
             Dialog::List => {
                 let items = self.rows.iter().map(|r| {
+                    if let Action::Volume(level) = r.action {
+                        return ListItem::new(volume::label(
+                            self.locale,
+                            level,
+                            usize::from(body.width.saturating_sub(2)),
+                        ));
+                    }
                     ListItem::new(match page {
                         Page::Access(_, mask) => access_label(
                             self.locale,
@@ -842,6 +865,11 @@ impl Browser {
                 );
                 if self.cancel_job.is_some() || self.pairing.is_some() {
                     "s.cancel_nav"
+                } else if matches!(
+                    self.rows.get(*index).map(|r| &r.action),
+                    Some(Action::Volume(_))
+                ) {
+                    "s.volume_nav"
                 } else if *page == Page::Network {
                     match self.rows.get(*index).map(|row| &row.action) {
                         Some(Action::Connected { .. }) => "s.net_nav",
@@ -1044,11 +1072,16 @@ pub fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
         browser.poll();
         terminal.draw(|f| browser.render(f))?;
         let busy = browser.job.is_some() || browser.pairing.is_some();
-        if !browser.appearance.wait_for_input(if busy {
-            Some(Duration::from_millis(120))
-        } else {
-            browser.network_list().then_some(Duration::from_millis(500))
-        })? {
+        if !browser
+            .appearance
+            .wait_for_input(if browser.adjusting_volume() {
+                Some(Duration::from_millis(40))
+            } else if busy {
+                Some(Duration::from_millis(120))
+            } else {
+                browser.network_list().then_some(Duration::from_millis(500))
+            })?
+        {
             continue;
         }
         let Event::Key(k) = event::read()? else {
@@ -1057,8 +1090,10 @@ pub fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
         if k.kind == KeyEventKind::Release {
             continue;
         }
-        if matches!(browser.trail.last(), Some((Page::Access(..), _)))
-            && matches!(browser.dialog, Dialog::List)
+        if matches!(
+            browser.trail.last(),
+            Some((Page::Access(..) | Page::Sound, _))
+        ) && matches!(browser.dialog, Dialog::List)
         {
             use event::KeyCode;
             let forward = match k.code {
