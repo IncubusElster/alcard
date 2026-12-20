@@ -1,13 +1,12 @@
 //! Session-activated FileChooser backend. The frontend and document portal
 //! own sandbox identification, document export, and the actual grants.
-mod picker;
 
 use futures_lite::StreamExt;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     collections::HashMap,
     ffi::{OsStr, OsString},
-    fs, io,
+    io::{self, Seek},
     os::unix::ffi::{OsStrExt, OsStringExt},
     path::{Path, PathBuf},
     process::Command,
@@ -25,7 +24,7 @@ const PATH: &str = "/org/freedesktop/portal/desktop";
 type Options = HashMap<String, OwnedVariant>;
 type Reply = (u32, Options);
 
-#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Serialize, PartialEq, Eq)]
 enum Mode {
     Open,
     Directory,
@@ -33,7 +32,7 @@ enum Mode {
     SaveFiles,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 struct Dialog {
     app: String,
     title: String,
@@ -147,23 +146,19 @@ impl Request {
 fn run_dialog(dialog: Dialog, cancelled: &AtomicBool) -> io::Result<Option<Vec<String>>> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")
         .ok_or_else(|| io::Error::other("No session runtime directory"))?;
-    let dir = tempfile::Builder::new()
-        .prefix("alcard-filechooser-")
-        .tempdir_in(runtime)?;
-    fs::write(dir.path().join("request"), serde_json::to_vec(&dialog)?)?;
+    // Anonymous files keep per-request paths off the command line. Large
+    // batch requests cannot block Close on a full stdin or stdout pipe.
+    let mut request = tempfile::tempfile_in(&runtime)?;
+    serde_json::to_writer(&request, &dialog)?;
+    request.rewind()?;
+    let mut reply = tempfile::tempfile_in(runtime)?;
     if cancelled.load(Ordering::Acquire) {
         return Ok(None);
     }
-    let mut child = Command::new("/usr/bin/foot")
-        .args([
-            "--config=/etc/alcard/foot.ini",
-            "--app-id=alcard-filechooser",
-            "--title=Alcard FileChooser",
-            "--",
-        ])
-        .arg(std::env::current_exe()?)
-        .arg("--dialog")
-        .arg(dir.path())
+    let mut child = Command::new("/usr/bin/alcard-files")
+        .arg("--portal-dialog-v1")
+        .stdin(request)
+        .stdout(reply.try_clone()?)
         .spawn()?;
     loop {
         if cancelled.load(Ordering::Acquire) {
@@ -173,20 +168,15 @@ fn run_dialog(dialog: Dialog, cancelled: &AtomicBool) -> io::Result<Option<Vec<S
         }
         if let Some(status) = child.try_wait()? {
             if !status.success() {
-                return Err(io::Error::other(format!("foot {status}")));
+                return Err(io::Error::other(format!("alcard-files {status}")));
             }
             break;
         }
         thread::sleep(Duration::from_millis(80));
     }
-    match fs::read(dir.path().join("selection")) {
-        Ok(data) => {
-            let paths: Vec<Vec<u8>> = serde_json::from_slice(&data)?;
-            Ok(Some(paths.iter().map(|p| uri(p)).collect()))
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
+    reply.rewind()?;
+    let paths: Option<Vec<Vec<u8>>> = serde_json::from_reader(reply)?;
+    Ok(paths.map(|paths| paths.iter().map(|p| uri(p)).collect()))
 }
 
 struct Chooser;
@@ -314,13 +304,7 @@ impl Chooser {
     }
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if let [flag, dir] = args.as_slice() {
-        if flag == "--dialog" {
-            return Ok(picker::run(Path::new(dir))?);
-        }
-    }
-    if !args.is_empty() {
+    if std::env::args_os().len() != 1 {
         return Err("Invalid FileChooser arguments".into());
     }
     zbus::block_on(async {

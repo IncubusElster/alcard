@@ -762,6 +762,9 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
             fs.stat(target + "/usr/bin/alcard-store")
             store = fs.text(target + "/usr/share/applications/alcard-store.desktop")
             ensure("Exec=alcard-store %f" in store.splitlines(), "Missing Store file handler")
+            ensure("Icon=alcard-store" in store.splitlines(), "Wrong Store launcher icon")
+            for size in (16, 24):
+                fs.stat(target + f"/usr/share/icons/hicolor/{size}x{size}/apps/alcard-store.png")
             for mime in ("application/vnd.flatpak", "application/vnd.flatpak.ref", "application/vnd.flatpak.repo"):
                 ensure(mime + ";" in store, "Store MIME type missing: " + mime)
             ensure("P:flatpak-libs\n" in installed, "Store needs libflatpak")

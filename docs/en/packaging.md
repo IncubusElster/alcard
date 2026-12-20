@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/packaging.md)
 
-> Scope: current source tree · Updated: 2026-12-09
+> Scope: current source tree · Updated: 2026-12-20
 
 Alcard uses Alpine APK to build images and install software. The package catalog combines local Cardputer recipes with pinned recipes from `alcairn-aports`. Each image selects one board profile. Alpine supplies additional dependencies.
 
@@ -31,7 +31,7 @@ The session supervisor starts `/usr/bin/alcard-polkit-agent` as the logged-in us
 
 The apk-ostree client and OCI helper have independently pinned recipes. The helper also verifies the upstream bootc archive. Both factory assembly and regeneration read `/usr/lib/apk-ostree/initramfs-init.patch` from the target. The shared `alcairn-atomic-init` APK owns the file. Older deployments keep their embedded policy for regeneration.
 
-The `alcard-session` repository owns the labwc session, its supervisors, portal configuration and `alcard-filechooser`. Its recipe builds the chooser against its pinned `alcairn-libs` submodule. Set `ALCARD_SESSION_SOURCE` in the builder to use a separate local checkout for that repository. Alcard keeps the matching snapshot for integration tests. Update the snapshot and `workspace.metadata.alcard-session.revision` together when changing the owner revision.
+The `alcard-session` repository owns the labwc session, its supervisors, portal configuration and `alcard-filechooser`. The backend runs `alcard-files --portal-dialog-v1` for each request. The session recipe pins the matching Files package. Set `ALCARD_SESSION_SOURCE` in the builder to use a separate local checkout for that repository. Alcard keeps the matching snapshot for integration tests. Update the snapshot and `workspace.metadata.alcard-session.revision` together when changing the owner revision.
 
 ## Shared Atomic base
 
@@ -87,7 +87,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-fonts-console` | Regular/Bold PSF2 console fonts |
 | `alcard-fonts-gui` | Regular/Bold TTF fonts for applications such as Foot |
 | `alcard-hello` | Ratatui Settings/Hello, setup backend, firstboot/login entry points, shared radio service configuration |
-| `alcard-files` | Two-panel Wayland file manager, desktop entry and Bluetooth Object Push via D-Bus activation of `bluez-obexd`. The unprivileged `opp-channel` helper uses `bluez-libs` to discover the RFCOMM channel. USB volumes via UDisks2 and MTP via GVfs, FUSE and libmtp udev rules |
+| `alcard-files` | Two-panel Wayland file manager, graphical file chooser, desktop entry and Bluetooth Object Push via D-Bus activation of `bluez-obexd`. The unprivileged `opp-channel` helper uses `bluez-libs` to discover the RFCOMM channel. USB volumes via UDisks2 and MTP via GVfs, FUSE and libmtp udev rules |
 | `alcard-store` | Wayland Store for per-user Flatpak installations, local packages and remote management via libflatpak |
 | `alcard-settings-gui` | Wayland Settings window launched from Shell |
 | `alcard-shell` | Shell and restricted radio helper |
@@ -139,7 +139,8 @@ The boot APK depends on OpenRC and the partition/filesystem tools needed on the 
 | `alcard-lock` | `/usr/bin/alcard-lock`, `/etc/pam.d/alcard-lock` |
 | `alcard-camera` | Camera executable, desktop entry, capture helper, timestamp filter, libcamera settings and the seat-access rule for the DMA heap |
 | `alcard-meshterm` | `/usr/bin/meshterm`, `/usr/bin/alcard-meshterm`, `meshterm.desktop`, `/usr/lib/alcard/meshterm`, `/usr/share/alcard/meshterm` |
-| `alcard-desktop-shell` | Main Shell session/client, audio supervisor, primary labwc configuration, file chooser executable and its desktop portal and D-Bus registration, session runtime dependencies |
+| `alcard-store` | Desktop entry and 16×16 and 24×24 PNGs under `/usr/share/icons/hicolor` |
+| `alcard-desktop-shell` | Main Shell session/client, audio supervisor, primary labwc configuration, XDG FileChooser backend and D-Bus registration, session runtime dependencies |
 
 `alcard-desktop-shell` owns the Shell session, common Foot configuration and battery notification helper. MeshTerm ships its own Foot configuration. Hello configures the installed system without changing its deployment.
 

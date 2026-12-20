@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/testing.md)
 
-> Scope: current source tree · Updated: 2026-12-13
+> Scope: current source tree · Updated: 2026-12-20
 
 Alcard records what a check actually exercised. Source tests, installed packages, a real login in a VM and a physical device are separate levels of evidence. A green result at one level does not imply success at the next.
 
@@ -120,7 +120,7 @@ bash tools/test-flatpak-access.sh "$SETTINGS_CORE_TEST_BINARY"
 
 ## Flatpak file chooser
 
-Use a Graphics session at 320×170 with Flatpak, Foot and the Alcard portal installed. Start a sandboxed application that uses the public FileChooser interface and has no filesystem access to the test directory. Open a known file and check its contents from inside the sandbox through the returned document URI. Cancel a second request with 8. For SaveFile, write a new file, then select it again and verify its contents remain intact until the second Enter confirms replacement. Close a pending request from the application and check that its window disappears. Check the physical keyboard, time to first window and memory separately on the Cardputer. Repeat with OpenGalaxy when the game offers a file dialog.
+Use a Graphics session at 320×170 with Flatpak, Files and the Alcard portal installed. Verify that the Store icon appears in the Shell menu and the chooser maps with Wayland app ID `alcard-filechooser` without launching Foot. Check live search with 7 and restore the previous filter with Esc. Start a sandboxed application that uses the public FileChooser interface and has no filesystem access to the test directory. Open a known file and check its contents from inside the sandbox through the returned document URI. Cancel a second request with 8. For SaveFile, write a new file, then select it again and verify its contents remain intact until the second Enter confirms replacement. Close a pending request from the application and check that its window disappears. Check the physical keyboard, time to first window and memory separately on the Cardputer. Repeat with OpenGalaxy when the game offers a file dialog.
 
 ## Low-battery shutdown
 

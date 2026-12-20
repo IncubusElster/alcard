@@ -8,24 +8,18 @@ fn selected_paths_roundtrip_as_file_uris_including_non_utf8_and_reserved_bytes()
 }
 
 #[test]
-fn suggested_batch_names_cannot_escape_or_overwrite_other_files() {
-    let folder = tempfile::tempdir().unwrap();
-    for name in ["/file", "dir/file", ".", "..", ""] {
-        assert!(picker::save_names(folder.path(), &[name.as_bytes().to_vec()]).is_err());
-    }
-    fs::write(folder.path().join("file.txt"), "original").unwrap();
-    let names = vec![b"file.txt".to_vec(); 2];
-    let paths = picker::save_names(folder.path(), &names).unwrap();
-    assert_eq!(
-        paths,
-        [
-            folder.path().join("file (1).txt"),
-            folder.path().join("file (2).txt")
-        ]
+fn files_dialog_wire_format_keeps_native_paths() {
+    let mut opts = Options::new();
+    opts.insert(
+        "current_folder".into(),
+        OwnedVariant::try_from(Variant::from(vec![47u8, 255, 0])).unwrap(),
     );
-    assert!(paths.iter().all(|p| !p.exists()));
+    let d = Dialog::new("org.example.Test".into(), "Open".into(), Mode::Open, opts).unwrap();
     assert_eq!(
-        fs::read(folder.path().join("file.txt")).unwrap(),
-        b"original"
+        serde_json::to_value(d).unwrap(),
+        serde_json::json!({
+            "app":"org.example.Test","title":"Open","mode":"Open","multiple":false,
+            "folder":[47,255],"name":"","files":[]
+        })
     );
 }

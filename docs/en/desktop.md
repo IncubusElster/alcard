@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/desktop.md)
 
-> Scope: current source tree · Updated: 2026-12-13
+> Scope: current source tree · Updated: 2026-12-20
 
 The Graphics session runs `alcard-shell` under labwc. Shell provides four persistent screens: **Home, Recent, Notifications and Menu**. Quick settings, application options and dialogs are subordinate views.
 
@@ -66,7 +66,7 @@ An existing window whose app ID changes is not evidence of a newly launched wind
 
 ## File chooser for sandboxed apps
 
-In Graphics, an application can open the Alcard file chooser through the XDG desktop portal. The session bus starts the Rust backend on demand. It opens a fullscreen Foot window using the device font. Use F/X or the arrow keys to move, Enter/4 to open a folder or file, Backspace for the parent folder and Esc/8 to cancel. For a folder request, 6 selects the current folder. For multiple selections, 5 marks an entry and 6 accepts the selection.
+In Graphics, an application can open the Alcard file chooser through the XDG desktop portal. The session bus starts the Rust backend on demand. Files opens a dedicated Wayland dialog with the Shell theme and five softkeys. Press 7, Tab or gamepad Y for live search. In a text field Enter accepts, Esc cancels the edit and number keys type digits. Use F/X or the arrow keys to move, Enter/4 to open a folder or file, Backspace for the parent folder and Esc/8 to cancel. For a folder request, 6 selects the current folder. For multiple selections, 5 marks an entry and 6 accepts the selection.
 
 To save, press 6, edit the name and press Enter. Saving over a regular file opens a second confirmation. Close it with Esc to continue editing. The document portal gives a sandboxed caller a document URI for the selection. The chooser displays local files and folders; application-defined controls and filter selection are outside this version.
 

@@ -2,7 +2,7 @@
 
 **Язык:** Русский · [English](../en/packaging.md)
 
-> Область: текущее дерево исходников · Обновлено: 2026-12-09
+> Область: текущее дерево исходников · Обновлено: 2026-12-20
 
 Alcard использует Alpine APK для сборки образов и установки программ. Каталог пакетов объединяет локальные рецепты Cardputer и закреплённые рецепты из `alcairn-aports`. Каждый образ выбирает один профиль платы. Дополнительные зависимости предоставляет Alpine.
 
@@ -31,7 +31,7 @@ git diff --exit-code "$rev" HEAD -- rust/crates fonts/alcard-pixel/source/Alcard
 
 Рецепты клиента apk-ostree и помощника OCI независимо закрепляют исходники. Помощник также проверяет исходный архив bootc. Сборщик заводского образа и регенерация читают `/usr/lib/apk-ostree/initramfs-init.patch` из целевого дерева. Файл поставляет общий APK `alcairn-atomic-init`. Старые развёртывания сохраняют встроенную политику для регенерации.
 
-Репозиторий `alcard-session` содержит сеанс labwc, скрипты управления сеансом, конфигурацию портала и `alcard-filechooser`. Рецепт собирает диалог выбора файлов с закреплённым подмодулем `alcairn-libs`. Через `ALCARD_SESSION_SOURCE` можно указать сборщику путь к отдельному локальному клону проекта сеанса. Alcard хранит соответствующий снимок для интеграционных проверок. При смене ревизии обновляйте снимок вместе с `workspace.metadata.alcard-session.revision`.
+Репозиторий `alcard-session` содержит сеанс labwc, скрипты управления сеансом, конфигурацию портала и `alcard-filechooser`. Обработчик запускает `alcard-files --portal-dialog-v1` для каждого запроса. Рецепт сеанса закрепляет совместимую версию «Файлов». Через `ALCARD_SESSION_SOURCE` можно указать сборщику путь к отдельному локальному клону проекта сеанса. Alcard хранит соответствующий снимок для интеграционных проверок. При смене ревизии обновляйте снимок вместе с `workspace.metadata.alcard-session.revision`.
 
 ## Общая база Atomic
 
@@ -87,7 +87,7 @@ python3 tools/package_metadata.py kernel-abi
 | `alcard-fonts-console` | Консольные PSF2 Regular/Bold |
 | `alcard-fonts-gui` | TTF Regular/Bold для приложений, например Foot |
 | `alcard-hello` | Settings/Hello на Ratatui, служба настройки, точки входа первичной настройки и авторизации, общая конфигурация радиослужб |
-| `alcard-files` | Двухпанельный файловый менеджер Wayland, ярлык и отправка по Bluetooth Object Push с запуском `bluez-obexd` через D-Bus. Непривилегированный помощник `opp-channel` использует `bluez-libs` для поиска канала RFCOMM. USB-тома через UDisks2 и MTP через GVfs, FUSE и правила udev для libmtp |
+| `alcard-files` | Двухпанельный файловый менеджер Wayland, графический диалог выбора файлов, ярлык и отправка по Bluetooth Object Push с запуском `bluez-obexd` через D-Bus. Непривилегированный помощник `opp-channel` использует `bluez-libs` для поиска канала RFCOMM. USB-тома через UDisks2 и MTP через GVfs, FUSE и правила udev для libmtp |
 | `alcard-store` | Магазин Wayland для установки Flatpak текущего пользователя, открытия локальных пакетов и управления источниками через libflatpak |
 | `alcard-settings-gui` | Окно Настроек Wayland, открываемое из Shell |
 | `alcard-shell` | Shell и вспомогательная программа управления радиоустройствами с ограниченными полномочиями |
@@ -139,7 +139,8 @@ Boot APK зависит от OpenRC и нужных на устройстве и
 | `alcard-lock` | `/usr/bin/alcard-lock`, `/etc/pam.d/alcard-lock` |
 | `alcard-camera` | Исполняемый файл камеры, ярлык, средство захвата, фильтр временных меток, настройки libcamera и правило доступа к DMA для активного сеанса |
 | `alcard-meshterm` | `/usr/bin/meshterm`, `/usr/bin/alcard-meshterm`, `meshterm.desktop`, `/usr/lib/alcard/meshterm`, `/usr/share/alcard/meshterm` |
-| `alcard-desktop-shell` | Скрипты запуска сеанса Shell и его процессов, супервизор аудио, основная конфигурация labwc, диалог выбора файлов, его портал и регистрация в D-Bus, зависимости для работы сеанса |
+| `alcard-store` | Ярлык и значки PNG 16×16 и 24×24 в `/usr/share/icons/hicolor` |
+| `alcard-desktop-shell` | Скрипты запуска сеанса Shell и его процессов, супервизор аудио, основная конфигурация labwc, обработчик XDG FileChooser и регистрация в D-Bus, зависимости для работы сеанса |
 
 Пакет `alcard-desktop-shell` поставляет сессию Shell, общую конфигурацию Foot и обработчик уведомлений о батарее. У MeshTerm свой конфиг Foot. Hello настраивает установленную систему без смены развёртывания.
 

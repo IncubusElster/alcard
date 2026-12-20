@@ -121,6 +121,9 @@ def main():
         "/usr/libexec/alcard/battery-notice": "alcard-desktop-shell",
         "/usr/share/alcard/meshterm/foot.ini": "alcard-meshterm",
     }
+    store_entry = "/usr/share/applications/alcard-store.desktop"
+    store_icons = {n: f"/usr/share/icons/hicolor/{n}x{n}/apps/alcard-store.png" for n in (16, 24)}
+    session_files.update(dict.fromkeys([store_entry, *store_icons.values()], "alcard-store"))
     session_owners = {path: [] for path in session_files}
     radio_owners = {name: [] for name in (radio_helper, *radio_assets)}
     for entry in re.split(r"\n\s*\n", database.read_text().strip()):
@@ -150,6 +153,13 @@ def main():
         ensure(packages.get(name) == version, f"Expected {name}={version}, got {packages.get(name)}")
     for filename, owner in session_files.items():
         ensure(session_owners[filename] == [owner], f"Incorrect package owner for {filename}")
+    ensure("Icon=alcard-store" in owned(store_entry, 0o644).read_text().splitlines(),
+           "Store desktop entry must name its own icon")
+    for size, path in store_icons.items():
+        with owned(path, 0o644).open("rb") as icon:
+            header = icon.read(24)
+        ensure(header.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") and
+               header[16:] == struct.pack(">II", size, size), f"Invalid Store icon: {path}")
     for name in ("labwc", "foot", "dbus", "elogind", "greetd", "greetd-agreety",
                  "eudev", "eudev-openrc", "udev-init-scripts-openrc"):
         ensure(name in packages, f"Runtime package missing: {name}")
