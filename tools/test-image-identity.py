@@ -189,6 +189,30 @@ class UBootPayload(unittest.TestCase):
         self.assertEqual(boot_files("v5-lite"), boot_files("v5"))
 
 
+class FactoryRecovery(unittest.TestCase):
+    def test_reserve_uses_its_own_kernel_and_config_after_an_upgrade(self):
+        abi = "6.18.66-0-rpi" if DEEP.ABI != "6.18.66-0-rpi" else "6.18.64-0-rpi"
+        modules = f"/reserve/usr/lib/modules/{abi}"
+        files = {f"{modules}/vmlinuz": b"reserve kernel",
+                 f"{modules}/initramfs.img": b"reserve initramfs",
+                 f"/reserve/boot/config-{abi}": b"CONFIG_EXT4_FS=y\n"}
+
+        class Root:
+            def cat(self, path):
+                return files[path]
+
+        hashes = {"vmlinuz-rpi": hashlib.sha256(b"reserve kernel").hexdigest(),
+                  "initramfs-rpi": hashlib.sha256(b"reserve initramfs").hexdigest()}
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            config = DEEP.check_factory_kernel(Root(), "/reserve", abi, hashes, temp)
+            self.assertEqual(config.read_bytes(), files[f"/reserve/boot/config-{abi}"])
+            for name in hashes:
+                stale = {**hashes, name: hashlib.sha256(b"active payload").hexdigest()}
+                with self.assertRaisesRegex(DEEP.VerificationError, "FAT recovery ABI mismatch"):
+                    DEEP.check_factory_kernel(Root(), "/reserve", abi, stale, temp)
+
+
 @unittest.skipIf(bool(MISSING), "Real image integration unavailable: " + ", ".join(MISSING))
 class ImageFiles(unittest.TestCase):
     def test_pack_identity_partition_bounds_and_boot_tamper(self):

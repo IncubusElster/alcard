@@ -636,7 +636,7 @@ def inspect_root(fs, profile, identity, variant):
     return warnings
 
 
-def inspect_initramfs(file, temp):
+def inspect_initramfs(file, temp, *, abi=ABI, config=None):
     # mkinitfs default is gzip of newc CPIO. Insist on a valid archive,
     # rather than simply checking the FAT filename exists.
     with file.open("rb") as inp:
@@ -661,10 +661,11 @@ def inspect_initramfs(file, temp):
            "Initramfs lacks BusyBox")
     print(f"PASS: gzip+cpio initramfs, {len(names)} archive entries, /init, BusyBox")
     warnings = []
-    if not any(name.startswith(f"lib/modules/{ABI}/") or
-               name.startswith(f"usr/lib/modules/{ABI}/") for name in names):
+    if not any(name.startswith(f"lib/modules/{abi}/") or
+               name.startswith(f"usr/lib/modules/{abi}/") for name in names):
         warnings.append("Initramfs contains no kernel modules; verify required storage drivers are built in")
-    config = Path(f"/usr/src/linux-headers-{ABI}/.config")
+    if config is None:
+        config = Path(f"/usr/src/linux-headers-{abi}/.config")
     if config.is_file():
         kconfig = config.read_text(errors="replace")
         ensure("CONFIG_SWAP=y" in kconfig.splitlines(), "Cardputer kernel requires swap support")
@@ -698,6 +699,18 @@ def verify_release_keys(fs, etc):
            "Incorrect OSTree release key list")
 
 
+def check_factory_kernel(fs, target, abi, hashes, temp):
+    # Direct FAT recovery boots the pinned reserve, which may predate a kernel update.
+    for fat, tree in (("vmlinuz-rpi", "vmlinuz"), ("initramfs-rpi", "initramfs.img")):
+        ensure(hashlib.sha256(fs.cat(f"{target}/usr/lib/modules/{abi}/{tree}")).hexdigest()
+               == hashes[fat], "FAT recovery ABI mismatch")
+    if abi != ABI:
+        config = temp / "factory.config"
+        config.write_bytes(fs.cat(f"{target}/boot/config-{abi}"))
+        return config
+    return None
+
+
 def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
     ensure(identity.get("profile") == board_profile, "Wrong Atomic board identity")
     ensure(identity.get("edition") == "atomic" and identity.get("variant") == "normal",
@@ -719,6 +732,7 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
                          "apk-ostree-oci": "1.16.11-r4", "alcard-hello": "0.1.0-r31"})
     rows = identity["deployments"]
     ensure([r["role"] for r in rows] == ["0", "1"], "Expected default and reserve deployments")
+    warnings = []
     menu = dict(line.split("=", 1) for line in fs.text("/boot/loader/uEnv.txt").splitlines())
     for row, suffix in zip(rows, ("", "2")):
         ensure(re.fullmatch("[0-9a-f]{64}", row["commit"]), "Invalid deployment checksum")
@@ -792,13 +806,21 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
             data = fs.cat(menu[var + suffix])
             ensure(data and data == fs.cat(f"{target}/usr/lib/modules/{kernel_abi}/{file}"),
                    "Atomic boot payload differs from deployment")
+            if row["role"] == "0" and var == "ramdisk_image":
+                initrd = temp / "active-initramfs"
+                initrd.write_bytes(data)
+                warnings.extend(inspect_initramfs(initrd, temp))
+                ensure("ostree-prepare-root" in (temp / "cpio-files.txt").read_text(),
+                       "Missing active OSTree handoff")
+        if row["role"] == "1":
+            factory_target, factory_abi = target, kernel_abi
     profiles = identity["profiles"]
     ensure(profiles == {"alcard-shell": rows[0]["commit"]}, "Expected the active Shell profile")
     for obsolete in ("alcard-base", "alcard-console"):
         for prefix in ("/ostree/alcard-factory-repo/refs/heads/", "/ostree/repo/refs/remotes/factory/"):
             ensure(fs.lstat(prefix + f"releases/{board_profile}/" + obsolete, required=False) is None,
                    "Obsolete factory profile: " + obsolete)
-    ensure('"/sysroot/ostree/alcard-factory.pub"' in fs.lstat(target + "/usr/etc/apk-ostree/keys/factory.pub"),
+    ensure('"/sysroot/ostree/alcard-factory.pub"' in fs.lstat(factory_target + "/usr/etc/apk-ostree/keys/factory.pub"),
            "Deployment must trust the factory key installed with the card")
     ensure(hashlib.sha256(fs.cat("/ostree/alcard-factory.pub")).hexdigest()
            == identity["factory_key_sha256"], "Wrong factory signing key")
@@ -807,14 +829,14 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
         ensure(fs.text("/ostree/alcard-factory-repo/refs/heads/" + branch).strip() == commit
                and fs.text("/ostree/repo/refs/remotes/factory/" + branch).strip() == commit,
                "Offline factory repository or cached profile mismatch")
-    ensure(f"refspec=factory:releases/{board_profile}/alcard-shell" in fs.text(target + ".origin").splitlines(),
+    ensure(f"refspec=factory:releases/{board_profile}/alcard-shell" in fs.text(factory_target + ".origin").splitlines(),
            "Factory recovery has the wrong update origin")
-    ensure(fs._resolve("/ostree/alcard-factory") == target, "Factory recovery checkout mismatch")
-    ensure("pinned=true" in fs.text(target + ".origin").splitlines(), "Factory checkout is unpinned")
+    ensure(fs._resolve("/ostree/alcard-factory") == factory_target, "Factory recovery checkout mismatch")
+    ensure("pinned=true" in fs.text(factory_target + ".origin").splitlines(), "Factory checkout is unpinned")
     fat_start = parts[0][0]
     profile_valid(fat_text(img, fat_start, "/alcard.cfg"), board_profile)
     for name in ("bcm2710-rpi-cm0.dtb", "alcard.cfg"):
-        ensure(hashlib.sha256(fs.cat(f"{target}/boot/{name}")).hexdigest() == identity["boot_sha256"][name],
+        ensure(hashlib.sha256(fs.cat(f"{factory_target}/boot/{name}")).hexdigest() == identity["boot_sha256"][name],
                f"FAT recovery differs from its deployment: {name}")
     for name in (*boot_files(board_profile), "cmdline-recovery.txt"):
         file = temp / "payload"
@@ -832,12 +854,10 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
     ensure(f"root=UUID={root_uuid}" in ordinary and not any(v.startswith("ostree=") for v in ordinary)
            and recovery == ordinary + ["rootflags=rw", "ostree=/ostree/alcard-factory", "alcard.boot=fat"],
            "Wrong factory recovery arguments")
-    for fat, tree in (("vmlinuz-rpi", "vmlinuz"), ("initramfs-rpi", "initramfs.img")):
-        ensure(hashlib.sha256(fs.cat(f"{target}/usr/lib/modules/{ABI}/{tree}")).hexdigest()
-               == identity["boot_sha256"][fat], "FAT recovery ABI mismatch")
+    config = check_factory_kernel(fs, factory_target, factory_abi, identity["boot_sha256"], temp)
     initrd = temp / "factory-initramfs"
     fat_copy(img, fat_start, "/initramfs-rpi", initrd)
-    warnings = inspect_initramfs(initrd, temp)
+    warnings.extend(inspect_initramfs(initrd, temp, abi=factory_abi, config=config))
     ensure("ostree-prepare-root" in (temp / "cpio-files.txt").read_text(), "Missing OSTree handoff")
     print("PASS: Atomic deployments, release IDs, initramfs and pinned FAT recovery")
     return warnings
