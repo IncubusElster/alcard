@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/power-audio.md)
 
-> Scope: current source tree · Updated: 2026-12-04
+> Scope: current source tree · Updated: 2026-12-20
 
 The full Graphics session owns Shell's idle, output-power, battery and sleep policies and starts a user PipeWire stack. Installed packages alone do not make a policy active. [Settings](settings.md) provides the current configuration UI; [Desktop](desktop.md) defines quick-settings navigation, and [Security](security.md) defines actual session locking.
 
@@ -58,7 +58,7 @@ Changes use the current verified active local graphical session's elogind `Sessi
 
 Left/Right moves by approximately five percentage points of the raw range. The normal lower target is `ceil(max_brightness / 100)`, at least one raw step; Shell does not intentionally lower a positive normal level to zero. An externally set value already below that floor is not made lower by Decrease. These are the kernel's configured brightness units, not measured panel luminance, actual PWM duty or proof of hardware power savings.
 
-The **Settings TUI has a distinct privileged brightnessctl operation accepting 0–100%**. Its zero value is not covered by Shell's nonzero-floor policy and does not automatically imply that the session was locked first. Hardware panel behaviour and usable minimum brightness remain acceptance items.
+Both Settings interfaces use the privileged `brightnessctl` operation. The control stops dimming at 5% and groups consecutive presses into one request. The backend still accepts 0–100%. Setting brightness to zero does not lock the session. The lowest usable brightness needs verification on the panel.
 
 ## Session audio stack
 

@@ -7,7 +7,7 @@ use alcard_settings_core::{
     settings::{
         self,
         access::{Control, Edit},
-        Action, Operation, Page, Row,
+        Action, Adjustment, Operation, Page, Row,
     },
 };
 use crossterm::{
@@ -36,8 +36,8 @@ use zeroize::Zeroizing;
 
 use alcard_setup_core::zones::Zones;
 
+mod adjustment;
 mod networks;
-mod volume;
 
 enum Dialog {
     Zones(Zones),
@@ -77,7 +77,9 @@ struct Browser {
     appearance: crate::appearance::Appearance,
     trail: Vec<(Page, usize)>,
     network: networks::Refresh,
-    volume: Option<volume::Steps>,
+    steps: Option<adjustment::Steps>,
+    after_steps: Option<Intent>,
+    brightness: Option<(u32, std::time::Instant)>,
     rows: Vec<Row>,
     dialog: Dialog,
     status: String,
@@ -229,7 +231,9 @@ impl Browser {
             appearance: crate::appearance::Appearance::new(),
             trail: vec![(Page::Home, 0)],
             network: networks::Refresh::default(),
-            volume: None,
+            steps: None,
+            after_steps: None,
+            brightness: None,
             rows: settings::rows(&Page::Home).expect("static home menu"),
             dialog: Dialog::List,
             status: String::new(),
@@ -261,7 +265,7 @@ impl Browser {
     }
     fn reload(&mut self) {
         self.network.pause();
-        self.volume = None;
+        self.steps = None;
         let page = self.trail.last().unwrap().0.clone();
         self.loading = true;
         self.job = Some(worker(move || ResultEvent::Rows(settings::rows(&page))));
@@ -269,7 +273,7 @@ impl Browser {
     fn poll(&mut self) {
         self.poll_network();
         if self.job.is_none() {
-            self.poll_volume();
+            self.poll_steps();
         }
         if let Some(session) = &self.pairing {
             match session.events.try_recv() {
@@ -361,6 +365,10 @@ impl Browser {
         )
     }
     fn finished(&mut self, r: io::Result<()>) {
+        if r.is_err() {
+            self.after_steps = None;
+            self.brightness = None;
+        }
         if std::mem::take(&mut self.leave_after_apply) && r.is_ok() && self.trail.len() > 1 {
             self.trail.pop();
         }
@@ -437,16 +445,56 @@ impl Browser {
         }
         Ok(())
     }
+    // Coalesce rapid key presses into one privileged backlight change.
+    pub fn flush_adjustments(&mut self, terminal: &mut DefaultTerminal) -> io::Result<bool> {
+        if self.job.is_some() || self.steps.is_some() {
+            return Ok(false);
+        }
+        let Some((_, at)) = self.brightness else {
+            if let Some(intent) = self.after_steps.take() {
+                return self.handle(intent, terminal);
+            }
+            return Ok(false);
+        };
+        if self.after_steps.is_none() && at.elapsed() < Duration::from_millis(300) {
+            return Ok(false);
+        }
+        self.brightness = None;
+        if let Some(level) = self.rows.iter().find_map(|r| match r.action {
+            Action::Adjust(Adjustment::Brightness, level) => Some(level),
+            _ => None,
+        }) {
+            self.execute(
+                Operation::System("brightness"),
+                Zeroizing::new(level.to_string()),
+                terminal,
+            )?;
+        }
+        Ok(false)
+    }
     fn adjust(&mut self, forward: bool, terminal: &mut DefaultTerminal) -> io::Result<()> {
-        if self.job.is_some() {
+        if self.job.is_some() || self.after_steps.is_some() {
             return Ok(());
         }
         let (_, index) = self.trail.last().unwrap();
-        if matches!(
-            self.rows.get(*index).map(|r| &r.action),
-            Some(Action::Volume(_))
-        ) {
-            self.adjust_volume(forward);
+        if let Some(Row {
+            action: Action::Adjust(control, level),
+            ..
+        }) = self.rows.get_mut(*index)
+        {
+            if *control == Adjustment::Brightness {
+                let next = Adjustment::next_brightness(*level, forward);
+                if next != *level {
+                    let original = self.brightness.map_or(*level, |(original, _)| original);
+                    *level = next;
+                    self.brightness =
+                        (next != original).then(|| (original, std::time::Instant::now()));
+                    self.status.clear();
+                }
+            } else {
+                let target = *control;
+                self.queue_step(target, forward);
+            }
             return Ok(());
         }
         if let Some(Row {
@@ -528,6 +576,17 @@ impl Browser {
                 zones.handle(intent);
                 return Ok(false);
             }
+        }
+        // Keep the worker alive until all queued presses have been saved.
+        if self.after_steps.is_some() {
+            return Ok(false);
+        }
+        if self.adjusting() && matches!(intent, Intent::Quit | Intent::Soft(4 | 2)) {
+            self.after_steps = Some(intent);
+            return Ok(false);
+        }
+        if self.brightness.is_some() && matches!(intent, Intent::Soft(0 | 1)) {
+            return Ok(false);
         }
         if intent == Intent::Quit {
             return Ok(true);
@@ -628,7 +687,7 @@ impl Browser {
                                 }
                                 Dialog::List
                             }
-                            Action::Caption | Action::Connected { .. } | Action::Volume(_) => {
+                            Action::Caption | Action::Connected { .. } | Action::Adjust(..) => {
                                 Dialog::List
                             }
                             Action::Read => Dialog::Detail(prompt),
@@ -834,9 +893,11 @@ impl Browser {
             }
             Dialog::List => {
                 let items = self.rows.iter().map(|r| {
-                    if let Action::Volume(level) = r.action {
-                        return ListItem::new(volume::label(
+                    if let Action::Adjust(control, level) = r.action {
+                        return ListItem::new(adjustment::label(
                             self.locale,
+                            r.key,
+                            control,
                             level,
                             usize::from(body.width.saturating_sub(2)),
                         ));
@@ -865,11 +926,14 @@ impl Browser {
                 );
                 if self.cancel_job.is_some() || self.pairing.is_some() {
                     "s.cancel_nav"
-                } else if matches!(
-                    self.rows.get(*index).map(|r| &r.action),
-                    Some(Action::Volume(_))
-                ) {
-                    "s.volume_nav"
+                } else if let Some(Action::Adjust(control, _)) =
+                    self.rows.get(*index).map(|r| &r.action)
+                {
+                    if control.seconds() {
+                        "s.timer_nav"
+                    } else {
+                        "s.volume_nav"
+                    }
                 } else if *page == Page::Network {
                     match self.rows.get(*index).map(|row| &row.action) {
                         Some(Action::Connected { .. }) => "s.net_nav",
@@ -1070,18 +1134,18 @@ pub fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
     let mut browser = Browser::new();
     loop {
         browser.poll();
+        if browser.flush_adjustments(terminal)? {
+            return Ok(());
+        }
         terminal.draw(|f| browser.render(f))?;
         let busy = browser.job.is_some() || browser.pairing.is_some();
-        if !browser
-            .appearance
-            .wait_for_input(if browser.adjusting_volume() {
-                Some(Duration::from_millis(40))
-            } else if busy {
-                Some(Duration::from_millis(120))
-            } else {
-                browser.network_list().then_some(Duration::from_millis(500))
-            })?
-        {
+        if !browser.appearance.wait_for_input(if browser.adjusting() {
+            Some(Duration::from_millis(40))
+        } else if busy {
+            Some(Duration::from_millis(120))
+        } else {
+            browser.network_list().then_some(Duration::from_millis(500))
+        })? {
             continue;
         }
         let Event::Key(k) = event::read()? else {
@@ -1092,7 +1156,7 @@ pub fn run(terminal: &mut DefaultTerminal) -> io::Result<()> {
         }
         if matches!(
             browser.trail.last(),
-            Some((Page::Access(..) | Page::Sound, _))
+            Some((Page::Access(..) | Page::Sound | Page::Power, _))
         ) && matches!(browser.dialog, Dialog::List)
         {
             use event::KeyCode;

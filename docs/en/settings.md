@@ -147,9 +147,11 @@ The shared installed Bluetooth configuration disables automatic adapter power-on
 
 ## Display, power and sound
 
-Settings exposes brightness when `brightnessctl` can read a backlight, and shows battery capacity from sysfs when available. The privileged TUI brightness action accepts 0–100%. This differs from Shell quick settings, whose relative brightness control keeps a nonzero lower limit. Do not infer an automatic-lock guarantee from setting brightness to zero.
+In **Display and power**, highlight a numeric setting and press Left/Right or Z/C. In graphical Settings you can also use the controller D-pad. The value appears on the right, for example `< 75% >` or `< 300 s >`. Each press changes brightness or a battery threshold by five percentage points, or a timer by five seconds. Enter keeps the list open.
 
-When Shell is installed, the page edits idle-lock time, screen-off time, low/critical battery thresholds and opt-in automatic suspend. Their validation, defaults and safeguards are documented in [Power and audio](power-audio.md).
+Brightness appears when `brightnessctl` can read the backlight. Dimming stops at 5%. Settings previews consecutive changes and requests authorization once after a 300 ms pause. The displayed charge is read-only.
+
+With Shell installed, set the lock and screen-off timers and keep the critical battery threshold below the warning threshold. Zero disables a timer. To disable automatic lock, first reduce screen-off to the lock time and press Left again to reach zero. Right from zero restores screen-off at the lock time if locking is enabled. Automatic suspend remains a separate switch. See [Power and audio](power-audio.md) for limits and defaults.
 
 In **Sound**, select **Volume**. The current value appears on the right as `< 50% >`. Press Left/Right or Z/C to change the default output by five percentage points per press within 0–100%. Graphical Settings also accepts the controller D-pad. The value updates after WirePlumber reports the new level. Enter leaves the list open. Mute is independent.
 
