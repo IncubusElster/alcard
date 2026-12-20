@@ -797,6 +797,9 @@ def inspect_atomic(fs, img, parts, identity, root_uuid, temp, board_profile):
             desktop = fs.text(target + "/usr/share/applications/alcard-files.desktop")
             ensure("Exec=alcard-files %f" in desktop.splitlines(), "Invalid Files desktop entry")
         fs.stat(target + "/usr/bin/apk-ostree")
+        if row["role"] == "0" and "alcairn_aports_revision" in identity:
+            fs.stat(target + "/usr/libexec/apk-ostree/boot")
+            fs.stat(target + "/usr/bin/cosign")
         kernel_abi = fs.text(target + "/usr/share/kernel/rpi/kernel.release").strip()
         ensure(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]*", kernel_abi),
                "Invalid kernel ABI in deployed tree")

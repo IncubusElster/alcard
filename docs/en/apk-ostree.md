@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/apk-ostree.md)
 
-> Scope: current source tree · Updated: 2026-12-03
+> Scope: current source tree · Updated: 2026-12-20
 
 The reference is rpm-ostree v2026.3. Numbers refer to the five software stages in the [roadmap](roadmap.md). Each command row lists upstream long option names. Short forms share the same operation. Source coverage means a corresponding Alcard operation exists. Independent verification comes from the [boot fixtures](testing.md) and [compose fixture](../../tools/fixtures/ostree-compose.sh). Open entries still require implementation, a distribution-specific equivalent or acceptance.
 
@@ -62,7 +62,20 @@ Status starts with the transaction state and the deployment list. The dot marks 
 
 `apk-ostree status` shows `LayeredPackages` under each deployment. It lists directly requested packages that differ from the signed base, including local APKs by name. `InactiveRequests` lists retained requests already satisfied by the base. The JSON and D-Bus deployment objects expose `packages`, `requested-packages` and `inactive-requests`. Use `apk-ostree db diff BASE DEPLOYMENT` to include dependencies.
 
-In r11, role `0` identifies the default for the next boot and role `1` identifies its reserve. The booted marker follows the running checkout even after staging. The `FAT recovery` marker follows the factory checkout, including its deployment serial. The JSON fields `rollback`, `factory_recovery` and `reboot_required` expose these distinctions. `local-packages`, `base-removals` and `base-replacements` describe the local requests for each deployment. Use `status --verbose` to inspect package inputs and base signature verification.
+Use `boot-config [INDEX] --json` and `kargs --deploy-index=INDEX` with the current libostree index. Omitting the index selects the published default. The `FAT recovery` marker follows the pinned Cardputer checkout including its serial. `status --verbose` shows local APK requests, removals, replacements and embedded base signature status.
+
+## Registry releases
+
+On a managed OCI channel, `system-update --releases` prints JSON with version, OSTree commit and SHA-256 digest for the head and available older images. The signed manifest provides the history. Legacy ancestors without a registry digest establish continuity only. Local `history` still lists boots. Both check commands verify the Cosign signature, target, architecture, branch, version and fast-forward history without fetching OS layers or contacting the OSTree remote. A check does not calculate an APK diff. Use `upgrade --preview` for that operation. Installation resolves the tag again, copies by the verified digest, verifies the embedded Ed25519 signature and branch binding, and checks the imported identity and parent. Local APK requests are reapplied before the boot entry is published. Recomposition may need configured APK repositories. Offline apply requires the downloaded base, unchanged keys and cached package inputs.
+
+```sh
+apk-ostree system-update --releases
+apk-ostree system-update --check
+apk-ostree upgrade --download-only
+apk-ostree upgrade --cache-only
+```
+
+On standard v5 use `apk-ostree rebase alcard-rc:releases/v5/channels/dev/alcard-shell` to persist the native Ed25519 transport. Use `apk-ostree system-update --channel=dev` to select the configured registry. Substitute the board branch for Lite. A registry failure never triggers fallback. A deliberate `deploy VERSION` can select an older signed release. Rollback only needs the retained local checkout.
 
 On a native OSTree channel with layered requests, `upgrade --check` refreshes the APK indexes and records available changes even if the signed base commit stays the same. `upgrade --preview` shows the package version changes, including dependencies. These operations write metadata and cache indexes. `--download-only` also fills the cache with package payloads. Composition and boot menu updates happen on apply. After a successful download, use `upgrade --cache-only` with the same repositories and requests to apply offline. During a daemon transaction, `status --json` reports its command, phase and transferred bytes when the transport supplies them.
 

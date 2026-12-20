@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Run inside the disposable Alpine builder as root. Use a private mount
+# namespace, synthetic kernels, a private sysroot and loopback registry only.
+set -euo pipefail
+[[ $EUID == 0 && -f /etc/alpine-release ]] || exit 2
+if [[ $1 != --private ]]; then
+    exec unshare --mount --propagation private bash "$0" --private "$@"
+fi
+shift
+root=$(cd "$(dirname "$0")/../.." && pwd)
+client=$(realpath "$1")
+helper=$(realpath "$2")
+work=$(mktemp -d "$root/.alcard-local/work/registry-bls.XXXXXXXX")
+echo "Test directory $work"
+cd "$work"
+unset ALCARD_ATOMIC_SIGNING_KEY COSIGN_REPOSITORY
+export COSIGN_PASSWORD='' HOME=$work GOMAXPROCS=1 XDG_CONFIG_HOME=$work/.config
+export HTTPS_PROXY=http://127.0.0.1:1 HTTP_PROXY=http://127.0.0.1:1 NO_PROXY=127.0.0.1
+mkdir -p upper work client/{usr,bin,dev,proc,lib,sbin,etc/apk-ostree/keys,run/apk-ostree-offline,tmp,root,var/cache,sysroot}
+mount --bind client client
+mount -t overlay overlay -o lowerdir=/usr,upperdir="$work/upper",workdir="$work/work" client/usr
+for d in bin lib dev proc sbin; do mount --rbind "/$d" "client/$d"; done
+install -Dm755 "$client" client/usr/bin/apk-ostree
+install -Dm755 "$helper" client/usr/libexec/apk-ostree/boot
+install -Dm755 "$(command -v cosign)" client/usr/bin/cosign
+cp -a /etc/containers client/etc/
+port=${TEST_REGISTRY_PORT:-5143}
+name=127.0.0.1:$port/fixture/os
+printf '[[registry]]\nlocation="127.0.0.1:%s"\ninsecure=true\n' "$port" >client/etc/containers/registries.conf
+cat >registry.yml <<CFG
+version: 0.1
+storage:
+  filesystem:
+    rootdirectory: $work/registry
+http:
+  addr: 127.0.0.1:$port
+CFG
+docker-registry serve registry.yml >registry.log 2>&1 & server=$!
+trap 'kill "$server" 2>/dev/null || true' EXIT
+cosign generate-key-pair
+kill -0 "$server"
+install -Dm644 cosign.pub client/usr/lib/apk-ostree/cosign.pub
+python3 "$root/tools/atomic-factory-key.py" secret client/etc/apk-ostree/keys/vendor.pub
+key=$work/client/etc/apk-ostree/keys/vendor.pub
+branch=releases/v5/channels/dev/alcard-shell
+cat >client/usr/lib/apk-ostree/target.json <<JSON
+{"name":"test","architecture":"aarch64","os_id":"test","board":"test","desktop":"shell",
+"stateroot":"test","boot":"bls","platform_boot_required":false,"recovery":"none",
+"remote":"vendor","key":"/etc/apk-ostree/keys/vendor.pub","factory_ref":"releases/v5/alcard-shell",
+"history_url":"https://127.0.0.1:1/unreachable","apk_url":"https://127.0.0.1:1/unreachable",
+"channels":{"dev":{"branch":"$branch","image":"registry:$name:dev"}}}
+JSON
+admin=(ostree admin --sysroot="$work/client/sysroot")
+ostree admin init-fs --modern "$work/client/sysroot"
+"${admin[@]}" os-init test
+local_repo=(ostree --repo="$work/client/sysroot/ostree/repo")
+"${local_repo[@]}" config set sysroot.bootloader none
+mkdir -p client/sysroot/ostree/deploy/test/var/{lib,cache}
+mount --bind client/sysroot/ostree/deploy/test/var client/var
+mkdir -p tree/usr/{lib/modules/1,lib/apk/db,etc/apk}
+install -Dm644 cosign.pub tree/usr/lib/apk-ostree/cosign.pub
+install -Dm644 "$key" tree/usr/etc/apk-ostree/keys/vendor.pub
+echo aarch64 > tree/usr/etc/apk/arch
+echo kernel > tree/usr/lib/modules/1/vmlinuz
+echo initrd > tree/usr/lib/modules/1/initramfs.img
+if [[ -n ${TEST_APK_DIR:-} ]]; then
+    # Exercise a local, signature-checked APK with no network repositories.
+    mkdir -p client/etc/apk
+    cp -a /etc/apk/keys client/etc/apk/
+    touch client/etc/apk/repositories
+    repo=$TEST_APK_DIR
+    cp "$repo"/oniguruma-[0-9]*.apk client/test.apk
+    ln -s usr/lib tree/lib
+    apk --root "$work/tree" --keys-dir /etc/apk/keys --repositories-file /dev/null --initdb --no-scripts add "$repo"/musl-[0-9]*.apk
+    cp -a tree/etc/apk/. tree/usr/etc/apk/
+    cp -a /etc/apk/keys tree/usr/etc/apk/
+    rm -rf tree/etc tree/dev
+else
+    printf 'P:test\nV:1\n' > tree/usr/lib/apk/db/installed
+fi
+
+# Under qemu-user the namespace owner must run natively. The client, APK
+# solver, checkout and libostree still run as aarch64 binaries.
+if [[ -n ${TEST_BWRAP_ROOT:-} ]]; then
+    mkdir -p client/native/usr
+    cp -a "$TEST_BWRAP_ROOT/lib" client/native/
+    cp -a "$TEST_BWRAP_ROOT/usr/"{bin,lib} client/native/usr/
+    rm client/usr/bin/bwrap
+    cat >client/usr/bin/bwrap <<'BWRAP'
+#!/bin/sh
+exec /native/lib/ld-musl-x86_64.so.1 --library-path /native/lib:/native/usr/lib /native/usr/bin/bwrap "$@"
+BWRAP
+    chmod +x client/usr/bin/bwrap
+fi
+# Unprivileged user namespaces require userxattr, which also disables
+# redirect_dir. Only adapt this chroot's checkout mount in that test mode.
+if [[ ${TEST_ROOTLESS_OVERLAY:-0} == 1 ]]; then
+    mkdir -p client/native
+    cp /bin/mount client/native/mount
+    cat >client/native/mount-test <<'MOUNT'
+#!/bin/sh
+if [ "$1" = -t ] && [ "$2" = overlay ]; then
+    exec /native/mount -t overlay -o "${4%,redirect_dir=off},userxattr" "$5" "$6"
+fi
+exec /native/mount "$@"
+MOUNT
+    chmod +x client/native/mount-test
+    mount --bind client/native/mount-test client/bin/mount
+fi
+echo '{}' > digests.json
+ostree --repo=repo init --mode=archive
+run_client() { HOME=/root chroot client /usr/bin/apk-ostree "$@"; }
+push_image() {
+    skopeo copy --preserve-digests --dest-tls-verify=false --digestfile digest "oci:$work/layout:$1" "docker://$name:$2"
+}
+publish_image() {
+    # Stage an isolated release bundle for the real publisher. The copy
+    # only has this fixture's descriptor, keys and loopback destination.
+    local bundle="$work/publisher/.alcard-local/releases/v5/$version"
+    mkdir -p "$bundle/assets" publisher/.alcard-local/work
+    install -Dm755 "$root/scripts/publish-release-oci.sh" publisher/scripts/publish-release-oci.sh
+    install -Dm644 client/usr/lib/apk-ostree/target.json publisher/board/cardputer-zero/targets/alcairn-alcard-v5.json
+    install -Dm644 "$key" publisher/packaging/apk/alcard-keys/alcard-rc.pub
+    install -Dm644 client/etc/containers/registries.conf "$XDG_CONFIG_HOME/containers/registries.conf"
+    ln -s "$work/repo" "$bundle/history"
+    skopeo copy --preserve-digests "oci:$work/layout:$n" "oci:$bundle/oci:dev"
+    cat >"$bundle/assets/test-$version.json" <<RELEASE
+{"version":"$version","target":"test","channels":{"dev":{"ref":"$branch","image":"registry:$name:dev","digest":"$(cat digest)","commit":"$commit"}}}
+RELEASE
+    ALCARD_COSIGN_KEY=$work/cosign.key ALCARD_COSIGN_PUBLIC_KEY=$work/cosign.pub \
+        bash publisher/scripts/publish-release-oci.sh v5 "$version"
+}
+for n in 1 2; do
+    version=3.25.1-rc$n
+    printf 'ID=test\nNAME=Test\nPRETTY_NAME=Test\nVERSION_ID=%s\n' "$version" > tree/usr/lib/os-release
+    commit=$(ostree --repo=repo commit -b "$branch" -s "$version" --tree=dir=tree \
+        --add-metadata-string="version=$version" --add-metadata-string=org.alcairn.target=test \
+        --sign-type=ed25519 --sign-from-file=secret)
+    if [[ $n == 1 ]]; then
+        first=$commit
+        "${local_repo[@]}" pull-local "$work/repo" "$commit"
+        printf '[origin]\nrefspec=vendor:%s\n[apk-ostree]\nimage=registry:%s:dev\n' "$branch" "$name" >origin
+        "${admin[@]}" deploy --os=test --origin-file="$work/origin" --karg=quiet "$commit"
+        run_client boot-config --json | grep -q quiet
+        test ! -f client/sysroot/boot/loader/uEnv.txt
+        if [[ -n ${TEST_APK_DIR:-} ]]; then
+            run_client install /test.apk
+            run_client status --json >first.json
+            first=$(python3 -c 'import json; d=json.load(open("first.json"))["deployments"][0]; assert d["local-packages"]==["oniguruma"];print(d["checksum"])')
+            rm client/test.apk
+        fi
+    fi
+    history=$(python3 "$root/tools/oci-history.py" repo "$branch" "$key" digests.json)
+    "$client" compose container-encapsulate repo "$commit" "oci:$work/layout:$n" \
+        --label org.alcairn.target=test --label org.alcairn.architecture=aarch64 \
+        --label "org.alcairn.branch=$branch" --label "org.alcairn.history=$history" \
+        --label "org.opencontainers.image.version=$version"
+    push_image "$n" "$n"
+    if [[ $n == 2 ]]; then
+        push_image 2 dev
+        if run_client system-update --check >error.log 2>&1; then exit 1; fi
+        grep -q 'Cosign verification failed' error.log
+    fi
+    publish_image
+    printf '{"%s":"%s"}\n' "$commit" "$(cut -d: -f2 digest)" >digests.json
+done
+sed -i 's/"name":"test"/"name":"another-board"/' client/usr/lib/apk-ostree/target.json
+if run_client system-update --check >error.log 2>&1; then exit 1; fi
+grep -q 'does not match this target' error.log
+sed -i 's/"name":"another-board"/"name":"test"/' client/usr/lib/apk-ostree/target.json
+start=$(wc -l <registry.log)
+run_client system-update --check | grep -q "$commit"
+run_client system-update --releases > releases.json
+python3 -c 'import json; assert [x["version"] for x in json.load(open("releases.json"))] == ["3.25.1-rc2","3.25.1-rc1"]'
+skopeo inspect --raw "oci:$work/layout:2" >manifest.json
+tail -n "+$((start+1))" registry.log >check.log
+python3 -c 'import json; assert all(x["digest"] not in open("check.log").read() for x in json.load(open("manifest.json"))["layers"])'
+# Resolve the previous release by version through the signed digest list.
+run_client deploy 3.25.1-rc1 --download-only
+run_client upgrade --download-only
+kill "$server"
+wait "$server" || true
+trap - EXIT
+cp cosign.pub saved.pub
+echo changed > client/usr/lib/apk-ostree/cosign.pub
+if run_client upgrade --cache-only >error.log 2>&1; then exit 1; fi
+grep -q 'trust key changed' error.log
+cp saved.pub client/usr/lib/apk-ostree/cosign.pub
+run_client upgrade --cache-only
+run_client status --json > status.json
+python3 - "$commit" "$first" "${TEST_APK_DIR:-}" <<'PY'
+import json, sys
+a, b = json.load(open("status.json"))["deployments"]
+assert a["default"] and a["base_digest"] == "sha256:" + sys.argv[1]
+assert b["rollback"] and b["checksum"] == sys.argv[2]
+assert a["base_signature_verified"] and b["base_signature_verified"]
+if sys.argv[3]:
+    assert a["local-packages"] == a["packages"] == ["oniguruma"]
+else:
+    assert a["checksum"] == sys.argv[1]
+PY
+run_client rollback
+run_client boot-config --json | grep -q quiet
+test "$("${admin[@]}" status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["deployments"][0]["checksum"])')" == "$first"
+# The same deployment API must regenerate the Cardputer backend as well.
+"${local_repo[@]}" config set sysroot.bootloader uboot
+touch client/sysroot/boot/loader/uEnv.txt
+run_client kargs --append=panic=5
+run_client boot-config --json | grep -q panic=5
+grep '^bootargs=' client/sysroot/boot/loader/uEnv.txt | grep -q panic=5
+# A stale backend file must never override the canonical BLS arguments.
+echo 'bootargs=broken' > client/sysroot/boot/loader/uEnv.txt
+run_client kargs | grep -q panic=5
+run_client rollback
+run_client kargs >rolled-back.args
+grep -qx quiet rolled-back.args
+# Only now provide a native server. Check explicit transport selection
+# while the registry remains unavailable and its key is absent.
+rm client/usr/lib/apk-ostree/cosign.pub
+mkdir client/mirror
+mount --bind "$work/repo" client/mirror
+mount -o remount,bind,ro client/mirror
+"${local_repo[@]}" remote add --no-gpg-verify --sign-verify=ed25519=file:/etc/apk-ostree/keys/vendor.pub vendor file:///mirror
+run_client rebase "vendor:$branch"
+run_client status --json >native.json
+python3 - "$branch" "$commit" <<'PY'
+import json, sys
+d = json.load(open("native.json"))["deployments"][0]
+assert d["default"] and d["base_signature_verified"]
+assert d["origin"] == "vendor:" + sys.argv[1]
+assert d["base_digest"] == "sha256:" + sys.argv[2]
+PY
+echo "Verified registry, metadata-only check, offline apply, BLS rollback, U-Boot and native transport"
+# Cardputer identifies the pinned FAT target by checkout, even when the
+# checksum is reused with another serial after a kernel argument edit.
+"${admin[@]}" os-init alcard
+printf '[origin]\nrefspec=vendor:%s\n' "$branch" >card.origin
+"${admin[@]}" deploy --os=alcard --origin-file="$work/card.origin" --retain \
+    --karg=rootflags=rw --karg="alcard.version=$version" "$commit"
+"${admin[@]}" pin 0
+ln -s "deploy/alcard/deploy/$commit.0" client/sysroot/ostree/alcard-factory
+card() { run_client --stateroot=alcard "$@"; }
+card kargs --append=panic=7
+card status --json >card.json
+python3 - <<'PY'
+import json
+a, b = [d for d in json.load(open("card.json"))["deployments"] if d["stateroot"] == "alcard"][:2]
+assert a["default"] and not a["factory_recovery"]
+assert a["checksum"] == b["checksum"] and a["serial"] != b["serial"]
+assert b["pinned"] and b["factory_recovery"] and b["rollback"]
+PY
+grep '^bootargs=' client/sysroot/boot/loader/uEnv.txt | grep -F "alcard.version=$version" | grep -q panic=7
+card rollback
+card kargs >card.args
+grep -qx rootflags=rw card.args
+card status --json >factory.json
+python3 -c 'import json; d=json.load(open("factory.json"))["deployments"][0];assert d["default"] and d["factory_recovery"] and d["pinned"]'
+echo "Verified pinned Cardputer recovery identity across kargs and rollback"

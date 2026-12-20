@@ -167,7 +167,6 @@ pub fn deploy_from_self(args: &[String]) -> Result<()> {
     } else {
         target.clone()
     };
-    let sysroot = format!("--sysroot={}", physical.display());
     if reboot && target != Path::new("/") {
         return Err("reboot is available only when operating on the running target".into());
     }
@@ -195,48 +194,24 @@ pub fn deploy_from_self(args: &[String]) -> Result<()> {
     ])?;
     source.verify_at(&dst, &key, &rev)?;
     let version = crate::transaction::version_at(&dst, &rev)?;
-    let menu = fs::read_to_string(physical.join("boot/loader/uEnv.txt"))?;
-    let original = menu
-        .lines()
-        .find_map(|l| l.strip_prefix("bootargs="))
-        .ok_or("missing target default")?;
+    let default = crate::deployment::default_at(&physical)?;
+    let config = crate::boot::config(&physical, &default)?;
+    let original = &config.bootargs;
     let mut origin = tempfile::NamedTempFile::new()?;
     writeln!(origin, "[origin]\nrefspec={channel}")?;
-    let mut cmd = Command::new("/usr/bin/ostree");
-    let entry = crate::kargs::tokens(original)?;
-    let os = entry
-        .iter()
-        .find_map(|arg| arg.strip_prefix("ostree=/ostree/"))
-        .and_then(|path| {
-            let (slot, rest) = path.split_once('/')?;
-            matches!(slot, "boot.0" | "boot.1")
-                .then(|| rest.split('/').next())
-                .flatten()
-        })
-        .filter(|n| crate::transaction::component(n))
-        .ok_or("invalid target boot entry")?;
-    cmd.args([
-        "admin",
-        &sysroot,
-        "deploy",
-        &format!("--os={os}"),
-        "--karg-none",
-    ])
-    .arg(format!("--origin-file={}", origin.path().display()));
-    for arg in crate::kargs::tokens(original)?
+    let args: Vec<_> = crate::kargs::tokens(original)?
         .into_iter()
-        .filter(|s| !s.starts_with("ostree=") && !s.starts_with("alcard.version="))
-    {
-        cmd.arg(format!("--karg-append={arg}"));
-    }
-    if !cmd
-        .arg(format!("--karg=alcard.version={version}"))
-        .arg(&rev)
-        .status()?
-        .success()
-    {
-        return Err("embedded deployment failed".into());
-    }
+        .filter(|s| !crate::boot::managed_argument(s.split('=').next().unwrap()))
+        .map(str::to_owned)
+        .collect();
+    crate::boot::deploy(
+        &physical,
+        &default.stateroot,
+        &rev,
+        &version,
+        origin.path(),
+        &args,
+    )?;
     println!("Next boot: {version} {rev}");
     if reboot {
         crate::transaction::reboot()?;

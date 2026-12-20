@@ -3,6 +3,7 @@ mod active;
 mod advisories;
 mod automation;
 mod backend;
+mod boot;
 mod cleanup;
 mod cli;
 mod compose;

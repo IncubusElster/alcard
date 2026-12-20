@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/building.md)
 
-> Scope: current source tree · Updated: 2026-12-09
+> Scope: current source tree · Updated: 2026-12-20
 
 This is the complete path from a checkout to signed packages and an offline Cardputer image. It uses the existing build scripts and a persistent **Alpine 3.25 aarch64** Distrobox. A successful build is not physical Cardputer acceptance; see [testing](testing.md).
 
@@ -39,6 +39,14 @@ The release builder uses the local signed Alpine mirror at `.alcard-local/mirror
 Each command creates the permanent directories it needs and finishes a bundle under `.alcard-local/releases/<profile>/<version>/`. Its `assets/` contains the compressed factory image, checksums, image identity and a release manifest with GHCR digests and signed channel commits, `factory/` holds the verified factory archive and `history/` the signed update repository. The `oci/` layout carries the version and the eligible channel tags. An RC prepares `dev`. A stable release prepares its Alpine series and advances `stable` when eligible. Each channel carries its own signed commit. `manifest.json` records the version-tagged OCI manifest for the next build.
 
 Concurrent preparations for one board are serialized. A failed preparation can be retried and a completed version is protected from replacement. Preparing the bundle is local. Uploading release assets, serving the signed history and publishing the OCI tags are separate operations. Keep the last published bundle available when starting the next release.
+
+Release preparation requires an existing PEM public key at `.alcard-local/keys/cosign.pub` or `ALCARD_COSIGN_PUBLIC_KEY`. The image carries only this public key at `/usr/lib/apk-ostree/cosign.pub`. Development images without the key cannot use managed registry updates. Keep `oci-digests.json` with each published bundle. Each channel manifest binds the target, APK architecture, signed branch and parent history to its image digest. Older releases without a published digest are excluded from the installable list.
+
+After reviewing the release, use the [publisher](../../scripts/publish-release-oci.sh) with Cosign 3, skopeo, OSTree and authenticated GHCR write access. It uses `.alcard-local/keys/cosign.key` or `ALCARD_COSIGN_KEY` and verifies the public key against the tree. The key-based signing configuration omits the public transparency log. This permits independent verification with GHCR and the provisioned key and provides no Rekor audit trail. Preserve signatures and versioned tags such as `dev-3.25.0-rc8`. The publisher verifies signatures by digest before advancing channel tags. Multiple channel moves are separate registry operations. Publishing the native OSTree archive remains independent.
+
+```sh
+bash scripts/publish-release-oci.sh v5 3.25.0-rc8
+```
 
 ## Build environment
 

@@ -72,7 +72,7 @@ fn publish_channels(branch: &str, alpine: &str, release: &str) -> Result<Vec<Str
         .collect())
 }
 
-fn release_order(version: &str) -> Result<([u64; 3], bool, u64)> {
+pub(crate) fn release_order(version: &str) -> Result<([u64; 3], bool, u64)> {
     let (base, revision) = version.split_once('-').ok_or("invalid release version")?;
     let rc = revision.starts_with("rc");
     let serial = revision

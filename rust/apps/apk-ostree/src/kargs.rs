@@ -6,14 +6,14 @@ use crate::{
 };
 use std::fs;
 
-pub const USAGE: &str = "apk-ostree kargs [--deploy-index=0|1] [--append=ARG|--replace=KEY=VALUE|--delete=ARG|--append-if-missing=ARG|--delete-if-present=ARG ...]\napk-ostree usroverlay";
+pub const USAGE: &str = "apk-ostree kargs [--deploy-index=INDEX] [--append=ARG|--replace=KEY=VALUE|--delete=ARG|--append-if-missing=ARG|--delete-if-present=ARG ...]\napk-ostree usroverlay";
 
 fn key(arg: &str) -> &str {
     arg.split_once('=').map_or(arg, |(name, _)| name)
 }
 
 /// The Linux boot command line uses double quotes to keep whitespace in a
-/// value. Preserve the quotes when serializing it back into U-Boot's uEnv.
+/// value. Preserve the quotes when serializing it back into the BLS entry.
 pub fn tokens(line: &str) -> Result<Vec<&str>> {
     let mut result = Vec::new();
     let mut start = None;
@@ -43,7 +43,7 @@ pub fn tokens(line: &str) -> Result<Vec<&str>> {
 fn editable(arg: &str) -> bool {
     let name = key(arg);
     !name.is_empty()
-        && !matches!(name, "ostree" | "alcard.version")
+        && !crate::boot::managed_argument(name)
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
@@ -51,23 +51,26 @@ fn editable(arg: &str) -> bool {
         && !arg
             .split_ascii_whitespace()
             .skip(1)
-            .any(|s| matches!(key(s), "ostree" | "alcard.version"))
+            .any(|s| crate::boot::managed_argument(key(s)))
 }
 
-pub fn entry(index: u8) -> Result<Vec<String>> {
-    let variable = match index {
-        0 => "bootargs=",
-        1 => "bootargs2=",
-        _ => return Err("expected menu entry 0 or 1".into()),
-    };
-    let menu = fs::read_to_string(crate::cli::sysroot().join("boot/loader/uEnv.txt"))?;
-    let value = menu
-        .lines()
-        .find_map(|s| s.strip_prefix(variable))
-        .ok_or("missing boot arguments")?;
-    Ok(tokens(value)?
+fn selected(index: Option<usize>) -> Result<crate::deployment::Deployment> {
+    read_status()?
+        .deployments
         .into_iter()
-        .filter(|s| !matches!(key(s), "ostree" | "alcard.version"))
+        .find(|d| !d.staged && index.map_or(d.default, |i| d.index == i))
+        .ok_or_else(|| "missing published deployment".into())
+}
+
+pub fn default_args() -> Result<Vec<String>> {
+    args_for(&selected(None)?)
+}
+
+fn args_for(d: &crate::deployment::Deployment) -> Result<Vec<String>> {
+    let config = crate::boot::config(crate::boot::sysroot(), d)?;
+    Ok(tokens(&config.bootargs)?
+        .into_iter()
+        .filter(|s| !crate::boot::managed_argument(key(s)))
         .map(str::to_owned)
         .collect())
 }
@@ -131,7 +134,7 @@ fn edit(values: &mut Vec<String>, operation: &str, arg: &str) -> Result<()> {
 }
 
 pub fn run(args: &[String]) -> Result<()> {
-    let mut index = 0;
+    let mut index = None;
     let mut operations = Vec::new();
     let mut import = false;
     let mut editor = false;
@@ -170,7 +173,7 @@ pub fn run(args: &[String]) -> Result<()> {
             .or_else(|| args.next().map(String::as_str))
             .ok_or(USAGE)?;
         if op == "--deploy-index" {
-            index = value.parse()?;
+            index = Some(value.parse()?);
         } else {
             operations.push((op, value));
         }
@@ -180,7 +183,8 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     let change = import || editor || !operations.is_empty();
     let _guard = change.then(lock).transpose()?;
-    let mut values = entry(index)?;
+    let d = &selected(index)?;
+    let mut values = args_for(d)?;
     if !change {
         println!("{}", values.join(" "));
         return Ok(());
@@ -192,7 +196,7 @@ pub fn run(args: &[String]) -> Result<()> {
     if import {
         values = tokens(&std::fs::read_to_string("/proc/cmdline")?)?
             .into_iter()
-            .filter(|s| !matches!(key(s), "ostree" | "alcard.version" | "BOOT_IMAGE"))
+            .filter(|s| !crate::boot::managed_argument(key(s)) && key(s) != "BOOT_IMAGE")
             .map(str::to_owned)
             .collect();
     }
@@ -227,13 +231,11 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         return Ok(());
     }
-    let st = read_status()?;
-    let d = st
-        .deployments
-        .iter()
-        .find(|d| d.menu_entry == Some(index) && d.stateroot == crate::cli::stateroot())
-        .ok_or("missing Alcard deployment")?;
+    if d.stateroot != crate::cli::stateroot() {
+        return Err("cannot modify another stateroot".into());
+    }
     if locked {
+        let st = read_status()?;
         let current = st
             .deployments
             .iter()
@@ -262,26 +264,13 @@ mod tests;
 
 pub fn boot_config(args: &[String]) -> Result<()> {
     let index = match args {
-        [] => 0,
-        [v] => v.parse::<u8>()?,
-        [v, j] if j == "--json" => v.parse()?,
-        _ => return Err("expected boot-config [0|1] [--json]".into()),
+        [] => None,
+        [j] if j == "--json" => None,
+        [v] => Some(v.parse()?),
+        [v, j] if j == "--json" => Some(v.parse()?),
+        _ => return Err("expected boot-config [INDEX] [--json]".into()),
     };
-    if index > 1 {
-        return Err("expected menu entry 0 or 1".into());
-    }
-    let env = fs::read_to_string(crate::cli::sysroot().join("boot/loader/uEnv.txt"))?;
-    let suffix = if index == 0 { "" } else { "2" };
-    let mut info = std::collections::BTreeMap::new();
-    for key in ["kernel_image", "ramdisk_image", "bootargs"] {
-        let prefix = format!("{key}{suffix}=");
-        info.insert(
-            key,
-            env.lines()
-                .find_map(|s| s.strip_prefix(&prefix))
-                .ok_or("missing U-Boot entry")?,
-        );
-    }
+    let info = crate::boot::config(crate::boot::sysroot(), &selected(index)?)?;
     println!("{}", serde_json::to_string(&info)?);
     Ok(())
 }

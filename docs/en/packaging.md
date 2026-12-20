@@ -6,6 +6,8 @@
 
 Alcard uses Alpine APK to build images and install software. The package catalog combines local Cardputer recipes with pinned recipes from `alcairn-aports`. Each image selects one board profile. Alpine supplies additional dependencies.
 
+The `apk-ostree` recipe compiles the native libostree helper alongside the Rust client. The console workspace has no GLib dependency. The `apk-ostree-oci` package pulls in Cosign 3. The image builder provisions the registry trust key separately from the packaged OSTree keys. See [release preparation](building.md) for inputs and publication.
+
 ## Shared Rust sources
 
 Alcard builds from a snapshot of `alcairn-libs`. The [workspace manifest](../../rust/Cargo.toml) records the Git revision in `workspace.metadata.alcairn-libs.revision`. The [shared crate directory](../../rust/crates/) matches `rust/crates` at that revision. Console applications use input, localization, Settings and lock state. Graphical applications use the separate UI workspace. The [Hello crates](../../rust/hello/) belong to the setup frontend and backend.

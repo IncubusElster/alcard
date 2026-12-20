@@ -38,7 +38,7 @@ done
 if [[ ${ALCARD_IMAGE_CONTAINER_ROOT:-} != 1 ]]; then
     exec podman exec --user 0 -e ALCARD_IMAGE_CONTAINER_ROOT=1 \
         -e ALCARD_ALPINE_REPOSITORY_BASE -e ALCARD_APORTS_REPO -e ALCARD_ATOMIC_SIGNING_KEY \
-        -e ALCARD_ROOT_MIB -e ALCARD_BOOT_MIB "${ALCARD_BUILD_BOX:-alcard-arm64}" \
+        -e ALCARD_COSIGN_PUBLIC_KEY -e ALCARD_ROOT_MIB -e ALCARD_BOOT_MIB "${ALCARD_BUILD_BOX:-alcard-arm64}" \
         bash "$ROOT/scripts/prepare-release.sh" "$channel" "$version" "$previous" "$profile"
 fi
 [[ $(id -u) == 0 && $(apk --print-arch) == aarch64 ]] || fail 'Use the prepared Alpine aarch64 builder'
@@ -52,6 +52,9 @@ prior_commit=$(awk -v v="$previous" '$1 == 0 && $2 == v {print $3}' "$prior/fact
     fail "Previous factory head differs from $profile $previous"
 ostree --repo="$prior/factory/repo" sign --verify --keys-file="$prior/factory/factory.pub" "$prior_commit"
 
+export ALCARD_COSIGN_PUBLIC_KEY=${ALCARD_COSIGN_PUBLIC_KEY:-$localdir/keys/cosign.pub}
+[[ $ALCARD_COSIGN_PUBLIC_KEY == /* && -s $ALCARD_COSIGN_PUBLIC_KEY ]] || fail 'Missing public Cosign key'
+openssl pkey -pubin -in "$ALCARD_COSIGN_PUBLIC_KEY" -pubout | cmp - "$ALCARD_COSIGN_PUBLIC_KEY"
 export ALCARD_ATOMIC_SIGNING_KEY=${ALCARD_ATOMIC_SIGNING_KEY:-$localdir/keys/release.key}
 trust="$ROOT/packaging/apk/alcard-keys/alcard-rc.pub"
 [[ $ALCARD_ATOMIC_SIGNING_KEY == /* && -s $ALCARD_ATOMIC_SIGNING_KEY ]] || fail 'Missing absolute release signing key'

@@ -34,6 +34,13 @@ revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["iden
 cold="$stage/cold"
 ostree --repo="$cold" init --mode=bare
 ostree --repo="$cold" remote add --no-gpg-verify --sign-verify="ed25519=file:$trust" alcard-rc file:///
+catalog="$stage/oci-digests.json"
+if [[ -f $prior/oci-digests.json ]]; then
+    cp "$prior/oci-digests.json" "$catalog"
+else
+    echo '{}' > "$catalog"
+fi
+device=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["name"])' "$target")
 for tag in "${channels[@]}"; do
     ref="$base/channels/$tag/alcard-shell"
     # A maintenance release can advance its series while stable tracks a newer series.
@@ -42,15 +49,19 @@ for tag in "${channels[@]}"; do
     fi
     [[ $("${store[@]}" show --print-metadata-key=version "$ref") == "'$version'" ]]
     "${store[@]}" sign --verify --keys-file="$trust" "$ref"
+    history=$(python3 "$ROOT/tools/oci-history.py" "$repo" "$ref" "$trust" "$catalog")
     layout="oci:$stage/export:$tag"
     apk-ostree compose build-chunked-oci "$repo" "$ref" "$layout" \
         --previous-build-manifest "$prior/manifest.json" \
+        --label "org.alcairn.target=$device" --label org.alcairn.architecture=aarch64 \
+        --label "org.alcairn.branch=$ref" --label "org.alcairn.history=$history" \
         --label org.opencontainers.image.source=https://github.com/IncubusElster/alcard \
         --label "org.opencontainers.image.revision=$revision" --label "org.opencontainers.image.version=$version"
     skopeo copy --preserve-digests "$layout" "oci:$stage/oci:$tag"
     /usr/libexec/apk-ostree/container container unencapsulate --repo="$cold" --write-ref=imported \
         "ostree-remote-image:alcard-rc:oci:$stage/oci:$tag"
     [[ $(ostree --repo="$cold" rev-parse imported) == "$("${store[@]}" rev-parse "$ref")" ]]
+    ostree --repo="$cold" cat imported /usr/lib/apk-ostree/cosign.pub | cmp - "$ALCARD_COSIGN_PUBLIC_KEY"
     ostree --repo="$cold" cat imported /usr/lib/apk-ostree/target.json | cmp - "$target"
     if [[ ! -e $stage/manifest.json ]]; then
         skopeo copy --preserve-digests "$layout" "oci:$stage/oci:$version"
@@ -79,6 +90,13 @@ for tag, description in target["channels"].items():
         commit = subprocess.check_output(
             ["ostree", f"--repo={stage}/history", "rev-parse", ref], text=True).strip()
         channels[tag] = {"image": description["image"], "digest": tags[tag], "ref": ref, "commit": commit}
+catalog = stage / "oci-digests.json"
+digests = json.loads(catalog.read_bytes())
+for channel in channels.values():
+    digest = channel["digest"].removeprefix("sha256:")
+    if digests.setdefault(channel["commit"], digest) != digest:
+        raise ValueError("OCI digest for an existing channel commit changed")
+catalog.write_text(json.dumps(digests, indent=2) + "\n")
 assets = stage / "assets"
 release = {"version": version, "target": target["name"], "source_commit": revision,
            "oci_digest": tags[version], "channels": channels, "factory_image": image + ".img.zst",

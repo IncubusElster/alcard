@@ -5,7 +5,7 @@ use crate::{
 };
 use std::{
     collections::BTreeMap,
-    io::Write,
+    io::{Read, Write},
     path::Path,
     process::{Command, Stdio},
 };
@@ -97,15 +97,8 @@ fn verify_advertised(raw: &[u8], imported: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn check_head(source: &Source<'_>) -> Result<Option<String>> {
-    let Some(image) = source.image.filter(|image| image.starts_with("registry:")) else {
-        return Ok(None);
-    };
-    if !crate::target::Target::installed()?.is_some_and(|target| target.channel(source).is_some()) {
-        return Ok(None);
-    }
-    advertised_commit(&registry_metadata(image)?)
-}
+#[path = "registry.rs"]
+pub mod registry;
 
 pub fn head(source: &Source<'_>, cached: bool) -> Result<String> {
     let key = Path::new("/etc/apk-ostree/keys").join(format!("{}.pub", source.remote));
@@ -120,6 +113,17 @@ pub fn head_at(
     key: &Path,
     cache: &Path,
 ) -> Result<String> {
+    import_at(source, cached, repo, key, cache, None)
+}
+
+fn import_at(
+    source: &Source<'_>,
+    cached: bool,
+    repo: &str,
+    key: &Path,
+    cache: &Path,
+    verified: Option<(&str, &[u8])>,
+) -> Result<String> {
     let reference = cache_ref(source)?;
     if cached {
         let rev = at(repo, &["rev-parse", &reference])?;
@@ -133,8 +137,13 @@ pub fn head_at(
         reference.rsplit('/').next().unwrap()
     ));
     let manifest = if image.starts_with("registry:") {
-        let raw = registry_metadata(image)?;
-        let digest = sha256(&raw)?;
+        let (digest, raw) = match verified {
+            Some((digest, raw)) => (digest.to_owned(), raw.to_owned()),
+            None => {
+                let raw = registry_metadata(image)?;
+                (sha256(&raw)?, raw)
+            }
+        };
         if let Ok(saved) = std::fs::read_to_string(&receipt) {
             if let Some((old, rev)) = saved.trim_end().split_once(' ') {
                 if digest == old
@@ -465,17 +474,28 @@ fn image_manifest(image: &str) -> Result<Vec<u8>> {
         .strip_prefix("registry:")
         .map(|s| format!("docker://{s}"))
         .unwrap_or_else(|| image.to_owned());
-    let out = Command::new("/usr/bin/skopeo")
+    // Registry input is untrusted until its digest has been authenticated.
+    const LIMIT: u64 = 1024 * 1024;
+    let mut child = Command::new("/usr/bin/skopeo")
         .args(["inspect", "--raw", &source])
-        .output()?;
-    if !out.status.success() {
-        return Err(format!(
-            "cannot read image manifest: {}",
-            String::from_utf8_lossy(&out.stderr)
-        )
-        .into());
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let mut data = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .ok_or("missing manifest pipe")?
+        .take(LIMIT + 1)
+        .read_to_end(&mut data);
+    let status = child.wait()?;
+    read?;
+    if data.len() > LIMIT as usize {
+        return Err("OCI manifest exceeds 1 MiB".into());
     }
-    Ok(out.stdout)
+    if !status.success() {
+        return Err("cannot read image manifest".into());
+    }
+    Ok(data)
 }
 
 fn layers(image: &str) -> Result<BTreeMap<String, u64>> {

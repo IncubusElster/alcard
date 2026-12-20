@@ -179,12 +179,12 @@ pub fn help(args: &[String]) -> String {
     match cmd {
         Some("status") => "apk-ostree status [--booted] [--verbose] [--json | --jsonpath EXPRESSION] [--advisories] [--pending-exit-77]",
         Some("history") => "apk-ostree history [--json] [--limit N | --all]",
-        Some("boot-config") => "apk-ostree boot-config [0|1] [--json]",
+        Some("boot-config") => "apk-ostree boot-config [INDEX] [--json]",
         Some("install" | "uninstall" | "override" | "reset" | "initramfs" | "initramfs-etc") => crate::layer::USAGE,
         Some("kargs" | "usroverlay") => crate::kargs::USAGE,
         Some("compose") => crate::compose::USAGE,
         Some("db" | "search" | "whatprovides" | "refresh-md") => crate::db::USAGE,
-        Some("upgrade" | "update" | "deploy" | "rebase" | "rollback" | "cleanup" | "cancel" | "finalize-deployment") => crate::transaction::USAGE,
+        Some("system-update" | "upgrade" | "update" | "deploy" | "rebase" | "rollback" | "cleanup" | "cancel" | "finalize-deployment") => crate::transaction::USAGE,
         _ => return crate::usage(),
     }.to_owned()
 }

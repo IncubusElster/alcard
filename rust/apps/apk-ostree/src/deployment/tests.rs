@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
-use std::os::unix::fs::symlink;
+use std::{fs, os::unix::fs::symlink};
 
 fn inventory() -> Inventory {
     // Two checkouts of the same commit. Only the serial distinguishes them.
@@ -29,28 +29,12 @@ fn inventory() -> Inventory {
     Inventory { deployments }
 }
 
-fn fixture(root: &Path, serial: u32, suffix: &str) -> String {
-    let target = root
-        .join("ostree/deploy/alcard/deploy")
-        .join(format!("{}.{serial}", "a".repeat(64)));
-    fs::create_dir_all(&target).unwrap();
-    let link = format!("ostree/boot.0/alcard/kernel/{serial}");
-    fs::create_dir_all(root.join(&link).parent().unwrap()).unwrap();
-    symlink(target, root.join(&link)).unwrap();
-    format!("bootargs{suffix}=quiet ostree=/{link}\nkernel_image{suffix}=/kernel\nramdisk_image{suffix}=/initrd\n")
-}
-
 #[test]
-fn reserve_boot_and_menu_order_are_independent() {
+fn default_and_running_checkout_differ_only_by_serial() {
     let dir = tempfile::tempdir().unwrap();
-    let menu = fixture(dir.path(), 0, "") + &fixture(dir.path(), 1, "2");
-    let mut input = inventory();
-    input.deployments.reverse();
-    let status = from_inventory(dir.path(), input, &menu).unwrap();
-    let booted = &status.deployments[0];
-    assert!(booted.booted && !booted.default);
-    assert_eq!(booted.menu_entry, Some(1));
-    assert!(status.deployments[1].default && status.deployments[1].pending);
+    let status = from_inventory(dir.path(), inventory()).unwrap();
+    assert!(status.deployments[0].default && status.deployments[0].pending);
+    assert!(status.deployments[1].booted && status.deployments[1].rollback);
 }
 
 #[test]
@@ -58,32 +42,38 @@ fn single_entry_can_coexist_with_a_staged_deployment() {
     let dir = tempfile::tempdir().unwrap();
     let mut input = inventory();
     input.deployments[0].staged = true;
-    let status = from_inventory(dir.path(), input, &fixture(dir.path(), 1, "")).unwrap();
+    let status = from_inventory(dir.path(), input).unwrap();
     assert_eq!(status.deployments[0].menu_entry, None);
     assert!(status.deployments[1].default && status.deployments[1].booted);
+    assert!(!status.deployments[1].rollback);
 }
 
 #[test]
-fn reject_broken_menu_or_ambiguous_boot() {
+fn reject_unpublished_or_ambiguous_boot() {
     let dir = tempfile::tempdir().unwrap();
-    let menu = fixture(dir.path(), 1, "");
-    assert!(from_inventory(dir.path(), inventory(), "").is_err());
-    assert!(from_inventory(
-        dir.path(),
-        inventory(),
-        &menu.replace("/kernel/1", "/kernel/9")
-    )
-    .is_err());
     let mut input = inventory();
     input.deployments[0].booted = true;
-    assert!(from_inventory(dir.path(), input, &menu).is_err());
+    assert!(from_inventory(dir.path(), input).is_err());
+    let mut input = inventory();
+    for d in &mut input.deployments {
+        d.staged = true;
+    }
+    assert!(from_inventory(dir.path(), input).is_err());
+}
+
+#[test]
+fn rollback_never_crosses_stateroots() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut input = inventory();
+    input.deployments[1].stateroot = "other".into();
+    let status = from_inventory(dir.path(), input).unwrap();
+    assert!(!status.deployments.iter().any(|d| d.rollback));
 }
 
 #[test]
 fn text_marks_the_running_checkout_and_distinguishes_its_signed_base() {
     let dir = tempfile::tempdir().unwrap();
-    let menu = fixture(dir.path(), 0, "") + &fixture(dir.path(), 1, "2");
-    let mut status = from_inventory(dir.path(), inventory(), &menu).unwrap();
+    let mut status = from_inventory(dir.path(), inventory()).unwrap();
     status.state = "idle";
     let booted = &mut status.deployments[1];
     booted.origin = Some("trial:releases/v5/alcard-shell".into());
@@ -108,20 +98,20 @@ fn text_marks_the_running_checkout_and_distinguishes_its_signed_base() {
 fn pinned_factory_outside_the_menu_is_not_the_reserve() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let menu = fixture(root, 0, "") + &fixture(root, 1, "2");
     let mut input = inventory();
     let mut factory = inventory().deployments.remove(0);
     factory.serial = 2;
+    factory.index = 2;
     factory.pinned = true;
     factory.pending = false;
     factory.rollback = true;
     let path = root
         .join("ostree/deploy/alcard/deploy")
         .join(format!("{}.2", factory.checksum));
-    fs::create_dir(&path).unwrap();
+    fs::create_dir_all(&path).unwrap();
     symlink(path, root.join("ostree/alcard-factory")).unwrap();
     input.deployments.push(factory);
-    let status = from_inventory(root, input, &menu).unwrap();
+    let status = from_inventory(root, input).unwrap();
     assert!(status.reboot_required && status.deployments[1].rollback);
     assert!(status.deployments[2].factory_recovery && !status.deployments[2].rollback);
 }

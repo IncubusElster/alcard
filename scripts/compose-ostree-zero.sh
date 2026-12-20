@@ -84,6 +84,13 @@ ln -sfn /usr/lib/alcard/default-session "$tree/usr/etc/alcard/default-session"
 # An optional release signing key is read by the builder only.
 target="$tree/usr/lib/apk-ostree/target.json"
 cmp "$target" "$ROOT/board/cardputer-zero/targets/alcairn-alcard-$profile.json"
+# Public distribution key only. An unsigned development build can still
+# use the native Ed25519 remote when no registry key has been provisioned.
+cosign_key=${ALCARD_COSIGN_PUBLIC_KEY:-$ROOT/.alcard-local/keys/cosign.pub}
+if [[ -f $cosign_key ]]; then
+    openssl pkey -pubin -in "$cosign_key" -pubout -out "$tree/usr/lib/apk-ostree/cosign.pub"
+    chmod 644 "$tree/usr/lib/apk-ostree/cosign.pub"
+fi
 channel=$(python3 - "$target" "$tree" "$active_version" <<'TARGET'
 import json, sys
 from pathlib import Path

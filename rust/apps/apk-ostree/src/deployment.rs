@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::backend::{ostree, Result};
 use serde::{Deserialize, Serialize};
-use std::{
-    fs,
-    io::Write,
-    path::{Component, Path},
-};
+use std::{io::Write, path::Path};
 
 #[derive(Serialize)]
 pub struct Status {
@@ -40,9 +36,9 @@ pub struct Deployment {
     pub rollback: bool,
     #[serde(default)]
     pub pinned: bool,
-    staged: bool,
+    pub staged: bool,
     #[serde(skip_deserializing)]
-    pub menu_entry: Option<u8>,
+    pub menu_entry: Option<usize>,
     #[serde(skip_deserializing)]
     pub default: bool,
     #[serde(skip_deserializing)]
@@ -77,15 +73,10 @@ impl Deployment {
             .join(&self.stateroot)
             .join("deploy")
             .join(format!("{}.{}", self.checksum, self.serial));
-        let mut key = checkout
+        let key = checkout
             .join("etc/apk-ostree/keys")
             .join(format!("{}.pub", source.remote));
-        // A factory checkout uses this absolute, target-relative public key.
-        if fs::read_link(&key)
-            .is_ok_and(|target| target == Path::new("/sysroot/ostree/alcard-factory.pub"))
-        {
-            key = root.join("ostree/alcard-factory.pub");
-        }
+        let key = crate::boot::cardputer::offline_key(root, key);
         key.canonicalize().is_ok_and(|path| {
             path.starts_with(root)
                 && source
@@ -290,15 +281,8 @@ pub fn read_status() -> Result<Status> {
         });
     }
     let root = crate::cli::sysroot();
-    let mut query = vec!["admin", "status", "--json", "--skip-signatures"];
-    let sysroot = format!("--sysroot={}", root.display());
-    if crate::cli::offline() {
-        query.push(&sysroot);
-    }
-    let output = ostree(&query)?;
-    let inventory: Inventory = serde_json::from_str(&output)?;
-    let menu = fs::read_to_string(root.join("boot/loader/uEnv.txt"))?;
-    let mut status = from_inventory(root, inventory, &menu)?;
+    let inventory = inventory_at(crate::boot::sysroot())?;
+    let mut status = from_inventory(root, inventory)?;
     if let Some(d) = status.deployments.iter().find(|d| d.default) {
         status.available = crate::automation::available(d)?;
     }
@@ -308,66 +292,49 @@ pub fn read_status() -> Result<Status> {
     Ok(status)
 }
 
-fn from_inventory(root: &Path, mut inventory: Inventory, menu: &str) -> Result<Status> {
+fn inventory_at(root: &Path) -> Result<Inventory> {
+    let output = ostree(&[
+        "admin",
+        "status",
+        "--json",
+        "--skip-signatures",
+        &format!("--sysroot={}", root.display()),
+    ])?;
+    let mut inventory: Inventory = serde_json::from_str(&output)?;
+    inventory.deployments.sort_by_key(|d| d.index);
+    if inventory
+        .deployments
+        .iter()
+        .enumerate()
+        .any(|(i, d)| i != d.index)
+    {
+        return Err("inconsistent libostree inventory".into());
+    }
+    Ok(inventory)
+}
+
+pub fn default_at(root: &Path) -> Result<Deployment> {
+    inventory_at(root)?
+        .deployments
+        .into_iter()
+        .find(|d| !d.staged)
+        .ok_or_else(|| "missing default deployment".into())
+}
+
+fn from_inventory(root: &Path, mut inventory: Inventory) -> Result<Status> {
     if inventory.deployments.iter().filter(|d| d.booted).count()
         != usize::from(!crate::cli::offline())
     {
         return Err("OSTree did not identify exactly one running deployment".into());
     }
-    // U-Boot reads the unsuffixed entry first and suffix 2 for the reserve.
-    // Match the resolved checkout, including its serial, independently of the
-    // booted flag or libostree's ordering (which can include a staged update).
-    let vars: std::collections::HashMap<_, _> = menu
-        .lines()
-        .filter_map(|line| line.split_once('='))
-        .collect();
-    for (role, suffix) in [(0, ""), (1, "2")] {
-        let get = |name: &str| {
-            vars.get(format!("{name}{suffix}").as_str())
-                .copied()
-                .filter(|v| !v.is_empty())
-        };
-        let (Some(args), Some(_), Some(_)) =
-            (get("bootargs"), get("kernel_image"), get("ramdisk_image"))
-        else {
-            if role == 0 {
-                return Err("U-Boot default entry is incomplete".into());
-            }
-            continue;
-        };
-        let mut paths = crate::kargs::tokens(args)?
-            .into_iter()
-            .filter_map(|arg| arg.strip_prefix("ostree=/"));
-        let link = Path::new(paths.next().ok_or("missing ostree= in U-Boot entry")?);
-        if paths.next().is_some()
-            || !(link.starts_with("ostree/boot.0") || link.starts_with("ostree/boot.1"))
-            || !link.components().all(|c| matches!(c, Component::Normal(_)))
-        {
-            return Err("invalid OSTree boot link".into());
-        }
-        let checkout = root.join(link).canonicalize()?;
-        let deployments = root.join("ostree/deploy");
-        let entry = inventory
-            .deployments
-            .iter_mut()
-            .find(|d| {
-                deployments
-                    .join(&d.stateroot)
-                    .join("deploy")
-                    .join(format!("{}.{}", d.checksum, d.serial))
-                    == checkout
-            })
-            .ok_or("U-Boot entry does not match the OSTree deployment inventory")?;
-        if entry.menu_entry.replace(role).is_some() {
-            return Err("duplicate deployment in the U-Boot menu".into());
-        }
-        entry.default = role == 0;
-    }
-    let factory = match root.join("ostree/alcard-factory").canonicalize() {
-        Ok(path) => Some(path),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e.into()),
-    };
+    // libostree orders deployments by BLS version. Staged trees have no
+    // published BLS entry. Keep the old JSON field only as a display hint.
+    let mut published = inventory.deployments.iter_mut().filter(|d| !d.staged);
+    let default = published.next().ok_or("missing default deployment")?;
+    default.default = true;
+    let os = default.stateroot.clone();
+    let reserve = published.find(|d| d.stateroot == os).map(|d| d.index);
+    let factory = crate::boot::Platform::for_os(&os).factory(root)?;
     for d in &mut inventory.deployments {
         let path = root
             .join("ostree/deploy")
@@ -375,7 +342,10 @@ fn from_inventory(root: &Path, mut inventory: Inventory, menu: &str) -> Result<S
             .join("deploy")
             .join(format!("{}.{}", d.checksum, d.serial));
         d.factory_recovery = factory.as_ref() == Some(&path);
-        d.rollback = d.menu_entry == Some(1);
+        d.rollback = Some(d.index) == reserve;
+        if !d.staged {
+            d.menu_entry = Some(d.index);
+        }
     }
     let reboot_required =
         !crate::cli::offline() && inventory.deployments.iter().any(|d| d.default && !d.booted);
@@ -408,14 +378,9 @@ pub fn offline_rollback(args: &[String]) -> Result<()> {
     let reserve = st
         .deployments
         .iter()
-        .find(|d| d.menu_entry == Some(1))
+        .find(|d| d.rollback)
         .ok_or("missing reserve deployment")?;
-    ostree(&[
-        "admin",
-        &format!("--sysroot={}", root.display()),
-        "set-default",
-        &reserve.index.to_string(),
-    ])?;
+    crate::boot::rollback(reserve)?;
     drop(guard);
     Ok(())
 }

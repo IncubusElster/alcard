@@ -58,6 +58,16 @@ sh tools/fixtures/ostree-compose.sh "$CLIENT" "$OCI_HELPER" "$VM_WORK"
 
 The KVM guest verifies the initramfs and kernel selected for each boot, including a quoted kernel argument. It exercises transfer progress, denied/concurrent requests, a signed local HTTPS registry, live apply of the default and an explicitly selected deployment, an independent offline sysroot, and writable state shared across rollback. The build fixture requires skopeo, umoci and yq-go. It needs network access for signed Alpine APKs and uses temporary directories for every output.
 
+The KVM fixture also needs the matching installed `/usr/libexec/apk-ostree/boot`. For focused testing run the [registry and BLS fixture](../../tools/fixtures/registry-bls.sh) as root inside a disposable Alpine aarch64 builder with mount namespaces, OverlayFS, the native OCI importer, skopeo, Cosign 3 and docker-registry. Supply the new client and boot helper. The test uses temporary keys, a local registry, synthetic kernels and a separate sysroot. It checks signature rejection, metadata traffic, cached installation and rollback. It does not boot a kernel or verify firmware.
+
+```sh
+bash tools/fixtures/registry-bls.sh "$CLIENT" "$BOOT_HELPER"
+```
+
+Set `TEST_APK_DIR` to an absolute directory with one signed aarch64 APK each for musl and oniguruma. This optional test removes the input APK after installation, reapplies the local package from cache with the registry stopped and checks the previous layered checkout on rollback. Both modes also switch to a signed file-based OSTree remote without the registry key. The Cardputer case checks the pinned recovery link across a kernel argument edit and rollback with two deployment serials of the same commit.
+
+The layer test needs bubblewrap. When running aarch64 under qemu-user on x86_64, set `TEST_BWRAP_ROOT` to a private directory containing the extracted, verified Alpine x86_64 bubblewrap, musl and libcap2 packages. Only namespace setup runs natively. For rootless Podman set `TEST_ROOTLESS_OVERLAY=1` to use `userxattr` in the test checkout. These options apply only to the fixture.
+
 Two focused tests exercise channel publication and transport in disposable local repositories. The first takes the compiled apk-ostree binary and generates a temporary signing key. The second takes the native OSTree helper and runs a slow and stalled HTTP server on loopback. Both can run before preparing APKs or a device update.
 
 ```sh

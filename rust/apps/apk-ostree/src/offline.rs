@@ -132,6 +132,9 @@ pub fn enter(cmd: &str, args: &[String]) -> Result<()> {
         .arg(std::env::current_exe()?)
         .args([
             "/usr/bin/apk-ostree",
+            "--ro-bind",
+            crate::boot::HELPER,
+            crate::boot::OFFLINE_HELPER,
             "--dir",
             "/run/apk-inputs",
             "--chdir",

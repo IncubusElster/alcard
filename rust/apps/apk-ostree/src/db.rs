@@ -96,7 +96,7 @@ pub fn revision(s: &str) -> Result<String> {
         .find(|d| match s {
             "booted" => d.booted,
             "default" | "0" => d.default,
-            "reserve" | "1" => d.menu_entry == Some(1),
+            "reserve" | "1" => d.rollback,
             _ => false,
         })
         .ok_or("expected a commit, booted, default (0) or reserve (1)")?;

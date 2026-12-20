@@ -4,6 +4,8 @@
 
 > Scope: current source tree · Updated: 2026-12-20
 
+The development client manages BLS deployments through libostree and checks signed OCI channel history without an OSTree server. Source tests and an isolated Alpine sysroot with a loopback registry cover the new path. The [test procedure](testing.md) separates this coverage from installed APKs, VM boots and physical recovery. Acceptance of this implementation on GHCR, standard v5, Nova and GRUB remains open.
+
 **Alcard is an experimental project at the hardware bring-up stage.** The public server distributes signed APKs and three Atomic profiles for standard v5. The `dev` channel carries release candidates. `stable` follows stable releases across Alpine series, and `3.25` follows stable updates within that series. The first stable release, `3.25.0-r1`, uses the packages tested in `3.25.0-rc2`. Existing rc12 cards reach Alpine 3.25 through the signed `3.24.4-rc13` bridge. The unified OS and U-Boot update to `3.25.0-rc1` passed in aarch64 QEMU. On standard v5 the rc2 trial confirmed the updated boot script, the operator logged into Graphics and GLES reported `VC4 V3D 2.1`. The same card switched to stable in Settings and booted `3.25.0-r1` with its `fastfetch` layer, the rc2 reserve and pinned factory recovery. [Boot updates](boot-updates.md) · [Alcard CI](https://github.com/IncubusElster/alcard/actions/workflows/ci.yml)
 
 On a standard v5, boot, automatic ROOT expansion, tty login, the Graphics desktop and PNG icons have been observed on the built-in screen. The operator confirmed a clean installation of Atomic `3.25.0-rc7` on standard v5. The installed standard v5 also booted rc7 after updating from rc6. [Standard and Lite release](https://github.com/IncubusElster/alcard/releases/tag/3.25.0-rc7)

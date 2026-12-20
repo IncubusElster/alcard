@@ -2,7 +2,7 @@
 
 **Language:** English · [Русский](../ru/boot-updates.md)
 
-> Scope: current source tree · Updated: 2026-12-10
+> Scope: current source tree · Updated: 2026-12-20
 
 The MBR contains two partitions. BOOT (p1, FAT32, label `ALCARDBOOT`) holds the firmware, kernel, device tree and initramfs. ROOT (p2, ext4, label `ALCARDROOT`) holds the Alpine installation and user data. The defaults are 128 MiB and 3072 MiB, set by `ALCARD_BOOT_MIB` and `ALCARD_ROOT_MIB`. To move from a four-partition image, back up the card and flash the new disk image. There is no in-place layout conversion.
 
@@ -64,7 +64,9 @@ The standalone U-Boot application (`alcard-menu.img`) drives the ST7789v3 panel 
 
 The script passes the firmware DT and boot arguments, followed by the selected entry's `rootflags=rw`, release ID, `ostree=` path and the `alcard.boot=ostree` marker. The Alpine initramfs mounts ext4, runs `ostree-prepare-root`, preserves its mounts and hands control to BusyBox init and OpenRC. The deployment exposes read-only `/usr` and shared `/var` and `/home`. The initramfs makes the shared ext4 boot directory visible at `/boot` before starting OpenRC. This supplies the boot entries that libostree 2026.4 normally mounts through its systemd generator.
 
-On an atomic installation, run `apk-ostree status` to see which release is running and which will boot by default. The number is the U-Boot menu entry. After selecting the reserve once, entry `1` shows `[booted]` and entry `0` shows `[default]`. The `pending` and `rollback` flags come from OSTree. When the reserve is running, OSTree can mark the existing default as pending even without a newly downloaded release. The client reads the OSTree inventory and matches each menu entry to its checkout by stateroot, commit and serial. For scripts, `apk-ostree status --json` returns schema version 1 with the boot mode and deployments. Each deployment reports its version, checksum, serial, menu entry (null when absent), and separate booted, default, pending, rollback and staged flags. On a conventional boot the client reports `conventional` and an empty list. For the signed base, deployment digest, per-deployment `LayeredPackages`, factory marker and transaction progress, see the [client reference](apk-ostree.md).
+The first published BLS deployment in libostree order is the next default. The reserve belongs to the same stateroot. `booted` identifies the actual running checkout. A pending default can exist after a one-time reserve boot. A staged tree has no published boot entry. Use `apk-ostree status --json` and the flags `booted`, `default`, `pending`, `rollback`, `staged` and `factory_recovery`. Schema 1 retains `menu_entry` as the libostree index of a published deployment. This index can change across transactions. See the [client reference](apk-ostree.md).
+
+The short-lived helper `/usr/libexec/apk-ostree/boot` reads BLS through `ostree_deployment_get_bootconfig`. It locks the sysroot for writes, deploys with `ostree_sysroot_deploy_tree` and `ostree_sysroot_simple_write_deployment`, and reorders deployments for rollback with `ostree_sysroot_write_deployments`. It identifies a checkout by stateroot, checksum and serial. Cardputer still consumes libostree’s generated `uEnv.txt`. The firmware slots, default tree and pinned FAT recovery are independent. Other stateroots can use BLS without Cardputer arguments. A future GRUB image must select and test its libostree backend and provision the firmware boot path.
 
 Before OpenRC starts, the initramfs mounts OverlayFS on `/etc`. Each deployment supplies its own lower directory. Local edits and deletions live under a root-private `/var/lib/alcard-etc` shared by the two deployments. This keeps the Hello account, authentication policy and NetworkManager keyfiles together when switching versions. Local replacements continue to mask new defaults for the same path. Updates introducing changed package accounts or configuration schemas need a migration test. The mount disables index, metacopy, xino and redirect following so that successive boots can use different lower directories. See [the kernel's OverlayFS documentation](https://docs.kernel.org/filesystems/overlayfs.html#sharing-and-copying-layers).
 
@@ -138,7 +140,7 @@ The common boot APK does not edit the user's `config.txt`, insert a root identif
 
 ## Signed release transactions
 
-A fresh Atomic image uses the signed factory remote for offline selection. To receive public updates, enroll the appropriate profile with the packaged release key. [Public channel enrollment](packaging.md)
+The factory remote remains available for offline recovery. A provisioned factory image selects the registry channel on upgrade. The [native signed channel](packaging.md) can be selected independently.
 
 On an enrolled card, the Hello administrator can inspect the update, prepare the next boot and check the resulting entry:
 
@@ -149,7 +151,7 @@ apk-ostree upgrade
 apk-ostree status
 ```
 
-The client checks the commit signature and signed branch binding. Preview obtains metadata. Download-only also obtains the content. Applying the transaction publishes a default boot entry. The running root stays usable until reboot. After enrollment use `upgrade`, `deploy VERSION` for an explicit release in channel history, or `rollback` to make the reserve the default. An ordinary upgrade follows commit ancestry.
+An OCI check verifies the channel manifest and signature. Preview can import the image for a package diff. Download-only populates the cache. Applying publishes a new default while the current root remains usable until reboot. Use `deploy VERSION` to select a historical release or `rollback` to select the reserve. Ordinary upgrades check ancestry.
 
 With `--stage`, the OpenRC boot service finalizes the prepared deployment as it stops, while local filesystems are still mounted. With `--lock-finalization`, an administrator must run `apk-ostree finalize-deployment`. Before finalization, `apk-ostree cancel` discards the prepared result. Inspect the optional `prepared` object in `status --json` separately from the boot menu. Package requests use `install`, `uninstall`, `override remove|replace|reset` and `reset`. The client resolves them in a private checkout and stores them in the derived deployment for the next base upgrade. Inspect the package sets with `db list 0`, `db diff 0 1 --json` and `db version`.
 

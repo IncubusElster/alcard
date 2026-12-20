@@ -88,7 +88,7 @@ pub fn finish(default: &Deployment, cancel: bool, shutdown: bool) -> Result<()> 
         && (default.checksum != pending.commit
             || crate::transaction::origin(default)? != pending.source
             || (pending.kargs.is_some()
-                && pending.kargs.as_ref() != Some(&crate::kargs::entry(0)?)))
+                && pending.kargs.as_ref() != Some(&crate::kargs::default_args()?)))
     {
         if default.checksum != pending.previous || default.serial != pending.previous_serial {
             return Err("default deployment changed since preparation".into());

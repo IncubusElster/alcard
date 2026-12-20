@@ -33,7 +33,8 @@ def main():
             while block := source.read(8192):
                 target.write(block)
                 if self.path.endswith(".filez"):
-                    time.sleep(0.04)
+                    # Concurrent downloads must outlast the native progress interval.
+                    time.sleep(0.18)
 
     with tempfile.TemporaryDirectory(prefix="alcard-http-") as tmp:
         work = Path(tmp)

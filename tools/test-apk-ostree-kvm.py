@@ -126,6 +126,8 @@ def test(binary, transport, output):
             shutil.copy2(source, path)
     else:
         tree = atomic_root(work, binary, transport)
+    boot = Path("/usr/libexec/apk-ostree/boot")
+    shutil.copy2(boot, tree / boot.relative_to("/"))
     shutil.copyfile(src / "packaging/apk/apk-ostree/org.alcard.ApkOstree1.conf",
                     tree / "usr/share/dbus-1/system.d/org.alcard.ApkOstree1.conf")
     activation = tree / "usr/share/dbus-1/system-services/org.alcard.ApkOstree1.service"
