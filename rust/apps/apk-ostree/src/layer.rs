@@ -323,7 +323,7 @@ impl Requests {
         self.packages.is_empty() && self.replacements.is_empty() && self.removals.is_empty()
     }
 
-    fn add_command(&self, tree: &Path, cached: bool, repos: &Path) -> Result<Command> {
+    fn add_command(&self, tree: &Path, cached: bool, repos: &Path, cache: &str) -> Result<Command> {
         let root = tree.to_str().ok_or("invalid checkout path")?;
         let world = tree.join("etc/apk/world");
         let original = fs::read_to_string(&world)?;
@@ -340,7 +340,7 @@ impl Requests {
         cmd.args(["--root", root, "--repositories-file"]).arg(repos);
         cmd.args([
             "--cache-dir",
-            crate::db::package_cache()?,
+            cache,
             "--cache-packages",
             "--no-logfile",
             "--timeout",
@@ -500,7 +500,7 @@ impl Requests {
         }
         if !self.empty() {
             let repos = crate::repositories::for_release(release, work)?;
-            let mut add = self.add_command(&tree, cached, &repos)?;
+            let mut add = self.add_command(&tree, cached, &repos, crate::db::package_cache()?)?;
             crate::weak::run(&mut add, &tree, !self.no_recommends, false)?;
             crate::var_seed::capture(&upper, &tree)?;
         }

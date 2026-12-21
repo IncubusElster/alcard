@@ -24,6 +24,7 @@ pub(super) struct Download {
     missing: BTreeMap<PathBuf, u64>,
     existing_temps: HashSet<OsString>,
     pub total: u64,
+    pub compressed: u64,
 }
 
 fn size(path: &Path) -> Option<u64> {
@@ -38,11 +39,13 @@ impl Download {
         // Image indexes have no byte total for the selected platform here.
         let manifest: Manifest = serde_json::from_slice(manifest).ok()?;
         let mut missing = BTreeMap::new();
+        let mut compressed = 0u64;
         for blob in manifest.layers.into_iter().chain([manifest.config]) {
             let digest = blob
                 .digest
                 .strip_prefix("sha256:")
                 .filter(|d| checksum(d))?;
+            compressed = compressed.checked_add(blob.size)?;
             let file = dir.join("blobs/sha256").join(digest);
             if size(&file) != Some(blob.size) {
                 missing.insert(file, blob.size);
@@ -59,6 +62,7 @@ impl Download {
             missing,
             existing_temps,
             total,
+            compressed,
         })
     }
     pub fn received(&self) -> u64 {
@@ -97,6 +101,75 @@ pub(super) fn check_capacity(dir: &Path, required: u64) -> crate::backend::Resul
     let stats = unsafe { stats.assume_init() };
     if stats.f_bavail.saturating_mul(stats.f_frsize) < required.saturating_add(32 * 1024 * 1024) {
         return Err("insufficient space for OCI transfer and recovery reserve".into());
+    }
+    Ok(())
+}
+
+// The layouts have separate indexes. Hard links share only authenticated
+// content. Acquire the links before collecting an old manifest directory.
+pub(super) fn reuse(cache: &Path, layout: &Path, raw: &[u8]) -> crate::backend::Result<()> {
+    let manifest: Manifest = serde_json::from_slice(raw)?;
+    let dest = layout.join("blobs/sha256");
+    fs::create_dir_all(&dest)?;
+    let mut dirs = Vec::new();
+    for entry in fs::read_dir(cache)? {
+        let e = entry?;
+        if e.file_type()?.is_dir() && e.file_name().to_str().is_some_and(checksum) {
+            dirs.push(e.path().join("blobs/sha256"));
+        }
+    }
+    let mut verified = HashSet::new();
+    for blob in manifest.layers.into_iter().chain([manifest.config]) {
+        let id = blob
+            .digest
+            .strip_prefix("sha256:")
+            .filter(|v| checksum(v))
+            .ok_or("invalid blob digest")?;
+        if !verified.insert(id.to_owned()) {
+            continue;
+        }
+        let dst = dest.join(id);
+        for dir in std::iter::once(&dest).chain(dirs.iter().filter(|v| *v != &dest)) {
+            let from = dir.join(id);
+            if size(&from) == Some(blob.size) && crate::db::artifact_digest(&from)? == id {
+                if from != dst {
+                    fs::hard_link(from, &dst)?;
+                }
+                break;
+            }
+            if from == dst && from.symlink_metadata().is_ok() {
+                fs::remove_file(&dst)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn budget(missing: u64, compressed: u64) -> u64 {
+    missing.saturating_add(compressed.saturating_mul(4))
+}
+
+pub(super) fn preflight(
+    cache: &Path,
+    repo: &Path,
+    download: &Download,
+) -> crate::backend::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let mut costs = BTreeMap::<u64, (&Path, u64)>::new();
+    let boot = crate::cli::sysroot().join("boot");
+    for (path, bytes) in [
+        (cache, budget(download.total, download.compressed)),
+        (repo, budget(0, download.compressed)),
+        (Path::new("/var"), download.compressed),
+        (boot.as_path(), 32 * 1024 * 1024),
+    ] {
+        if path.exists() {
+            let cost = costs.entry(path.metadata()?.dev()).or_insert((path, 0));
+            cost.1 = cost.1.saturating_add(bytes);
+        }
+    }
+    for (_, (path, bytes)) in costs {
+        check_capacity(path, bytes)?;
     }
     Ok(())
 }

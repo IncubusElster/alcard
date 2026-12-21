@@ -85,3 +85,53 @@ fn registry_check_uses_only_a_valid_commit_annotation() {
     assert!(super::advertised_commit(br#"{"annotations":{"ostree.commit":"stable"}}"#).is_err());
     assert!(super::advertised_commit(b"{}").unwrap().is_none());
 }
+
+#[test]
+fn reuse_only_authenticated_matching_blobs_across_manifests() {
+    use std::fs;
+    let work = tempfile::tempdir().unwrap();
+    let old = work.path().join("a".repeat(64)).join("blobs/sha256");
+    let new = work.path().join("b".repeat(64));
+    fs::create_dir_all(&old).unwrap();
+    fs::create_dir(&new).unwrap();
+    let hash = super::sha256(b"unit").unwrap();
+    let raw =
+        serde_json::json!({"config":{"digest":format!("sha256:{hash}"),"size":4},"layers":[]})
+            .to_string();
+    fs::write(old.join(&hash), b"evil").unwrap();
+    super::progress::reuse(work.path(), &new, raw.as_bytes()).unwrap();
+    assert_eq!(
+        super::progress::Download::new(&new, raw.as_bytes())
+            .unwrap()
+            .total,
+        4
+    );
+    fs::write(old.join(&hash), b"unit").unwrap();
+    super::progress::reuse(work.path(), &new, raw.as_bytes()).unwrap();
+    fs::remove_dir_all(&old).unwrap();
+    assert_eq!(
+        super::progress::Download::new(&new, raw.as_bytes())
+            .unwrap()
+            .total,
+        0
+    );
+    assert_eq!(super::progress::budget(10, 100), 410);
+    assert_eq!(super::progress::budget(10, u64::MAX), u64::MAX);
+}
+
+#[test]
+fn bounded_helper_terminates_a_hung_group() {
+    use std::{
+        process::Command,
+        time::{Duration, Instant},
+    };
+    let now = Instant::now();
+    let err = crate::bounded::run(
+        Command::new("/bin/sh").args(["-c", "sleep 20 & wait"]),
+        Duration::from_millis(150),
+        || {},
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("timed out"));
+    assert!(now.elapsed() < Duration::from_secs(4));
+}

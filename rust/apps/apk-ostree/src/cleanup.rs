@@ -125,9 +125,19 @@ pub fn run(args: &[&str]) -> Result<()> {
 
     let mut bases = BTreeSet::new();
     let mut files = BTreeSet::new();
+    let prune = if args.iter().any(|a| matches!(*a, "--base" | "-b")) && status.prepared.is_none() {
+        status
+            .deployments
+            .iter()
+            .find(|d| d.default)
+            .map(|d| d.identity())
+    } else {
+        None
+    };
     files.extend(crate::oci::registry::collect(
         Path::new("/var/cache/apk-ostree/oci"),
         None,
+        prune.as_ref(),
     )?);
     for d in status.deployments.iter() {
         let state = Requests::load(d)?;

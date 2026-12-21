@@ -47,3 +47,18 @@ fn malformed_descriptor_never_becomes_an_unmanaged_target() {
     std::os::unix::fs::symlink("missing", &p).unwrap();
     assert!(Target::at(&p).is_err());
 }
+
+#[test]
+fn explicit_factory_transport_never_falls_back_on_failure() {
+    let device = Target::parse(descriptor().to_string().as_bytes()).unwrap();
+    let old = Source::parse("factory:releases/lite/shell").unwrap();
+    assert_eq!(
+        device.factory_source(&old, "dev", "ostree").unwrap(),
+        "release:releases/lite/channels/dev/shell"
+    );
+    assert!(device
+        .factory_source(&old, "dev", "oci")
+        .unwrap()
+        .contains("@registry:"));
+    assert!(device.factory_source(&old, "dev", "auto").is_err());
+}

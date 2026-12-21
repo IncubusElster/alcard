@@ -36,3 +36,45 @@ fn first_boot_preserves_modified_state_across_new_and_old_seeds() {
     merge(&p.join("one"), &active, true).unwrap();
     assert!(!other.join("escape").exists());
 }
+
+#[test]
+fn preserves_symlinks_permissions_and_user_attributes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("seed");
+    let dest = tmp.path().join("var");
+    fs::create_dir_all(src.join("lib")).unwrap();
+    fs::create_dir(&dest).unwrap();
+    fs::set_permissions(src.join("lib"), fs::Permissions::from_mode(0o751)).unwrap();
+    std::os::unix::fs::symlink("data", src.join("lib/current")).unwrap();
+    let data = fs::File::create(src.join("lib/data")).unwrap();
+    let supported = unsafe {
+        libc::fsetxattr(
+            data.as_raw_fd(),
+            c"user.seed".as_ptr(),
+            b"value".as_ptr().cast(),
+            5,
+            0,
+        )
+    } == 0;
+    merge(&src, &dest, true).unwrap();
+    merge(&src, &dest, true).unwrap();
+    assert_eq!(
+        dest.join("lib/current").read_link().unwrap(),
+        Path::new("data")
+    );
+    assert_eq!(dest.join("lib").metadata().unwrap().mode() & 0o777, 0o751);
+    if supported {
+        let copy = fs::File::open(dest.join("lib/data")).unwrap();
+        assert_eq!(
+            unsafe {
+                libc::fgetxattr(
+                    copy.as_raw_fd(),
+                    c"user.seed".as_ptr(),
+                    std::ptr::null_mut(),
+                    0,
+                )
+            },
+            5
+        );
+    }
+}

@@ -180,7 +180,7 @@ pub fn automatic() -> Result<()> {
     } else {
         "--stage"
     };
-    if let Err(e) = transaction::run("upgrade", &[mode.into()]) {
+    if let Err(e) = transaction::run("system-update", &[mode.into()]) {
         if e.is::<transaction::Unchanged>() {
             return Ok(());
         }
@@ -199,6 +199,8 @@ pub fn automatic() -> Result<()> {
 pub struct Update {
     #[serde(default)]
     pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer_error: Option<String>,
     pub previous: String,
     pub source: String,
     pub checksum: String,
@@ -234,7 +236,8 @@ pub fn available(default: &crate::deployment::Deployment) -> Result<Option<Updat
     }
     Ok((update.previous == default.checksum
         && update.source == origin(default)?
-        && (!update.packages.is_empty()
+        && (update.layer_error.is_some()
+            || !update.packages.is_empty()
             || update.checksum != crate::layer::Requests::load(default)?.base()))
     .then_some(update))
 }

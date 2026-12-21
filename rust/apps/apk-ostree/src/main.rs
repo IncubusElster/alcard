@@ -4,6 +4,7 @@ mod advisories;
 mod automation;
 mod backend;
 mod boot;
+mod bounded;
 mod cleanup;
 mod cli;
 mod compose;

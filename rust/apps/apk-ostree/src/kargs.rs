@@ -248,6 +248,7 @@ pub fn run(args: &[String]) -> Result<()> {
             current,
             true,
             Some(values.clone()),
+            None,
         )?;
     } else {
         publish_with_args(&d.checksum, &version(&d.checksum)?, &origin(d)?, &values)?;

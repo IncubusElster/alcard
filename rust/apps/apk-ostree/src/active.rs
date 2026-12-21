@@ -51,10 +51,25 @@ pub fn running() -> Result<bool> {
     }
 }
 
+pub fn publication_guard() -> Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let gate = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .custom_flags(libc::O_NOFOLLOW)
+        .mode(0o600)
+        .open("/run/apk-ostree-publication.lock")?;
+    gate.try_lock()
+        .map_err(|_| "critical publication or cancellation in progress")?;
+    Ok(gate)
+}
+
 pub fn cancel() -> Result<bool> {
     if unsafe { libc::geteuid() } != 0 {
         return Err("administrator privileges required".into());
     }
+    let _gate = publication_guard()?;
     let meta = match fs::symlink_metadata(LOCK) {
         Ok(m) if m.is_file() && m.uid() == 0 => m,
         Ok(_) => return Err("unexpected transaction lock".into()),

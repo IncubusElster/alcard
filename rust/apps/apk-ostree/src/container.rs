@@ -142,19 +142,18 @@ pub fn deploy_from_self(args: &[String]) -> Result<()> {
     use crate::transaction::{checksum, Source};
     let mut values = Vec::new();
     let mut repository = Path::new("/ostree/repo");
-    let mut reboot = false;
+
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--repo" => repository = Path::new(iter.next().ok_or("missing embedded repository")?),
-            "--reboot" => reboot = true,
+            "--reboot" => return Err("deploy-from-self requires an offline target".into()),
             _ => values.push(arg),
         }
     }
     let [target, channel] = values.as_slice() else {
         return Err(
-            "expected ex deploy-from-self TARGET REMOTE:BRANCH [--repo EMBEDDED_REPO] [--reboot]"
-                .into(),
+            "expected ex deploy-from-self TARGET REMOTE:BRANCH [--repo EMBEDDED_REPO]".into(),
         );
     };
     let source = Source::parse(channel)?;
@@ -167,14 +166,21 @@ pub fn deploy_from_self(args: &[String]) -> Result<()> {
     } else {
         target.clone()
     };
-    if reboot && target != Path::new("/") {
-        return Err("reboot is available only when operating on the running target".into());
+    use std::os::unix::fs::MetadataExt;
+    if target == Path::new("/")
+        || target.join("run/ostree-booted").try_exists()?
+        || Path::new("/sysroot/ostree/repo")
+            .metadata()
+            .is_ok_and(|running| {
+                physical
+                    .join("ostree/repo")
+                    .metadata()
+                    .is_ok_and(|dst| running.dev() == dst.dev() && running.ino() == dst.ino())
+            })
+    {
+        return Err("deploy-from-self requires an offline target".into());
     }
-    let _guard = if target == Path::new("/") {
-        crate::transaction::lock()?
-    } else {
-        offline_lock(&physical)?
-    };
+    let _guard = offline_lock(&physical)?;
     let embedded = repository.canonicalize()?;
     let repo = format!("--repo={}", embedded.display());
     let rev = ostree(&[&repo, "rev-parse", source.branch])?;
@@ -195,6 +201,18 @@ pub fn deploy_from_self(args: &[String]) -> Result<()> {
     source.verify_at(&dst, &key, &rev)?;
     let version = crate::transaction::version_at(&dst, &rev)?;
     let default = crate::deployment::default_at(&physical)?;
+    let checkout = physical.join(format!(
+        "ostree/deploy/{}/deploy/{}.{}",
+        default.stateroot, default.checksum, default.serial
+    ));
+    if let Some(device) =
+        crate::target::Target::at(&checkout.join("usr/lib/apk-ostree/target.json"))?
+    {
+        device.validate(&dst, &rev)?;
+        if device.platform_boot_required == Some(true) {
+            return Err("platform-managed target requires a booted system-update".into());
+        }
+    }
     let config = crate::boot::config(&physical, &default)?;
     let original = &config.bootargs;
     let mut origin = tempfile::NamedTempFile::new()?;
@@ -213,9 +231,6 @@ pub fn deploy_from_self(args: &[String]) -> Result<()> {
         &args,
     )?;
     println!("Next boot: {version} {rev}");
-    if reboot {
-        crate::transaction::reboot()?;
-    }
     Ok(())
 }
 

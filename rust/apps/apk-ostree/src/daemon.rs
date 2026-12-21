@@ -282,7 +282,7 @@ impl Service {
                 };
                 if let Some(k) = e["kind"]
                     .as_str()
-                    .filter(|k| matches!(*k, "phase" | "task" | "transfer" | "signature"))
+                    .filter(|k| matches!(*k, "phase" | "task" | "transfer" | "signature" | "check"))
                 {
                     if let Ok(mut map) = data.lock() {
                         if k == "phase" {
@@ -418,7 +418,13 @@ impl Service {
                 s.starts_with('-')
                     && !matches!(
                         s.as_str(),
-                        "--json" | "--booted" | "--verbose" | "--base" | "--all" | "--advisories"
+                        "--json"
+                            | "--json-v2"
+                            | "--booted"
+                            | "--verbose"
+                            | "--base"
+                            | "--all"
+                            | "--advisories"
                     )
             })
         {
@@ -531,6 +537,7 @@ impl Service {
             .as_mut()
             .filter(|w| w.id == id)
             .ok_or_else(|| failure("unknown transaction"))?;
+        let _gate = crate::active::publication_guard().map_err(failure)?;
         if worker.child.try_wait().map_err(failure)?.is_none() {
             // SAFETY: the unreaped child is leader of the process group we spawned above.
             if unsafe { libc::kill(-(worker.child.id() as i32), libc::SIGTERM) } < 0 {

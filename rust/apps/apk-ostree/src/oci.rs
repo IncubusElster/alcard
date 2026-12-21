@@ -5,7 +5,7 @@ use crate::{
 };
 use std::{
     collections::BTreeMap,
-    io::{Read, Write},
+    io::Write,
     path::Path,
     process::{Command, Stdio},
 };
@@ -20,7 +20,14 @@ fn transport(args: &[&str]) -> Result<()> {
     } else {
         Command::new("/usr/bin/ostree")
     };
-    if !cmd.arg("container").args(args).status()?.success() {
+    if !crate::bounded::run(
+        cmd.arg("container").args(args),
+        std::time::Duration::from_secs(3600),
+        || {},
+    )?
+    .0
+    .success()
+    {
         return Err("OSTree container operation failed (on Alpine install apk-ostree-oci)".into());
     }
     Ok(())
@@ -163,7 +170,15 @@ fn import_at(
     } else {
         None
     };
-    let temp = tempfile::tempdir_in(cache)?;
+    // A killed worker cannot run TempDir::drop. The next locked import
+    // reaps only scratch directories in this private namespace.
+    if verified.is_some() {
+        registry::reap_imports(cache)?;
+    }
+    let temp = tempfile::Builder::new()
+        .prefix("import-")
+        .rand_bytes(16)
+        .tempdir_in(cache)?;
     let dest = temp.path().join("repo");
     let destarg = format!("--repo={}", dest.display());
     ostree(&[&destarg, "init", "--mode=bare"])?;
@@ -187,7 +202,12 @@ fn import_at(
         let digest = reference.rsplit('/').next().ok_or("invalid cache ref")?;
         let dir = cache.join(digest);
         if verified.is_some() {
-            registry::collect(cache, Some(digest))?;
+            progress::reuse(
+                cache,
+                &dir,
+                &manifest.as_ref().ok_or("missing registry manifest")?.1,
+            )?;
+            registry::collect(cache, Some(digest), None)?;
         }
         std::fs::create_dir_all(&dir)?;
         local = format!("oci:{}:release", dir.display());
@@ -195,42 +215,41 @@ fn import_at(
         let (digest, raw) = manifest.as_ref().ok_or("missing registry manifest")?;
         let progress = progress::Download::new(&dir, raw);
         if let Some(download) = &progress {
-            progress::check_capacity(&dir, download.total)?;
+            progress::preflight(
+                &dir,
+                Path::new(repo.trim_start_matches("--repo=")),
+                download,
+            )?;
         }
         let progress = progress.filter(|_| crate::events::enabled());
-        let mut child = Command::new("/usr/bin/skopeo")
-            .args([
+        let mut last = None;
+        let (status, _) = crate::bounded::run(
+            Command::new("/usr/bin/skopeo").args([
                 "copy",
                 "--preserve-digests",
                 &pinned_registry(registry, digest)?,
                 &local,
-            ])
-            .spawn()?;
-        let status = if let Some(download) = progress.filter(|p| p.total > 0) {
-            let mut last = None;
-            loop {
-                if let Some(status) = child.try_wait()? {
-                    if status.success() {
+            ]),
+            std::time::Duration::from_secs(3600),
+            || {
+                if let Some(download) = progress.as_ref() {
+                    let bytes = download.received();
+                    if last != Some(bytes) {
                         crate::events::emit(
                             "transfer",
-                            serde_json::json!({"bytes":download.total,"total_bytes":download.total}),
+                            serde_json::json!({"bytes":bytes,"total_bytes":download.total}),
                         );
+                        last = Some(bytes);
                     }
-                    break status;
                 }
-                let bytes = download.received();
-                if last.is_none_or(|previous| bytes > previous) {
-                    crate::events::emit(
-                        "transfer",
-                        serde_json::json!({"bytes":bytes,"total_bytes":download.total}),
-                    );
-                    last = Some(bytes);
-                }
-                std::thread::sleep(std::time::Duration::from_millis(450));
-            }
-        } else {
-            child.wait()?
-        };
+            },
+        )?;
+        if let Some(download) = progress.filter(|_| status.success()) {
+            crate::events::emit(
+                "transfer",
+                serde_json::json!({"bytes":download.total,"total_bytes":download.total}),
+            );
+        }
         if !status.success() {
             return Err("OCI registry download failed".into());
         }
@@ -483,23 +502,13 @@ fn image_manifest(image: &str) -> Result<Vec<u8>> {
         .map(|s| format!("docker://{s}"))
         .unwrap_or_else(|| image.to_owned());
     // Registry input is untrusted until its digest has been authenticated.
-    const LIMIT: u64 = 1024 * 1024;
-    let mut child = Command::new("/usr/bin/skopeo")
-        .args(["inspect", "--raw", &source])
-        .stdout(Stdio::piped())
-        .spawn()?;
-    let mut data = Vec::new();
-    let read = child
-        .stdout
-        .take()
-        .ok_or("missing manifest pipe")?
-        .take(LIMIT + 1)
-        .read_to_end(&mut data);
-    let status = child.wait()?;
-    read?;
-    if data.len() > LIMIT as usize {
-        return Err("OCI manifest exceeds 1 MiB".into());
-    }
+    let (status, data) = crate::bounded::run(
+        Command::new("/usr/bin/skopeo")
+            .args(["inspect", "--raw", &source])
+            .stdout(Stdio::piped()),
+        std::time::Duration::from_secs(90),
+        || {},
+    )?;
     if !status.success() {
         return Err("cannot read image manifest".into());
     }

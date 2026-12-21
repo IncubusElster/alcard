@@ -51,6 +51,15 @@ fn state(helper: Option<&Path>) -> Result<Option<serde_json::Value>> {
     Ok(Some(serde_json::from_slice(&output.stdout)?))
 }
 
+const BINDING: &str = "/var/lib/apk-ostree/platform-trial.json";
+
+fn publish_ready(ready: &Ready) -> Result<()> {
+    if ready.platform.is_some() {
+        write_state(Path::new(BINDING), ready)?;
+    }
+    write_state(Path::new(READY), ready)
+}
+
 fn current() -> Result<Identity> {
     let d = deployment::read_status()?
         .deployments
@@ -64,11 +73,42 @@ fn current() -> Result<Identity> {
 }
 
 fn pending() -> Result<Option<Intent>> {
-    match fs::read(JOURNAL) {
-        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+    match fs::read(crate::cli::shared_var().join("lib/apk-ostree/system-update.json")) {
+        Ok(bytes) => {
+            let i: Intent = serde_json::from_slice(&bytes)?;
+            if !crate::transaction::checksum(&i.commit)
+                || !crate::transaction::checksum(&i.previous.checksum)
+                || i.previous.stateroot != crate::cli::stateroot()
+                || i.prepared.as_ref().is_some_and(|p| {
+                    p.platform.is_some() != i.platform
+                        || (p.deployment != i.previous
+                            && (p.deployment.stateroot != i.previous.stateroot
+                                || p.deployment.checksum != i.commit))
+                })
+            {
+                return Err("invalid system-update.json identity".into());
+            }
+            Ok(Some(i))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
     }
+}
+
+pub fn diagnostic() -> Option<String> {
+    match pending() {
+        Ok(None) => None,
+        Ok(Some(i)) => Some(format!("system-update.json pending for {}", i.commit)),
+        Err(e) => Some(format!("system-update.json: {e}")),
+    }
+}
+
+pub fn emergency() -> Result<()> {
+    if let Err(e) = invalidate() {
+        eprintln!("Platform trial needs manual cancellation from Recovery: {e}");
+        remove_state(Path::new(READY))?;
+    }
+    Ok(())
 }
 
 fn abort(intent: &Intent) -> Result<()> {
@@ -86,6 +126,7 @@ fn abort(intent: &Intent) -> Result<()> {
 // The libostree BLS swap is the commit point. A killed process may leave
 // either inventory on disk, including after a helper reports an I/O error.
 pub fn recover() -> Result<()> {
+    let _gate = crate::active::publication_guard()?;
     let Some(intent) = pending()? else {
         return Ok(());
     };
@@ -124,13 +165,13 @@ pub fn recover() -> Result<()> {
             }
             return abort(&intent);
         }
-        write_state(Path::new(READY), &ready)?;
+        publish_ready(&ready)?;
     }
     remove_state(Path::new(JOURNAL))
 }
 
 pub fn invalidate() -> Result<()> {
-    if !crate::cli::offline() {
+    if !crate::cli::offline() || crate::offline::worker() {
         if let Ok(bytes) = fs::read(READY) {
             if let Ok(ready) = serde_json::from_slice::<Ready>(&bytes) {
                 if ready.platform.is_some()
@@ -155,13 +196,20 @@ pub fn apply(
     source: &str,
     publish: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
+    let _gate = crate::active::publication_guard()?;
     invalidate()?;
     let helper = adapter()?;
     if current()? != previous.identity() {
         return Err("boot default changed".into());
     }
-    if helper.is_some() {
+    if let Some(h) = helper {
         crate::transaction::Source::parse(source)?.verify(base)?;
+        if crate::target::from_commit(crate::backend::SYSTEM_REPO, base)?
+            .is_some_and(|t| t.platform_boot_abi == Some(3))
+            && Command::new(h).arg("abi-version").output()?.stdout != b"3\n"
+        {
+            return Err("signed target requires platform adapter ABI 3".into());
+        }
         state(helper)?;
     }
     crate::layer::store()?;
@@ -184,9 +232,20 @@ pub fn apply(
                 return Err("platform boot preparation failed".into());
             }
         }
+        let platform = state(helper)?;
+        if let Some(h) = helper {
+            if Command::new(h).arg("abi-version").output()?.stdout == b"3\n" {
+                let check = Command::new(h).args(["verify", base, commit]).output()?;
+                if !check.status.success()
+                    || Some(serde_json::from_slice(&check.stdout)?) != platform
+                {
+                    return Err("platform trial readback failed or changed".into());
+                }
+            }
+        }
         intent.prepared = Some(Ready {
             deployment: previous.identity(),
-            platform: state(helper)?,
+            platform,
         });
         write_state(journal, &intent)?;
         publish()?;
@@ -199,7 +258,8 @@ pub fn apply(
         if ready.platform != state(helper)? {
             return Err("platform changed during publication".into());
         }
-        write_state(Path::new(READY), ready)?;
+        write_state(journal, &intent)?;
+        publish_ready(intent.prepared.as_ref().unwrap())?;
         remove_state(journal)
     })();
     if result.is_err() {
@@ -252,8 +312,8 @@ fn select(helper: &Path, required: Option<bool>) -> Result<Option<&Path>> {
         Some(0) => {
             if required == Some(true) {
                 let abi = Command::new(helper).arg("abi-version").output()?;
-                if !abi.status.success() || abi.stdout != b"2\n" {
-                    return Err("required platform boot adapter must implement ABI 2".into());
+                if !abi.status.success() || !matches!(abi.stdout.as_slice(), b"2\n" | b"3\n") {
+                    return Err("required platform boot adapter must implement ABI 2 or 3".into());
                 }
             }
             Ok(Some(helper))

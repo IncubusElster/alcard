@@ -72,6 +72,13 @@ pub fn rollback(d: &Deployment) -> Result<()> {
         return Err("rollback would switch stateroot".into());
     }
     crate::system_update::invalidate()?;
+    select_reserve(d)
+}
+
+pub fn select_reserve(d: &Deployment) -> Result<()> {
+    if d.stateroot != crate::cli::stateroot() || d.staged {
+        return Err("invalid rollback target".into());
+    }
     invoke(sysroot(), d, "rollback")?;
     Ok(())
 }

@@ -21,10 +21,10 @@ license = "GPL-3.0-or-later"
 version = "0.1.0"
 
 [workspace.metadata.alcairn-libs]
-revision = "5fed53710be897a0671171665683b9d678110d59"
+revision = "01a174ef1f9da542473c400b4d2f5cc2244235e6"
 
 [workspace.metadata.alcard-settings]
-revision = "b262b1a9a713c2f1a3c29e5f9d1a4e4f44e88b86"
+revision = "92bd82b1071f4a2767a2020d643ef7d1fa7ffac9"
 
 [workspace.metadata.alcard-shell]
 revision = "db09c8dafa68848d1ce28a7c1839816e8a17866b"
@@ -36,7 +36,7 @@ revision = "91aaa290a427419ef6975d020d9dcc6f401d65e5"
 revision = "8cb0fb17a00d785c3e4e633e8d0da537dd7d06f4"
 
 [workspace.metadata.apk-ostree]
-revision = "9ef098b1c0290676080dacacf952bfba9fe7e975"
+revision = "908bcaa6f34c13c8d87dbe8bff53525e83269654"
 
 [workspace.metadata.alcard-session]
 revision = "0046f9fb422d61e04e97de1cbad9bba353212563"

@@ -102,3 +102,23 @@ fn transfer_reserves_space_before_writing() {
     let dir = tempfile::tempdir().unwrap();
     assert!(super::super::progress::check_capacity(dir.path(), u64::MAX).is_err());
 }
+
+#[test]
+fn rotation_has_separate_history_and_revocation() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("cosign.pub"), "active").unwrap();
+    let (_, legacy) = trust(root, false).unwrap();
+    fs::write(root.join("previous.pub"), "previous").unwrap();
+    let mut policy = json!({"schema":1,"epoch":4,"active":["cosign.pub"],"history":["previous.pub"],"revoked":[]});
+    fs::write(root.join("trust.json"), policy.to_string()).unwrap();
+    assert_eq!(trust(root, true).unwrap().0.len(), 2);
+    assert_eq!(trust(root, false).unwrap().0.len(), 1);
+    assert_ne!(trust(root, false).unwrap().1, legacy);
+    policy["revoked"] = json!([sha256(b"previous").unwrap()]);
+    fs::write(root.join("trust.json"), policy.to_string()).unwrap();
+    assert_eq!(trust(root, true).unwrap().0.len(), 1);
+    policy["active"] = json!(["../cosign.pub"]);
+    fs::write(root.join("trust.json"), policy.to_string()).unwrap();
+    assert!(trust(root, false).is_err());
+}

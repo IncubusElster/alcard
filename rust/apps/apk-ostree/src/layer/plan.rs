@@ -44,7 +44,16 @@ impl Requests {
         let raw = repo(&["cat", base, "/usr/lib/apk/db/installed"])?;
         fs::write(database.join("installed"), format!("{raw}\n\n"))?;
         let mut expected = db::parse_inventory(&raw)?;
-        let cache = db::package_cache()?;
+        // Never enumerate the host's shared APKINDEX files for a fresh
+        // simulation. Downloaded OCI transactions already own a private cache.
+        let private = root.join("indexes");
+        let shared = db::package_cache()?;
+        let cache = if !cached && db::transaction_cache().is_none() {
+            fs::create_dir(&private)?;
+            private.to_str().ok_or("invalid APK cache")?
+        } else {
+            shared
+        };
         let repos = crate::repositories::for_release(&crate::transaction::version(base)?, root)?;
         let apk = || {
             let mut c = Command::new("/sbin/apk");
@@ -71,7 +80,7 @@ impl Requests {
             }
         }
         crate::events::phase("Resolving APK packages");
-        let cmd = self.add_command(root, cached, &repos)?;
+        let cmd = self.add_command(root, cached, &repos, cache)?;
         let mut simulate = Command::new(cmd.get_program());
         simulate
             .env("LC_ALL", "C")
@@ -176,6 +185,17 @@ impl Requests {
                     .success()
                 {
                     return Err("failed to cache the resolved APKs".into());
+                }
+            }
+        }
+        if cache != shared && download {
+            for e in fs::read_dir(cache)? {
+                let e = e?;
+                if e.file_type()?.is_file() {
+                    let mut tmp = tempfile::NamedTempFile::new_in(shared)?;
+                    std::io::copy(&mut fs::File::open(e.path())?, &mut tmp)?;
+                    tmp.as_file().sync_all()?;
+                    tmp.persist(std::path::Path::new(shared).join(e.file_name()))?;
                 }
             }
         }

@@ -12,7 +12,7 @@ use std::{
 pub const USAGE: &str = "apk-ostree upgrade|update [--preview|--download-only|--cache-only]
 apk-ostree deploy VERSION|CHECKSUM [--preview|--download-only|--cache-only]
 apk-ostree rebase REMOTE:BRANCH|alcard-base|alcard-console|alcard-shell [--preview|--download-only|--cache-only]
-apk-ostree system-update [--check|--releases|--reboot|--reboot-ready|--channel=dev|--channel=stable|--channel=MAJOR.MINOR]
+apk-ostree system-update [--check|--stage|--lock-finalization|--releases|--reboot|--reboot-ready|--channel=dev|--channel=stable|--channel=MAJOR.MINOR]
 apk-ostree rollback
 apk-ostree cleanup
 apk-ostree upgrade|deploy VERSION|rebase REMOTE:BRANCH --stage|--lock-finalization
@@ -20,6 +20,17 @@ apk-ostree finalize-deployment
 apk-ostree cancel";
 
 pub fn lock() -> Result<File> {
+    let guard = acquire()?;
+    recover()?;
+    Ok(guard)
+}
+
+fn recover() -> Result<()> {
+    crate::system_update::recover()?;
+    crate::prepared::reconcile()
+}
+
+fn acquire() -> Result<File> {
     // SAFETY: geteuid has no arguments or memory preconditions.
     if unsafe { libc::geteuid() } != 0 {
         return Err("administrator privileges required (use doas)".into());
@@ -49,8 +60,6 @@ pub fn lock() -> Result<File> {
             return Err("refusing mutation outside the running stateroot".into());
         }
     }
-    crate::system_update::recover()?;
-    crate::prepared::reconcile()?;
     Ok(guard)
 }
 
@@ -538,11 +547,13 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         && channel.is_none()
         && !args.is_empty()
         && !releases
+        && args != ["--stage"]
+        && args != ["--lock-finalization"]
         && args != ["--check"]
         && args != ["--reboot"]
     {
         return Err(
-            "expected system-update [--check|--releases|--reboot|--reboot-ready|--channel=CHANNEL]"
+            "expected system-update [--check|--stage|--lock-finalization|--releases|--reboot|--reboot-ready|--channel=CHANNEL]"
                 .into(),
         );
     }
@@ -573,16 +584,25 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
                         "--allow-missing-checksum" | "--allow-unlocked" | "--reboot" | "--shutdown"
                     )
             }) => {}
+        ("cancel", 1) if checksum(args[0]) => (),
         ("cancel" | "finalize-deployment", 0) | ("cleanup", _) => (),
         ("rollback", 0) => (),
         ("rollback", 1) if matches!(args[0], "--reboot" | "-r") => (),
         _ => return Err(USAGE.into()),
     }
-    if command == "cancel" && crate::active::cancel()? {
+    if command == "cancel" && args.is_empty() && crate::active::cancel()? {
         println!("Requested transaction cancellation");
         return Ok(());
     }
-    let _lock = lock()?;
+    let _lock = acquire()?;
+    let emergency = match recover() {
+        Ok(()) => false,
+        Err(e) if command == "rollback" && args.is_empty() => {
+            eprintln!("Emergency rollback, recovery required: {e}. Keeping journals and all deployments. Check platform trial before reboot.");
+            true
+        }
+        Err(e) => return Err(format!("recovery required: {e}").into()),
+    };
     let status = read_status()?;
     let default = status
         .deployments
@@ -604,6 +624,15 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         return Err("expected the Alcard stateroot".into());
     }
     if command == "cancel" {
+        if let Some(expected) = args.first() {
+            if status
+                .prepared
+                .as_ref()
+                .is_none_or(|p| p.commit != *expected)
+            {
+                return Err("prepared deployment checksum mismatch".into());
+            }
+        }
         crate::system_update::invalidate()?;
     }
     if command == "cancel" || command == "finalize-deployment" {
@@ -629,7 +658,8 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         }
         return Ok(());
     }
-    if command != "cleanup"
+    if !emergency
+        && command != "cleanup"
         && crate::prepared::load()?.is_some()
         && !mode.preview
         && !mode.download
@@ -650,7 +680,12 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         } else {
             booted
         };
-        crate::boot::rollback(target)?;
+        if emergency {
+            crate::system_update::emergency()?;
+            crate::boot::select_reserve(target)?;
+        } else {
+            crate::boot::rollback(target)?;
+        }
         println!("Next boot: {}", target.checksum);
         if !args.is_empty() {
             reboot()?;
@@ -739,7 +774,16 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
                 && update_channel.try_exists()?
                 && source.remote == "factory"
             {
-                derived = target.switch(&source, fs::read_to_string(update_channel)?.trim())?;
+                let transport = match fs::read_to_string("/usr/lib/apk-ostree/default-transport") {
+                    Ok(s) => s,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => "oci".into(),
+                    Err(e) => return Err(e.into()),
+                };
+                derived = target.factory_source(
+                    &source,
+                    fs::read_to_string(update_channel)?.trim(),
+                    transport.trim(),
+                )?;
                 derived.as_str()
             } else {
                 old_origin.as_str()
@@ -799,7 +843,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
             releases,
         )?;
         if releases {
-            return manifest.print_releases();
+            return manifest.print_releases(refspec);
         }
         if (upgrading && !mode.allow_downgrade) || mode.forbid_older || channel.is_some() {
             let old = Source::parse(&old_origin)?;
@@ -815,24 +859,44 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
             }
             let release = manifest.release;
             let same = release.commit == requests.base();
+            let mut layer_error = None;
             let plan = if !requests.empty() {
                 // For a new base the local plan is informative only. Exact
                 // reconciliation needs the new vendor database during preview.
-                requests.plan(requests.base(), &default.checksum, false, false)?
+                requests
+                    .plan(requests.base(), &default.checksum, mode.cached, false)
+                    .unwrap_or_else(|err| {
+                        eprintln!("Layer check failed: {err}");
+                        layer_error = Some(err.to_string());
+                        crate::db::Diff::new()
+                    })
             } else {
                 crate::db::Diff::new()
             };
+            crate::events::emit(
+                "check",
+                serde_json::json!({"base_available":!same,"version":release.version,"layer_error":layer_error,"packages":plan}),
+            );
             if upgrading && channel.is_none() {
                 crate::automation::record_update(&crate::automation::Update {
                     previous: default.checksum.clone(),
                     source: old_origin.clone(),
                     checksum: release.commit.clone(),
                     version: release.version.clone(),
-                    state: if same { "planned" } else { "metadata-only" }.into(),
+                    state: if same && layer_error.is_none() {
+                        "planned"
+                    } else {
+                        "metadata-only"
+                    }
+                    .into(),
+                    layer_error: layer_error.clone(),
                     packages: plan.clone(),
                 })?;
             }
             if same && refspec == old_origin && plan.is_empty() {
+                if let Some(error) = layer_error {
+                    return Err(format!("Base unchanged, layer check failed: {error}").into());
+                }
                 println!("Already default: {} {}", release.version, release.commit);
                 if mode.unchanged_exit || upgrading {
                     return Err(Unchanged.into());
@@ -849,6 +913,21 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
     } else {
         resolve(&source, refspec, revision, &mode)?
     };
+    if let Some(device) = descriptor.as_ref() {
+        if source.image.is_none() && !mode.cached && (mode.preview || mode.check) {
+            repo(&[
+                "pull",
+                "--disable-static-deltas",
+                "--network-retries=0",
+                "--subpath=/usr/lib/apk-ostree/target.json",
+                "--subpath=/usr/lib/os-release",
+                "--subpath=/usr/etc/apk/arch",
+                source.remote,
+                &target,
+            ])?;
+        }
+        device.validate(crate::backend::SYSTEM_REPO, &target)?;
+    }
     if mode.forbid_older {
         let date = |rev: &str| -> Result<String> {
             repo(&["show", rev])?
@@ -885,10 +964,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
     }
     let changed = target != requests.base() || refspec != old_origin || updated != requests;
     let layered = !updated.empty();
-    let inspect = (mode.cached && registry.is_some())
-        || mode.preview
-        || mode.download
-        || (layered && (!changed || matches!(command, "upgrade" | "update")));
+    let inspect = (mode.cached && registry.is_some()) || mode.preview || mode.download || layered;
     if inspect && layered && !mode.cached && mode.preview {
         let source = Source::parse(refspec)?;
         if source.image.is_none() {
@@ -911,12 +987,8 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         manifest.seal(
             &source,
             revision,
-            (
-                &default.identity(),
-                &updated,
-                &plan,
-                crate::automation::config()?.recommends,
-            ),
+            &default.identity(),
+            (&updated, &plan, crate::automation::config()?.recommends),
             &updated,
             mode.cached,
         )?;
@@ -932,6 +1004,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
             source: old_origin.clone(),
             checksum: target.clone(),
             version: release.clone(),
+            layer_error: None,
             state: if mode.download {
                 "downloaded"
             } else if mode.check && !layered {
@@ -951,7 +1024,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         if mode.unchanged_exit || (mode.preview && matches!(command, "upgrade" | "update")) {
             return Err(Unchanged.into());
         }
-        if system && !mode.preview {
+        if system && !mode.preview && !mode.stage && !mode.download {
             crate::system_update::apply(
                 default,
                 &default.checksum,
@@ -977,17 +1050,24 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         return Ok(());
     }
     let commit = updated.resolve_packages(&target, &release, mode.cached)?;
+    if layered && crate::db::diff(&default.checksum, &commit)? != plan {
+        return Err("composed APK database differs from approved package plan".into());
+    }
     if mode.stage {
-        crate::prepared::stage(&commit, &release, refspec, default, mode.locked)?;
+        crate::prepared::stage_with_args(
+            &commit,
+            &release,
+            refspec,
+            default,
+            mode.locked,
+            None,
+            Some(target.clone()),
+        )?;
         println!("Prepared {release} {commit}");
     } else {
-        if system {
-            crate::system_update::apply(default, &commit, &target, refspec, || {
-                publish(&commit, &release, refspec)
-            })?;
-        } else {
-            publish(&commit, &release, refspec)?;
-        }
+        crate::system_update::apply(default, &commit, &target, refspec, || {
+            publish(&commit, &release, refspec)
+        })?;
         println!("Next boot: {release} {commit}");
     }
     if command == "rebase" && refspec != old_origin {

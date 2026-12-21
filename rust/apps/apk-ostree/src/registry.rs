@@ -16,7 +16,58 @@ use std::{
     process::{Command, Stdio},
 };
 
-const KEY: &str = "/usr/lib/apk-ostree/cosign.pub";
+const TRUST: &str = "/usr/lib/apk-ostree";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Policy {
+    schema: u32,
+    epoch: u64,
+    active: Vec<String>,
+    history: Vec<String>,
+    revoked: Vec<String>,
+}
+
+// Policy and public keys are immutable files in the installed Ed25519-signed
+// OS. A registry response cannot add keys. Bind offline receipts to the full set.
+fn trust(dir: &Path, historical: bool) -> Result<(Vec<std::path::PathBuf>, String)> {
+    let file = dir.join("trust.json");
+    let raw = match fs::read(&file) {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !file.is_symlink() => {
+            let key = dir.join("cosign.pub");
+            return Ok((vec![key.clone()], sha256(&fs::read(key)?)?));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let policy: Policy = serde_json::from_slice(&raw)?;
+    if policy.schema != 1
+        || policy.epoch == 0
+        || policy.active.len() + policy.history.len() > 8
+        || policy.revoked.iter().any(|v| !checksum(v))
+    {
+        return Err("invalid Cosign policy".into());
+    }
+    let mut keys = vec![];
+    let mut hashes = vec![];
+    for (i, name) in policy.active.iter().chain(&policy.history).enumerate() {
+        if !crate::transaction::component(name)
+            || !name.ends_with(".pub")
+            || !dir.join(name).symlink_metadata()?.is_file()
+        {
+            return Err("invalid trust key path".into());
+        }
+        let hash = sha256(&fs::read(dir.join(name))?)?;
+        if !policy.revoked.contains(&hash) && (i < policy.active.len() || historical) {
+            keys.push(dir.join(name));
+        }
+        hashes.push(hash);
+    }
+    if keys.is_empty() {
+        return Err("no trusted signing keys".into());
+    }
+    Ok((keys, sha256(&serde_json::to_vec(&(raw, hashes))?)?))
+}
 const CACHE: &str = "/var/cache/apk-ostree/oci";
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
@@ -29,6 +80,8 @@ pub struct Release {
 
 #[derive(Serialize, Deserialize)]
 struct Receipt {
+    #[serde(default)]
+    previous: Option<crate::deployment::Identity>,
     fingerprint: String,
     digest: String,
     manifest: String,
@@ -135,20 +188,30 @@ impl Manifest {
         let reference = &pinned["docker://".len()..];
         // A pinned distribution key is our trust root. No Fulcio, Rekor or
         // online key discovery is required on the device.
-        let verification = Command::new("/usr/bin/cosign")
-            .env("GOMAXPROCS", "1")
-            .env("GOMEMLIMIT", "48MiB")
-            .args(["verify", "--key", KEY, "--insecure-ignore-tlog", reference])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .output()?;
-        if !verification.status.success() {
-            let error = String::from_utf8_lossy(&verification.stderr);
-            return Err(format!(
-                "Cosign verification failed: {}",
-                error.lines().last().unwrap_or("unknown error")
-            )
-            .into());
+        let (keys, _) = trust(Path::new(TRUST), expected.is_some())?;
+        let mut failure = None;
+        for key in keys {
+            let verification = crate::bounded::run(
+                Command::new("/usr/bin/cosign")
+                    .env("GOMAXPROCS", "1")
+                    .env("GOMEMLIMIT", "48MiB")
+                    .args(["verify", "--key"])
+                    .arg(key)
+                    .args(["--insecure-ignore-tlog", reference])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null()),
+                std::time::Duration::from_secs(90),
+                || {},
+            )?
+            .0;
+            if verification.success() {
+                failure = None;
+                break;
+            }
+            failure = Some(verification.to_string());
+        }
+        if let Some(error) = failure {
+            return Err(format!("Cosign verification failed: {error}").into());
         }
         let manifest = Self::parse(raw, digest, target, source)?;
         if expected.is_some_and(|r| r != &manifest.release) {
@@ -205,7 +268,7 @@ impl Manifest {
                 ..
             } = receipt;
             let raw = manifest.into_bytes();
-            if sha256(&fs::read(KEY)?)? != fingerprint || sha256(&raw)? != digest {
+            if trust(Path::new(TRUST), false)?.1 != fingerprint || sha256(&raw)? != digest {
                 return Err("cached OCI metadata or trust key changed".into());
             }
             {
@@ -268,11 +331,13 @@ impl Manifest {
         )))
     }
 
-    pub fn print_releases(&self) -> Result<()> {
+    pub fn print_releases(&self, source: &str) -> Result<()> {
         let releases: Vec<_> = std::iter::once(&self.release)
             .chain(&self.history)
             .filter(|r| r.digest.is_some())
             .collect();
+        let dir = crate::layer::store()?;
+        crate::system_update::write_state(&dir.join("releases.json"), &(source, &releases))?;
         println!("{}", serde_json::to_string(&releases)?);
         Ok(())
     }
@@ -344,11 +409,35 @@ impl Manifest {
         &self,
         source: &Source<'_>,
         revision: Option<&str>,
+        previous: &crate::deployment::Identity,
         inputs: impl Serialize,
         requests: &crate::layer::Requests,
         cached: bool,
     ) -> Result<()> {
-        let binding = sha256(&serde_json::to_vec(&inputs)?)?;
+        let mut artifacts = std::collections::BTreeMap::new();
+        if let Some(dir) = crate::db::transaction_cache() {
+            for e in fs::read_dir(dir)? {
+                let e = e?;
+                let name = e
+                    .file_name()
+                    .into_string()
+                    .map_err(|_| "invalid APK file name")?;
+                if name.ends_with(".apk") || name.starts_with("APKINDEX.") {
+                    if !e.file_type()?.is_file() {
+                        return Err("redirected package artifact".into());
+                    }
+                    artifacts.insert(name, crate::db::artifact_digest(&e.path())?);
+                }
+            }
+        }
+        let repos = if !requests.empty() {
+            Some(crate::db::artifact_digest(Path::new(
+                "/etc/apk/repositories",
+            ))?)
+        } else {
+            None
+        };
+        let binding = sha256(&serde_json::to_vec(&(previous, inputs, repos, artifacts))?)?;
         if cached {
             if self.binding.as_ref() != Some(&binding) {
                 return Err("cached transaction inputs or APK plan changed".into());
@@ -376,7 +465,8 @@ impl Manifest {
         crate::system_update::write_state(
             &Self::receipt(source, revision)?,
             &Receipt {
-                fingerprint: sha256(&fs::read(KEY)?)?,
+                previous: Some(previous.clone()),
+                fingerprint: trust(Path::new(TRUST), false)?.1,
                 digest: digest.into(),
                 manifest: std::str::from_utf8(&self.raw)?.into(),
                 binding,
@@ -388,13 +478,36 @@ impl Manifest {
     }
 }
 
+pub(super) fn reap_imports(cache: &Path) -> Result<()> {
+    for entry in fs::read_dir(cache)? {
+        let entry = entry?;
+        if entry
+            .file_name()
+            .to_str()
+            .and_then(|s| s.strip_prefix("import-"))
+            .is_some_and(|id| id.len() == 16 && id.bytes().all(|b| b.is_ascii_alphanumeric()))
+            && entry.file_type()?.is_dir()
+        {
+            fs::remove_dir_all(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 // The compressed transfer cache is disposable. Booted, rollback, live and
 // prepared trees have their own independent OSTree pins. Only an outstanding
 // download also needs the digest ref. Do not prune any other stateroot's pins.
-pub fn collect(cache: &Path, incoming: Option<&str>) -> Result<HashSet<String>> {
+pub fn collect(
+    cache: &Path,
+    incoming: Option<&str>,
+    prune: Option<&crate::deployment::Identity>,
+) -> Result<HashSet<String>> {
     let mut local = HashSet::new();
     if !cache.is_dir() {
         return Ok(local);
+    }
+    if prune.is_some() {
+        reap_imports(cache)?;
     }
     let mut retained = HashSet::new();
     let mut plans = HashSet::new();
@@ -408,6 +521,17 @@ pub fn collect(cache: &Path, incoming: Option<&str>) -> Result<HashSet<String>> 
                 );
                 continue;
             };
+            if let Some(current) = prune {
+                // A receipt is replayable only from the exact original default.
+                if receipt
+                    .previous
+                    .as_ref()
+                    .is_none_or(|old| old.stateroot == current.stateroot && old != current)
+                {
+                    crate::system_update::remove_state(&path)?;
+                    continue;
+                }
+            }
             if let Some(path) = receipt.package_dir(cache)? {
                 plans.insert(path);
             }
@@ -436,7 +560,11 @@ pub fn collect(cache: &Path, incoming: Option<&str>) -> Result<HashSet<String>> 
         {
             fs::remove_dir_all(e.path())?;
         }
-        if checksum(d) && e.file_type()?.is_dir() && incoming != Some(d) {
+        if checksum(d)
+            && e.file_type()?.is_dir()
+            && incoming != Some(d)
+            && (incoming.is_some() || prune.is_some() || !retained.contains(d))
+        {
             // The verified OSTree ref is sufficient for offline activation.
             // Release compressed copies even for completed downloads.
             fs::remove_dir_all(e.path())?;

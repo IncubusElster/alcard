@@ -106,6 +106,28 @@ pub fn inventory_diff(old: &BTreeMap<String, String>, new: &BTreeMap<String, Str
     diff
 }
 
+pub fn package_fields(identity: &str) -> serde_json::Value {
+    let mut fields = identity.split_whitespace();
+    // Installed APK records do not reliably retain a repository URL.
+    serde_json::json!({"version":fields.next(),"architecture":fields.next(),"checksum":fields.next(),"repository":null})
+}
+
+pub fn structured_diff(diff: &Diff) -> serde_json::Value {
+    let result: serde_json::Map<_, _> = diff
+        .iter()
+        .map(|(name, (old, new))| {
+            (
+                name.clone(),
+                serde_json::json!([
+                    old.as_deref().map(package_fields),
+                    new.as_deref().map(package_fields)
+                ]),
+            )
+        })
+        .collect();
+    result.into()
+}
+
 pub fn print_diff(diff: &Diff) {
     for (name, (a, b)) in diff {
         println!(
@@ -145,8 +167,13 @@ pub fn revision(s: &str) -> Result<String> {
 }
 
 pub fn run(cmd: &str, args: &[String]) -> Result<()> {
-    let json = args.iter().any(|s| s == "--json");
-    let positional: Vec<_> = args.iter().filter(|s| *s != "--json").cloned().collect();
+    let v2 = cmd == "db" && args.iter().any(|s| s == "--json-v2");
+    let json = v2 || args.iter().any(|s| s == "--json");
+    let positional: Vec<_> = args
+        .iter()
+        .filter(|s| *s != "--json" && (!v2 || *s != "--json-v2"))
+        .cloned()
+        .collect();
     let args = positional.as_slice();
     if cmd == "search" || cmd == "whatprovides" {
         let mut terms = Vec::new();
@@ -261,6 +288,14 @@ pub fn run(cmd: &str, args: &[String]) -> Result<()> {
             _ => revs.push(arg.as_str()),
         }
     }
+    if v2
+        && (form != "json"
+            || !matches!(action.as_str(), "list" | "diff")
+            || advisories
+            || changelogs)
+    {
+        return Err("--json-v2 requires db list or diff without extra reports".into());
+    }
     if !matches!(form, "json" | "diff" | "block") {
         return Err("unknown output format".into());
     }
@@ -305,7 +340,12 @@ pub fn run(cmd: &str, args: &[String]) -> Result<()> {
         {
             return Err("exact diff requires upgrade --preview or a composed deployment".into());
         }
-        if form == "json" {
+        if v2 {
+            println!(
+                "{}",
+                serde_json::json!({"schema_version":2,"packages":structured_diff(&update.packages)})
+            );
+        } else if form == "json" {
             println!("{}", serde_json::to_string(&update.packages)?)
         } else {
             print_diff(&update.packages)
@@ -335,7 +375,12 @@ pub fn run(cmd: &str, args: &[String]) -> Result<()> {
                 source_changes(&repository, &a, &b, &result)?,
             );
         }
-        if form == "json" {
+        if v2 {
+            println!(
+                "{}",
+                serde_json::json!({"schema_version":2,"packages":structured_diff(&result)})
+            );
+        } else if form == "json" {
             if extra.is_empty() {
                 println!("{}", serde_json::to_string(&result)?);
             } else {
@@ -432,7 +477,15 @@ pub fn run(cmd: &str, args: &[String]) -> Result<()> {
                     println!("{p} {v}");
                 }
             }
-            let mut data = serde_json::to_value(packages)?;
+            let mut data = if v2 {
+                let entries: serde_json::Map<_, _> = packages
+                    .iter()
+                    .map(|(name, id)| (name.clone(), package_fields(id)))
+                    .collect();
+                serde_json::json!({"schema_version":2,"packages":entries})
+            } else {
+                serde_json::to_value(packages)?
+            };
             if advisories {
                 let issues = crate::advisories::report(&repository, commit)?;
                 if form != "json" {

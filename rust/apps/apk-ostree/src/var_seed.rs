@@ -5,7 +5,7 @@ use std::{
     fs, io,
     os::{
         fd::AsRawFd,
-        unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+        unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
     },
     path::Path,
 };
@@ -33,13 +33,87 @@ pub fn initialize() -> Result<()> {
     Ok(())
 }
 
-fn metadata(file: &fs::File, src: &fs::Metadata) -> io::Result<()> {
+fn metadata(file: &fs::File, src: &fs::Metadata, path: &Path) -> io::Result<()> {
     // SAFETY: the file descriptor remains open for both operations.
     if unsafe { libc::fchown(file.as_raw_fd(), src.uid(), src.gid()) } != 0 {
         return Err(io::Error::last_os_error());
     }
     file.set_permissions(fs::Permissions::from_mode(src.mode() & 0o1777))?;
+    let original = fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)?;
+    copy_attributes(&original, file)?;
     file.sync_all()
+}
+
+// Copy data and ACLs, never overlay internals, capabilities or security labels.
+fn copy_attributes(source: &fs::File, dest: &fs::File) -> io::Result<()> {
+    let fd = source.as_raw_fd();
+    // SAFETY: all descriptors remain live. Linux bounds xattr lists and
+    // individual values at 64 KiB. Attribute names are NUL terminated.
+    unsafe {
+        let len = libc::flistxattr(fd, std::ptr::null_mut(), 0);
+        if len < 0 {
+            let err = io::Error::last_os_error();
+            return if err.raw_os_error() == Some(libc::ENOTSUP) {
+                Ok(())
+            } else {
+                Err(err)
+            };
+        }
+        if len == 0 {
+            return Ok(());
+        }
+        let mut names = vec![0u8; len as usize];
+        if libc::flistxattr(fd, names.as_mut_ptr().cast(), names.len()) != len {
+            return Err(io::Error::last_os_error());
+        }
+        for name in names.split(|v| *v == 0).filter(|n| {
+            n.starts_with(b"user.") && !n.starts_with(b"user.overlay.")
+                || matches!(*n, b"system.posix_acl_access" | b"system.posix_acl_default")
+        }) {
+            let name = std::ffi::CString::new(name)?;
+            let mut value = vec![0u8; 65536];
+            let n = libc::fgetxattr(fd, name.as_ptr(), value.as_mut_ptr().cast(), value.len());
+            if n < 0
+                || libc::fsetxattr(
+                    dest.as_raw_fd(),
+                    name.as_ptr(),
+                    value.as_ptr().cast(),
+                    n as usize,
+                    0,
+                ) < 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn publish(from: &Path, to: &Path) -> io::Result<()> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let src = CString::new(from.as_os_str().as_bytes())?;
+    let dst = CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: the owned path arguments outlive the syscall.
+    if unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            src.as_ptr(),
+            libc::AT_FDCWD,
+            dst.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    } != 0
+    {
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::AlreadyExists {
+            return Err(error);
+        }
+    }
+    Ok(())
 }
 
 fn merge(src: &Path, dest: &Path, top: bool) -> Result<()> {
@@ -72,20 +146,34 @@ fn merge(src: &Path, dest: &Path, top: bool) -> Result<()> {
                 continue;
             }
             if existing.is_none() {
-                fs::DirBuilder::new().mode(0o700).create(&target)?;
+                // Publish only complete subtrees. A crash can leave a private
+                // temporary directory, never a partially initialized destination.
+                let tmp = tempfile::Builder::new()
+                    .prefix(".apk-seed-")
+                    .tempdir_in(&base)?;
+                let child = tmp.path().join("new");
+                fs::create_dir(&child)?;
+                merge(&entry.path(), &child, false)?;
+                metadata(&fs::File::open(&child)?, &source, &entry.path())?;
+                publish(&child, &target)?;
+            } else {
+                merge(&entry.path(), &target, false)?;
             }
-            merge(&entry.path(), &target, false)?;
-            if existing.is_none() {
-                let sub = fs::File::options()
-                    .read(true)
-                    .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-                    .open(target)?;
-                metadata(&sub, &source)?;
+        } else if existing.is_none() && source.is_symlink() {
+            use std::{ffi::CString, os::unix::ffi::OsStrExt};
+            let tmp = tempfile::tempdir_in(&base)?;
+            let link = tmp.path().join("new");
+            std::os::unix::fs::symlink(fs::read_link(entry.path())?, &link)?;
+            let c = CString::new(link.as_os_str().as_bytes())?;
+            // SAFETY: lchown changes the private link, never its target.
+            if unsafe { libc::lchown(c.as_ptr(), source.uid(), source.gid()) } != 0 {
+                return Err(io::Error::last_os_error().into());
             }
+            publish(&link, &target)?;
         } else if existing.is_none() && source.is_file() {
             let mut temp = tempfile::NamedTempFile::new_in(&base)?;
             io::copy(&mut fs::File::open(entry.path())?, &mut temp)?;
-            metadata(temp.as_file(), &source)?;
+            metadata(temp.as_file(), &source, &entry.path())?;
             temp.persist_noclobber(target)?;
         }
     }
