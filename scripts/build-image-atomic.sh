@@ -16,7 +16,7 @@ stage="$work/card"
 mkdir "$stage"
 mv "$result/sysroot" "$stage/rootfs"
 root="$stage/rootfs"
-cp -a --reflink=auto "$result/repo" "$root/ostree/alcard-factory-repo"
+bash "$ROOT/scripts/factory-repo.sh" "$result/repo" "$root/ostree/alcard-factory-repo" "$profile" "$result/factory.pub"
 install -m644 "$result/factory.pub" "$root/ostree/alcard-factory.pub"
 factory=$(awk '$1 == 1 { print $3 }' "$result/roles.tsv")
 release=$(awk '$1 == 0 { print $2 }' "$result/roles.tsv")

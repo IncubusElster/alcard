@@ -307,6 +307,8 @@ grep -q 'trust key changed' error.log
 cp saved.pub client/usr/lib/apk-ostree/cosign.pub
 run_client upgrade --cache-only
 run_client status --json > status.json
+run_client cleanup --base
+test -z "$("${local_repo[@]}" refs --list apk-ostree/oci/test)"
 python3 - "$commit" "$first" "${TEST_APK_DIR:-}" <<'PY'
 import json, sys
 a, b = json.load(open("status.json"))["deployments"]
