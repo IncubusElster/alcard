@@ -91,7 +91,10 @@ python3 tools/test-uboot-v3d.py "$UBOOT_BIN" "$BOOT_SCR" "$PI3_DTB"
 
 ```sh
 python3 tools/test-bootctl-vm.py "$ATOMIC_V5_IMAGE" "$NEW_WORK"
+python3 tools/test-bootctl-vm.py --recovery "$ATOMIC_V5_IMAGE" "$NEW_RECOVERY_WORK"
 ```
+
+Отдельный запуск `--recovery` включает пробный режим, загружает ядро и initramfs с FAT с командной строкой закреплённой заводской системы и проверяет отмену. Для гостевых проверок QEMU передаёт ядро напрямую. Два теста передачи управления из U-Boot доходят до входа в ядро. Почтовый ящик firmware эмулируется.
 
 ## Проверка подключения свежей карты к каналу
 

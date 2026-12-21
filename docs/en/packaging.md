@@ -238,3 +238,15 @@ apk-ostree status
 - VM acceptance exercises userland on `linux-virt`; physical Cardputer behaviour and Raspberry Pi boot selection remain separate.
 
 Use [building](building.md) for the complete sequence, [testing](testing.md) for test scope and [current status](status.md) for readiness boundaries.
+
+## Registry promotion and key rotation
+
+Only the designated publisher should hold GHCR write credentials. All publishers must share the canonical Git origin and acquire `refs/heads/publisher-lock/PROFILE` through `scripts/publish-release-oci.sh`. The lease uses a conditional Git push. Do not write tags directly. Preserve the release directory and `promotion.json` until every channel digest has been read back. After a failure rerun the same profile and version. Each retry checks the parent, immutable tags and signatures. If the owner crashed, stop all writers, verify the owner ID and remote heads, then use `release_lease ROOT PROFILE OWNER` from `scripts/publisher-lease.sh` with that exact ID. The lease coordinates participating writers. GHCR offers no single transaction covering several channels.
+
+For a key transition supply `ALCARD_COSIGN_PUBLIC_KEY` and a directory `ALCARD_COSIGN_POLICY_DIR` with public PEM files and `trust.json`. The signed OS installs these under `/usr/lib/apk-ostree`. Without a policy, older images use `cosign.pub`. A development compose without any key selects native signed OSTree. Release builds require the public key. Runtime verification failures stop the operation.
+
+```json
+{"schema":1,"epoch":2,"active":["cosign.pub","next.pub"],"history":[],"revoked":[]}
+```
+
+First distribute the overlap in an OS signed by the established keys. Use `ALCARD_COSIGN_BRIDGE_KEY` and `ALCARD_COSIGN_BRIDGE_PUBLIC` for the second signature. Verify both signatures and upgrade a legacy device before switching the primary signer. Then move the previous public key to `history`, increment the epoch and supply `ALCARD_COSIGN_HISTORY_KEY` to verify old immutable tags. To revoke a compromised key remove it from active and history and include the lowercase SHA-256 of the installed PEM file in `revoked`. Revalidate and re-sign trusted historical digests before revocation if they must remain accessible. Discard obsolete downloads after a policy change. An OS rollback restores that OS's trust policy. The epoch has no hardware rollback protection. Recover stranded devices using a separately verified current factory card or an explicitly selected trusted native Ed25519 release. Never accept a replacement key from the registry response.

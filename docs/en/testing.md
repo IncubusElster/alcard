@@ -91,7 +91,10 @@ On a disposable copy of the standard Atomic v5 image, the guest uses the install
 
 ```sh
 python3 tools/test-bootctl-vm.py "$ATOMIC_V5_IMAGE" "$NEW_WORK"
+python3 tools/test-bootctl-vm.py --recovery "$ATOMIC_V5_IMAGE" "$NEW_RECOVERY_WORK"
 ```
+
+The separate `--recovery` run starts a trial, boots the FAT kernel and initramfs with the pinned factory command line and tests cancellation. QEMU supplies the kernel directly during guest probes. The two U-Boot handoff tests stop at kernel entry. The mailbox remains simulated.
 
 ## Fresh-card channel acceptance
 

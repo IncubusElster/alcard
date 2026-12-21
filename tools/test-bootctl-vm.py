@@ -70,6 +70,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("work", type=Path, help="New scratch directory")
+    parser.add_argument("--recovery", action="store_true", help="Cancel a pending trial from pinned FAT Recovery")
     args = parser.parse_args()
     work = args.work.resolve()
     work.mkdir()
@@ -95,8 +96,13 @@ def main():
     inittab = work / "inittab"
     inittab.write_text("::sysinit:/sbin/openrc sysinit\n::wait:/bin/sh /etc/bootctl-probe\n")
     if fs.stat(deploy + "/etc/.alcairn-deployment-etc", required=False):
+        if args.recovery:
+            factory = "/ostree/deploy/alcard/deploy/" + identity["deployments"][1]["commit"] + ".0"
         upper = deploy + "/etc"
         ops = [f"rm {upper}/inittab"]
+        if args.recovery:
+            ops.extend([f"rm {factory}/etc/inittab", f'write "{inittab}" {factory}/etc/inittab',
+                        f'write "{probe}" {factory}/etc/bootctl-probe'])
     else:
         ops = [f"mkdir {upper}", f'set_inode_field {upper} mode 040755']
     ops.extend([f'write "{inittab}" {upper}/inittab', f'write "{probe}" {upper}/bootctl-probe'])
@@ -149,7 +155,8 @@ def main():
             "cmdline.txt",
         )
     }
-    for step in ("stage", "fallback", "confirm", "default"):
+    steps = ("stage", "recovery") if args.recovery else ("stage", "fallback", "confirm", "default")
+    for step in steps:
         managed = step in ("confirm", "default")
         line = (
             fat("alcard-a/cmdline.txt" if managed else "cmdline.txt").decode().strip()
@@ -165,6 +172,13 @@ def main():
             "tryboot",
             "1" if step == "confirm" else "0",
         )
+        if step == "recovery":
+            line = fat("cmdline-recovery.txt").decode().strip()
+            (work / "kernel").write_bytes(fat("vmlinuz-rpi"))
+            (work / "initrd").write_bytes(fat("initramfs-rpi"))
+            run("fdtput", "-d", dtb, "/chosen", "u-boot,version")
+        else:
+            line += f" {menu['bootargs']} alcard.boot=ostree"
         log = work / (step + ".log")
         with log.open("w") as stream:
             run(
@@ -186,7 +200,7 @@ def main():
                 "-initrd",
                 work / "initrd",
                 "-append",
-                f"{line} {menu['bootargs']} alcard.boot=ostree bootprobe={step} console=ttyAMA0,115200 panic=1",
+                f"{line} bootprobe={step} console=ttyAMA0,115200 panic=1",
                 stdout=stream,
                 stderr=subprocess.STDOUT,
                 timeout=360,
@@ -199,6 +213,8 @@ def main():
         if step == "stage":
             for slot in (None, "a"):
                 check_uboot(work, disk, dtb, fat, slot)
+        if step == "recovery":
+            assert fat("tryboot.txt") == original["config-direct.txt"]
         if managed:
             assert b"kernel=alcard-a/uboot.bin" in fat("config.txt")
             assert fat("tryboot.txt") == original["config-direct.txt"]

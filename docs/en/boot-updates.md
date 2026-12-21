@@ -211,3 +211,19 @@ The daily OpenRC cron job reads `/etc/apk-ostree/automatic.json`. The `policy` v
 To change another installation, point the client at the mounted physical OSTree root. For example, use `apk-ostree --sysroot=/mnt/card status --json` and `doas apk-ostree --sysroot=/mnt/card install jq`. The target supplies the APK database, keys, repositories and persistent state. Inspect `db diff` before booting the card. During a reserve boot, `booted` identifies the running checkout and `0` identifies the next default.
 
 For a live trial of an additive package change, use `apply-live` and `apply-live --reset`. Kernel and initramfs changes take effect on reboot. The normal writable /usr overlay expires on reboot. A `usroverlay --hotfix` persists on that deployment and keeps a recovery deployment. Optional state-overlay mounts under /usr require a reboot for operations that would cover those mounts.
+
+## Platform transaction and spare recovery card
+
+Standard v5 now declares `platform_boot_abi=3`. The adapter compares `verify BASE DEPLOYMENT` with `transaction-status`, including the firmware tryboot flag, FAT slot, deployment and signed bundle digest. Boot confirmation checks the persisted binding in `/var/lib/apk-ostree/platform-trial.json` against the booted default and serial. Lite explicitly disables this adapter. Bundle protocol 2 is explicit. Older bundles without a protocol use version 1. Before enabling the ABI 3 requirement on an older fleet, deploy a compatible client and adapter together with unchanged firmware and finish existing trials. A legacy trial lacks the new binding. Do not manufacture one.
+
+On an interrupted update inspect `apk-ostree status --json` and `doas alcard-bootctl status --json`. An emergency `doas apk-ostree rollback` keeps the journals. If the trial cannot be disarmed from the normal system, boot a compatible pinned FAT Recovery, check the board and ROOT/BOOT pairing, then use `doas alcard-bootctl cancel` and read back status. Older Recovery versions may refuse this command. Keep the original card and use a verified spare if the installed Recovery lacks support.
+
+A dispatcher mismatch stops ordinary slot staging. Migrate the dispatcher, global firmware or Recovery separately on a spare. The offline tool accepts a regular, clean v5 factory disk image and a complete FAT partition image with matching selectors, UUID and pinned Recovery. The lab must verify the candidate boot files and kernel/module compatibility against the signed vendor release before authorizing the replacement. Use an independently pinned Ed25519 maintenance key. Keep the private key offline. The signed manifest binds the exact original disk and replacement partition. It cannot be reused for a different card image.
+
+```sh
+python3 tools/recovery-copy.py describe original.img candidate.fat >recovery.json
+openssl pkeyutl -sign -inkey maintenance.key -rawin -in recovery.json -out recovery.sig
+python3 tools/recovery-copy.py apply original.img candidate.fat maintenance.pub recovery.json recovery.sig spare.img
+```
+
+Only write the resulting image to separate media. Boot the spare through normal U-Boot, both BLS roles and FAT Recovery, verify the signed deployment, then exercise cancellation, rollback and a cold boot. Keep the previous working medium available. This procedure creates a file and never writes the running card. The fixture checks bytes and signatures. It cannot qualify a firmware migration or physical power failure.
