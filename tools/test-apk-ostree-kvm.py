@@ -357,6 +357,14 @@ case "$n" in
         if bus Start array:string:rollback,--stateroot=wrong; then exit 1; fi
         if apk-ostree automatic; then exit 1; fi
         rm /etc/apk-ostree/automatic.json
+        # Exercise the non-root StartCli path with an authorized guest user.
+        mkdir -p /etc/doas.d
+        adduser -D -H operator1
+        echo 'permit persist operator1 as root' >/etc/doas.d/alcard.conf
+        su -s /bin/sh operator1 -c 'apk-ostree --stateroot=alcard cleanup --repomd'
+        if su -s /bin/sh operator1 -c 'apk-ostree --stateroot=wrong cleanup --repomd' 2>/run/wrong-root; then exit 1; fi
+        grep -q 'transaction must target the daemon stateroot' /run/wrong-root
+        rm /etc/doas.d/alcard.conf
         ready=/run/apk-ostree-reboot-ready
         mark_ready() {
             printf '{"deployment":%s,"platform":null}' "$(apk-ostree status --jsonpath '$.boot_default')" > "$ready"
@@ -378,6 +386,7 @@ case "$n" in
         test "$before" = "$(apk-ostree status --jsonpath '$.boot_default.checksum')"
         apk-ostree install -A /var/test.apk
         apk-ostree status --json | grep '"mounted":true'
+        grep '^apk-ostree-live /usr overlay .*lowerdir=/var/lib/apk-ostree/live/' /proc/mounts
         apk-ostree cleanup --pending
         apk info --exists oniguruma
         apk-ostree apply-live --reset

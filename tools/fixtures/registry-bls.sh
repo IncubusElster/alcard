@@ -148,6 +148,8 @@ for n in 1 2; do
         test ! -f client/sysroot/boot/loader/uEnv.txt
         if [[ -n ${TEST_APK_DIR:-} && -z ${TEST_OLD_APK_DIR:-} ]]; then
             run_client install /test.apk
+            if run_client override remove musl --install musl --allow-inactive --dry-run >conflict.log 2>&1; then exit 1; fi
+            grep -q 'conflicting requests for musl' conflict.log
             run_client status --json >first.json
             first=$(python3 -c 'import json; d=json.load(open("first.json"))["deployments"][0]; assert d["local-packages"]==["oniguruma"];print(d["checksum"])')
             rm client/test.apk
