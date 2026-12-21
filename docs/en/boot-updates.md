@@ -6,6 +6,8 @@
 
 The MBR contains two partitions. BOOT (p1, FAT32, label `ALCARDBOOT`) holds the firmware, kernel, device tree and initramfs. ROOT (p2, ext4, label `ALCARDROOT`) holds the Alpine installation and user data. The defaults are 128 MiB and 3072 MiB, set by `ALCARD_BOOT_MIB` and `ALCARD_ROOT_MIB`. To move from a four-partition image, back up the card and flash the new disk image. There is no in-place layout conversion.
 
+Install matching versions of apk-ostree and the platform adapter. System updates sync `/var/lib/apk-ostree/system-update.json` before platform preparation. The BLS switch follows a successful prepare. Recovery under the transaction lock checks the previous deployment and the trial reported by `transaction-status`. The adapter handles `abort DEPLOYMENT` only for its own trial. If cancellation fails, keep the journal and inspect the boot partition before retrying. Reboot readiness binds stateroot, checksum, serial and platform state. A deployment change or cancellation invalidates it. Hardware power interruption still requires a board test.
+
 ## Automatic ROOT expansion
 
 The image installs `/etc/init.d/alcard-growroot` in the OpenRC boot runlevel. It depends on `localmount`, runs after filesystem checks and before `bootmisc`, and calls `/usr/libexec/alcard/growroot` before the normal Hello/login path. `cloud-utils-growpart` and `e2fsprogs-extra` provide the partition and filesystem tools.

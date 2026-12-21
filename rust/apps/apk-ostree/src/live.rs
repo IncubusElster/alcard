@@ -197,8 +197,35 @@ pub fn unlock(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+pub fn preflight() -> Result<()> {
+    let (source, flags) = usr_mount()?;
+    if source == SOURCE || source == "apk-ostree-unlocked" {
+        return Err("reset live changes before applying another".into());
+    }
+    check_mount(&flags)
+}
+const RECORD: &str = "/run/apk-ostree-live.json";
+
+pub fn status() -> serde_json::Value {
+    let claimed = std::path::Path::new(RECORD).is_file();
+    let mount = usr_mount().ok();
+    let mounted = mount.as_ref().is_some_and(|(s, _)| s == SOURCE);
+    let mut data = serde_json::json!({"mounted":mounted,"mount":mount,"reset_required":mounted || claimed,"reboot_required":mounted!=claimed});
+    if let Ok(bytes) = fs::read(RECORD) {
+        if let Ok(record) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+            data["source"] = record["source"].clone();
+            data["target"] = record["target"].clone();
+            data["commit"] = record["commit"].clone();
+        }
+    }
+    data
+}
+
 pub fn run(args: &[String]) -> Result<()> {
     let _lock = lock()?;
+    apply_locked(args, None)
+}
+pub fn apply_locked(args: &[String], expected: Option<crate::deployment::Identity>) -> Result<()> {
     let (mount_source, flags) = usr_mount()?;
     let mounted = mount_source == SOURCE;
     if args == ["--reset"] {
@@ -210,6 +237,10 @@ pub fn run(args: &[String]) -> Result<()> {
         {
             return Err("failed to remove live deployment mount".into());
         }
+        crate::system_update::remove_state(std::path::Path::new(RECORD))?;
+        // A lazy detach can leave readers in a private mount namespace.
+        // Keep hardlinks until the next boot, even after releasing the ref.
+        clear_pin()?;
         return Ok(());
     }
     let mut replacements = false;
@@ -236,10 +267,12 @@ pub fn run(args: &[String]) -> Result<()> {
         .iter()
         .find(|d| d.booted)
         .ok_or("missing booted deployment")?;
-    let installed = status
-        .deployments
-        .iter()
-        .find(|d| revision.map_or(d.default, |v| v == d.checksum));
+    let installed = status.deployments.iter().find(|d| {
+        d.stateroot == crate::cli::stateroot() && revision.map_or(d.default, |v| v == d.checksum)
+    });
+    if expected.is_some() && installed.map(|d| d.identity()) != expected {
+        return Err("live deployment serial changed".into());
+    }
     if booted.stateroot != crate::cli::stateroot()
         || installed.is_some_and(|d| d.stateroot != crate::cli::stateroot())
     {
@@ -325,12 +358,9 @@ pub fn run(args: &[String]) -> Result<()> {
     let empty = tempfile::Builder::new()
         .prefix("apk-ostree-live-")
         .tempdir_in("/run")?;
-    let lower = if let Some(d) = installed {
-        std::path::PathBuf::from(format!(
-            "/sysroot/ostree/deploy/{}/deploy/{}.{}/usr",
-            d.stateroot, d.checksum, d.serial
-        ))
-    } else {
+    // Always own the lower tree. OSTree may undeploy any non-booted
+    // checkout during a later BLS write, even without an explicit cleanup.
+    let lower = {
         let root = live_cache()?;
         let path = root.join(sha);
         if !path.exists() {
@@ -338,7 +368,6 @@ pub fn run(args: &[String]) -> Result<()> {
             let checkout = work.path().join("usr");
             repo(&[
                 "checkout",
-                "--force-copy",
                 "--subpath=/usr",
                 sha,
                 checkout.to_str().ok_or("invalid live checkout")?,
@@ -347,14 +376,47 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         path
     };
+    repo(&["refs", "--force", &format!("--create={}", pin()), sha])?;
+    crate::system_update::write_state(
+        std::path::Path::new(RECORD),
+        &serde_json::json!({
+            "commit":sha,"source":booted.identity(),"target":installed.map(|d|d.identity())
+        }),
+    )?;
     let mut options = format!("ro,lowerdir={}:{}", lower.display(), empty.path().display());
     append_flags(&mut options, &flags);
+    fs::set_permissions(RECORD, std::os::unix::fs::PermissionsExt::from_mode(0o644))?;
     if !Command::new("/bin/mount")
         .args(["-t", "overlay", "-o", &options, SOURCE, "/usr"])
         .status()?
         .success()
     {
+        crate::system_update::remove_state(std::path::Path::new(RECORD))?;
         return Err("cannot mount live deployment".into());
+    }
+    let _lower = empty.keep();
+    Ok(())
+}
+
+fn pin() -> String {
+    format!("apk-ostree/live/{}", crate::cli::stateroot())
+}
+fn clear_pin() -> Result<()> {
+    let name = pin();
+    if repo(&["refs", "--list", &name])?.lines().any(|s| s == name) {
+        repo(&["refs", "--delete", &name])?;
+    }
+    Ok(())
+}
+pub fn reconcile() -> Result<()> {
+    if !crate::cli::offline()
+        && !std::path::Path::new(RECORD).exists()
+        && usr_mount().is_ok_and(|(s, _)| s != SOURCE)
+    {
+        clear_pin()?;
+        if crate::layer::store()?.join("live").exists() {
+            let _ = live_cache()?;
+        }
     }
     Ok(())
 }

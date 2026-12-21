@@ -39,12 +39,11 @@ pub fn retire_origin(source: &str, keep: bool) -> Result<()> {
 fn purge_origins(status: &crate::deployment::Status) -> Result<()> {
     let mut sources = retired()?;
     let mut retained = BTreeSet::new();
-    for d in status
-        .deployments
-        .iter()
-        .filter(|d| d.stateroot == crate::cli::stateroot())
-    {
-        retained.insert(crate::transaction::origin(d)?);
+    for d in status.deployments.iter() {
+        let Ok(origin) = crate::transaction::origin(d) else {
+            return Ok(());
+        };
+        retained.insert(origin);
     }
     if let Some(p) = &status.prepared {
         retained.insert(p.source.clone());
@@ -92,53 +91,87 @@ pub fn run(args: &[&str]) -> Result<()> {
                         .ok_or("missing default")?;
                     crate::prepared::finish(default, true, false)?;
                 }
-                status.deployments.iter().find(|d| d.pending && !d.booted)
+                status
+                    .deployments
+                    .iter()
+                    .find(|d| d.pending && !d.booted && d.stateroot == crate::cli::stateroot())
             }
             "--rollback" | "-r" => status.deployments.iter().find(|d| d.rollback && !d.booted),
             "--repomd" | "-m" => {
-                let cache = Path::new("/var/cache/apk-ostree");
+                let cache = Path::new("/var/cache/apk-ostree/apk");
                 if cache.try_exists()? {
-                    fs::remove_dir_all(cache)?;
+                    for entry in fs::read_dir(cache)? {
+                        let entry = entry?;
+                        if entry.file_type()?.is_file()
+                            && entry
+                                .file_name()
+                                .as_encoded_bytes()
+                                .starts_with(b"APKINDEX.")
+                        {
+                            fs::remove_file(entry.path())?;
+                        }
+                    }
                 }
                 None
             }
             _ => None,
         };
         if let Some(d) = d.filter(|deployment| !deployment.pinned) {
+            crate::system_update::invalidate()?;
             ostree(&["admin", "undeploy", &d.index.to_string()])?;
         }
     }
     let status = read_status()?;
-    purge_origins(&status)?;
+
     let mut bases = BTreeSet::new();
     let mut files = BTreeSet::new();
-    for d in status
-        .deployments
-        .iter()
-        .filter(|d| d.stateroot == crate::cli::stateroot())
-    {
+    files.extend(crate::oci::registry::collect(
+        Path::new("/var/cache/apk-ostree/oci"),
+        None,
+    )?);
+    for d in status.deployments.iter() {
         let state = Requests::load(d)?;
         bases.insert(state.base().to_owned());
         files.extend(state.local_files().map(str::to_owned));
     }
-    for reference in repo(&["refs", "--list", "apk-ostree/downloads"])?.lines() {
-        if !reference.starts_with("apk-ostree/downloads/") {
-            continue;
-        }
-        if args.contains(&"--base") || args.contains(&"-b") {
-            repo(&["refs", "--delete", reference])?;
-        } else if repo(&["ls", "-R", reference, "/usr/lib"])?
-            .lines()
-            .any(|l| l.ends_with(" /usr/lib/apk-ostree/requests.json"))
-        {
-            let raw = repo(&["cat", reference, crate::layer::MANIFEST])?;
-            let saved: Requests = serde_json::from_str(&raw)?;
-            bases.insert(saved.base().into());
-            files.extend(saved.local_files().map(str::to_owned));
+    let pins = [
+        "apk-ostree/downloads",
+        "apk-ostree/live",
+        "apk-ostree/prepared-roots",
+    ];
+    for prefix in pins {
+        for reference in repo(&["refs", "--list", prefix])?.lines() {
+            if !reference.starts_with(&format!("{prefix}/")) {
+                continue;
+            }
+            // Legacy download refs have no stateroot field. Never guess
+            // ownership. Limit enumeration to the two relevant directories.
+            if repo(&["ls", reference, "/usr/lib"])?
+                .lines()
+                .any(|l| l.ends_with(" /usr/lib/apk-ostree"))
+                && repo(&["ls", reference, "/usr/lib/apk-ostree"])?
+                    .lines()
+                    .any(|l| l.ends_with(" /usr/lib/apk-ostree/requests.json"))
+            {
+                let raw = repo(&["cat", reference, crate::layer::MANIFEST])?;
+                let saved: Requests = serde_json::from_str(&raw)?;
+                bases.insert(saved.base().into());
+                files.extend(saved.local_files().map(str::to_owned));
+            }
         }
     }
     // A prepared composition can reference a base that has not booted yet.
-    if status.prepared.is_none() {
+    let other_prepared = std::fs::read_dir(crate::cli::sysroot().join("ostree/deploy"))?
+        .map(|root| {
+            root?
+                .path()
+                .join("var/lib/apk-ostree/prepared.json")
+                .try_exists()
+        })
+        .collect::<std::io::Result<Vec<_>>>()?
+        .contains(&true);
+    if !other_prepared && status.prepared.is_none() {
+        purge_origins(&status)?;
         for reference in repo(&["refs", "--list", "apk-ostree/bases"])?.lines() {
             if let Some(base) = reference.strip_prefix("apk-ostree/bases/") {
                 if checksum(base) && !bases.contains(base) {

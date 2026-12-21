@@ -85,7 +85,7 @@ pub(super) fn build(
                 return Err("match-base-evr requires plain package names".into());
             }
             spec.push('=');
-            spec.push_str(version);
+            spec.push_str(crate::db::version_of(version));
         }
     }
     let repositories = solve.path().join("repositories");
@@ -136,7 +136,7 @@ pub(super) fn build(
         after
             .iter()
             .filter(|(p, _)| !before.contains_key(*p))
-            .map(|(p, v)| format!("{p}={v}"))
+            .map(|(p, v)| format!("{p}={}", crate::db::version_of(v)))
             .collect()
     };
     // apk fetch without --recursive selects package names. Fetch all indexed

@@ -220,6 +220,16 @@ impl Service {
         conn: &Connection,
         header: &Header<'_>,
     ) -> fdo::Result<String> {
+        let parsed = crate::cli::Global::parse(args.clone()).map_err(failure)?;
+        if args
+            .iter()
+            .any(|a| a.split('=').next() == Some("--sysroot"))
+            || parsed
+                .selection()
+                .is_some_and(|s| s != crate::cli::stateroot())
+        {
+            return Err(failure("transaction must target the daemon stateroot"));
+        }
         let title = args.first().ok_or_else(|| failure("missing command"))?;
         if !supported(title) {
             return Err(failure("unsupported transaction"));
@@ -546,9 +556,22 @@ pub fn serve() -> Result<()> {
             .build(),
     )?;
     let proxy = zbus::block_on(fdo::DBusProxy::new(&conn))?;
+    let mut last = crate::automation::Config::default();
+    let mut config_error = false;
     loop {
         thread::sleep(std::time::Duration::from_secs(1));
-        let timeout = crate::automation::config()?.idle_exit_seconds;
+        match crate::automation::config() {
+            Ok(valid) => {
+                last = valid;
+                config_error = false;
+            }
+            Err(e) if !config_error => {
+                eprintln!("automatic.json: {e}. Automatic changes suspended");
+                config_error = true;
+            }
+            Err(_) => {}
+        }
+        let timeout = last.idle_exit_seconds;
         let clients: Vec<_> = state
             .lock()
             .map_err(|_| "daemon state unavailable")?
@@ -605,7 +628,13 @@ pub fn cli_transaction(cmd: &str, args: &[String]) -> Result<std::process::ExitC
     use std::{io, os::fd::AsFd, process::ExitCode};
     let conn = zbus::block_on(Connection::system())?;
     let proxy = zbus::block_on(zbus::Proxy::new(&conn, NAME, PATH, NAME))?;
-    if cmd == "cancel" && args.is_empty() {
+    if cmd == "cancel"
+        && args.is_empty()
+        && crate::cli::stateroot()
+            == crate::target::Target::installed()?
+                .as_ref()
+                .map_or("alcard", |t| t.stateroot.as_str())
+    {
         let snapshot: String = zbus::block_on(proxy.call("Progress", &()))?;
         let snapshot: serde_json::Value = serde_json::from_str(&snapshot)?;
         if let Some(id) = snapshot["id"]
@@ -624,7 +653,10 @@ pub fn cli_transaction(cmd: &str, args: &[String]) -> Result<std::process::ExitC
     .into_iter()
     .map(Into::into)
     .collect();
-    let mut command = vec![cmd.to_owned()];
+    let mut command = vec![
+        cmd.to_owned(),
+        format!("--stateroot={}", crate::cli::stateroot()),
+    ];
     command.extend_from_slice(args);
     if crate::cli::quiet() {
         command.push("--quiet".into());

@@ -94,8 +94,12 @@ def main():
     probe = tools / "fixtures/bootctl-vm.sh"
     inittab = work / "inittab"
     inittab.write_text("::sysinit:/sbin/openrc sysinit\n::wait:/bin/sh /etc/bootctl-probe\n")
-    ops = [f"mkdir {upper}", f'set_inode_field {upper} mode 040755',
-           f'write "{inittab}" {upper}/inittab', f'write "{probe}" {upper}/bootctl-probe']
+    if fs.stat(deploy + "/etc/.alcairn-deployment-etc", required=False):
+        upper = deploy + "/etc"
+        ops = [f"rm {upper}/inittab"]
+    else:
+        ops = [f"mkdir {upper}", f'set_inode_field {upper} mode 040755']
+    ops.extend([f'write "{inittab}" {upper}/inittab', f'write "{probe}" {upper}/bootctl-probe'])
     run("debugfs", "-w", "-f", "-", ext4, input="\n".join(ops) + "\n", text=True)
     assert fs.cat(upper + "/bootctl-probe") == probe.read_bytes()
     dtb = work / "guest.dtb"

@@ -16,11 +16,11 @@ mv tree/etc tree/usr/etc
 mkdir -p tree/usr/bin
 cp "$client" tree/usr/bin/apk-ostree
 mkdir -p tree/usr/lib
-printf 'ID=alcard\nVERSION_ID=3.24.4-rc1\n' > tree/usr/lib/os-release
+printf 'ID=alcard\nVERSION_ID=3.25.1-rc1\n' > tree/usr/lib/os-release
 ostree init --repo=repo --mode=archive
-ostree commit --repo=repo --tree=dir=tree --branch=base --subject=fixture --add-metadata-string=version=3.24.4-rc1
+ostree commit --repo=repo --tree=dir=tree --branch=base --subject=fixture --add-metadata-string=version=3.25.1-rc1
 # Use a native base for the fixture. Device production recipes select aarch64.
-printf '{"arch":"%s","base":"base","branch":"build","version":"3.24.4-rc2","repositories":"/etc/apk/repositories","packages":["jq"],"extensions":{"tools":["pv"]}}\n' "$(apk --print-arch)" > treefile.json
+printf '{"arch":"%s","base":"base","branch":"build","version":"3.25.1-rc2","repositories":"/etc/apk/repositories","packages":["jq"],"extensions":{"tools":["pv"]}}\n' "$(apk --print-arch)" > treefile.json
 echo 'Alcard extension test' > overlay.txt
 cat > custom.json <<'CFG'
 {"add-files":[["overlay.txt","/etc/alcard-custom"]],"postprocess":["test -s /etc/alcard-custom && cp /etc/alcard-custom /usr/lib/alcard-custom"],"add-commit-metadata":{"test.suite":"apk-ostree"}}
@@ -51,6 +51,18 @@ ostree cat --repo=repo build /usr/lib/apk/db/installed | grep '^P:jq$'
 sed 's/"base":"base"/"lock":"build\/packages.lock.json","base":"base"/' treefile.json > locked.json
 "$client" compose tree locked.json repo locked
 cmp build/packages.lock.json locked/packages.lock.json
+python3 - <<'LOCK'
+import json
+path = "build/packages.lock.json"
+lock = json.load(open(path))
+assert lock["archives"]["jq"]
+lock["archives"]["jq"] = "0" * 64
+with open(path, "w") as dest:
+    json.dump(lock, dest)
+LOCK
+if "$client" compose install locked.json repo tampered >failed.log 2>&1; then exit 1; fi
+grep -F 'artifact digest differs' failed.log
+cp locked/packages.lock.json build/packages.lock.json
 "$client" compose extensions treefile.json repo tools extension
 test -s extension/extension.lock.json
 "$client" compose extensions treefile.json repo tools extension --touch-if-changed extension-stamp
@@ -75,9 +87,12 @@ conditional-include:
       add-commit-metadata:
         test.stream: "${stream}"
 arch-include:
+  aarch64:
+    add-commit-metadata:
+      test.arch: "aarch64"
   x86_64:
     add-commit-metadata:
-      test.arch: "${basearch}"
+      test.arch: "x86_64"
 CFG
 printf 'arch: %s\n' "$(apk --print-arch)" >>variant.yaml
 "$client" compose tree variant.yaml repo variant
@@ -94,8 +109,8 @@ base.update({"branch":"controls","container":True,"edition":"2024","opt-usrlocal
     "readonly-executables":True,"repo-metadata":"inline","advisories-metadata":"detached","advisories-file":"feeds.json",
     "check-passwd":{"type":"data","entries":{"root":[0,0]}},"check-groups":{"type":"data","entries":{"root":0}},
     "custom":{"url":"https://example.org/alcard","description":"trial"},"unconfigured-state":"enroll this installation",
-    "mutate-os-release":"old","add-commit-metadata":{"test.numbers":[1,2],"test.bool":True},"platform-module":"alpine:3.24"})
-feeds=[dict(distroversion="v3.24",reponame=n,archs=[base["arch"]],packages=[]) for n in ["main","community"]]
+    "mutate-os-release":"old","add-commit-metadata":{"test.numbers":[1,2],"test.bool":True},"platform-module":"alpine:3.25"})
+feeds=[dict(distroversion="v3.25",reponame=n,archs=[base["arch"]],packages=[]) for n in ["main","community"]]
 feeds[0]["packages"].append({"pkg":{"name":"jq","secfixes":{"100.0-r0":["TEST-001"]}}})
 pathlib.Path("feeds.json").write_text(json.dumps(feeds))
 pathlib.Path("controls.json").write_text(json.dumps(base))
@@ -137,7 +152,7 @@ PY
 "$client" compose publish repo releases/test build seed
 expected=$(ostree rev-parse --repo=repo releases/test)
 # Release metadata and the installed version must agree before signing.
-ostree --repo=repo commit --tree=ref=base --branch=invalid-release --subject=invalid --add-metadata-string=version=3.24.4-r999
+ostree --repo=repo commit --tree=ref=base --branch=invalid-release --subject=invalid --add-metadata-string=version=3.25.1-r999
 if "$client" compose publish repo releases/test invalid-release seed; then exit 1; fi
 test "$expected" = "$(ostree --repo=repo rev-parse releases/test)"
 
@@ -155,17 +170,17 @@ printf '%%packages --exclude-weakdeps\njq\n-tcpdump\n%%end\n' > auto/packages.ks
 python3 - <<'PYTEST'
 import json,pathlib
 t={"include":"packages.ks","base":"base","ref":"auto","repositories":"/etc/apk/repositories","arch":json.loads(pathlib.Path("treefile.json").read_text())["arch"],
-   "automatic-version-prefix":"3.24.4-rc","edition":"2024","container":True}
+   "automatic-version-prefix":"3.25.1-rc","edition":"2024","container":True}
 pathlib.Path("auto/release.json").write_text(json.dumps(t))
 PYTEST
 "$client" compose tree auto/release.json repo first-auto
 tip=$(ostree --repo=repo rev-parse auto)
-ostree --repo=repo show --print-metadata-key=version auto | grep -q '3.24.4-rc1'
+ostree --repo=repo show --print-metadata-key=version auto | grep -q '3.25.1-rc1'
 "$client" compose tree auto/release.json repo repeat-auto --touch-if-changed same-inputs
 test ! -e same-inputs && test "$tip" = "$(ostree --repo=repo rev-parse auto)"
 echo 'echo changed > usr/lib/hook-result' >> auto/finalize.d/01-mark
 "$client" compose tree auto/release.json repo next-auto
-ostree --repo=repo show --print-metadata-key=version auto | grep -q '3.24.4-rc2'
+ostree --repo=repo show --print-metadata-key=version auto | grep -q '3.25.1-rc2'
 ostree --repo=repo cat auto /usr/lib/hook-result | grep -qx changed
 for variant in container-encapsulate build-chunked-oci; do
     image="oci:$work/$variant:alcard"
@@ -204,7 +219,7 @@ root=customized/rootfs
 touch "$root/.dockerenv"
 mkdir -p "$root/tmp"
 cp extension/pv-*.apk "$root/tmp/pv.apk"
-chroot "$root" /usr/bin/apk-ostree install --dry-run --disablerepo=main --enablerepo=main --releasever=3.24 --cache-only /tmp/pv.apk
+chroot "$root" /usr/bin/apk-ostree install --dry-run --disablerepo=main --enablerepo=main --releasever=3.25 --cache-only /tmp/pv.apk
 chroot "$root" /usr/bin/apk-ostree install --disablerepo='*' --cache-only /tmp/pv.apk
 chroot "$root" /usr/bin/pv --version
 rm "$root/.dockerenv" "$root/tmp/pv.apk"

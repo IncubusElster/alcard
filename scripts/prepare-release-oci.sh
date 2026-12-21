@@ -35,11 +35,19 @@ cold="$stage/cold"
 ostree --repo="$cold" init --mode=bare
 ostree --repo="$cold" remote add --no-gpg-verify --sign-verify="ed25519=file:$trust" alcard-rc file:///
 catalog="$stage/oci-digests.json"
-if [[ -f $prior/oci-digests.json ]]; then
-    cp "$prior/oci-digests.json" "$catalog"
-else
-    echo '{}' > "$catalog"
-fi
+# A stable build may have been prepared before the dev channel was
+# promoted. Merge later verified receipts for this board as well.
+python3 - "$prior/oci-digests.json" "$(dirname "$stage")/.published.json" >"$catalog" <<'PRIOR'
+import json, sys
+from pathlib import Path
+records = {}
+for path in map(Path, sys.argv[1:]):
+    if path.is_file():
+        for commit, digest in json.loads(path.read_text()).items():
+            if records.setdefault(commit, digest) != digest:
+                raise ValueError("conflicting publication receipts")
+json.dump(records, sys.stdout)
+PRIOR
 device=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["name"])' "$target")
 for tag in "${channels[@]}"; do
     ref="$base/channels/$tag/alcard-shell"
@@ -90,13 +98,6 @@ for tag, description in target["channels"].items():
         commit = subprocess.check_output(
             ["ostree", f"--repo={stage}/history", "rev-parse", ref], text=True).strip()
         channels[tag] = {"image": description["image"], "digest": tags[tag], "ref": ref, "commit": commit}
-catalog = stage / "oci-digests.json"
-digests = json.loads(catalog.read_bytes())
-for channel in channels.values():
-    digest = channel["digest"].removeprefix("sha256:")
-    if digests.setdefault(channel["commit"], digest) != digest:
-        raise ValueError("OCI digest for an existing channel commit changed")
-catalog.write_text(json.dumps(digests, indent=2) + "\n")
 assets = stage / "assets"
 release = {"version": version, "target": target["name"], "source_commit": revision,
            "oci_digest": tags[version], "channels": channels, "factory_image": image + ".img.zst",

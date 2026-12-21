@@ -46,6 +46,9 @@ pub struct Global {
 }
 
 impl Global {
+    pub fn selection(&self) -> Option<&str> {
+        self.stateroot.as_deref()
+    }
     pub fn parse(args: Vec<String>) -> Result<Self> {
         let mut g = Self {
             args: Vec::new(),
@@ -102,7 +105,7 @@ impl Global {
                     }
                 }
                 _ => match a.as_str() {
-                    "--peer" => (),
+                    "--peer" => return Err("--peer is unsupported".into()),
                     "--quiet" | "-q" => g.quiet = true,
                     "--version" => g.version = true,
                     "--help" | "-h" => g.help = true,

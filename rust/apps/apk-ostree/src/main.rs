@@ -25,6 +25,7 @@ mod system_update;
 mod target;
 mod transaction;
 mod treefile;
+mod var_seed;
 mod weak;
 
 use backend::Result;
@@ -265,7 +266,7 @@ fn main() -> ExitCode {
             system_update::finish()
         }
         "sync-boot-repos" if args.is_empty() && unsafe { libc::geteuid() } == 0 => {
-            repositories::sync_booted()
+            var_seed::initialize().and_then(|_| repositories::sync_booted())
         }
         "boot-config" => kargs::boot_config(args),
         "kargs" => kargs::run(args),

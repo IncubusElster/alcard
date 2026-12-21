@@ -65,7 +65,15 @@ pub fn stage_with_args(
         locked,
         kargs,
     };
-    repo(&["refs", "--force", "--create=apk-ostree/prepared", commit])?;
+    crate::system_update::invalidate()?;
+    let journal = dir.join("stage-intent.json");
+    crate::system_update::write_state(&journal, &pending)?;
+    repo(&[
+        "refs",
+        "--force",
+        &format!("--create={}", reference()),
+        commit,
+    ])?;
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     serde_json::to_writer(&mut tmp, &pending)?;
     tmp.flush()?;
@@ -74,6 +82,7 @@ pub fn stage_with_args(
     tmp.as_file().sync_all()?;
     tmp.persist(FILE)?;
     fs::File::open(dir)?.sync_all()?;
+    crate::system_update::remove_state(&journal)?;
     Ok(())
 }
 
@@ -93,7 +102,7 @@ pub fn finish(default: &Deployment, cancel: bool, shutdown: bool) -> Result<()> 
         if default.checksum != pending.previous || default.serial != pending.previous_serial {
             return Err("default deployment changed since preparation".into());
         }
-        if repo(&["rev-parse", "apk-ostree/prepared"])? != pending.commit {
+        if repo(&["rev-parse", &reference()])? != pending.commit {
             return Err("prepared deployment does not match its pinned commit".into());
         }
         if let Some(kargs) = pending.kargs {
@@ -107,8 +116,31 @@ pub fn finish(default: &Deployment, cancel: bool, shutdown: bool) -> Result<()> 
             publish(&pending.commit, &pending.version, &pending.source)?;
         }
     }
+    crate::system_update::invalidate()?;
     fs::remove_file(FILE)?;
     fs::File::open(Path::new(FILE).parent().unwrap())?.sync_all()?;
-    repo(&["refs", "--delete", "apk-ostree/prepared"])?;
+    reconcile()?;
     Ok(())
+}
+
+fn reference() -> String {
+    format!("apk-ostree/prepared-roots/{}", crate::cli::stateroot())
+}
+
+// The synced JSON is authoritative. A stage interrupted before its rename
+// leaves only a private pin, never a deployment to finalize on shutdown.
+pub fn reconcile() -> Result<()> {
+    let name = reference();
+    let current = repo(&["refs", "--list", &name])?.lines().any(|r| r == name);
+    if let Some(p) = load()? {
+        if !crate::transaction::checksum(&p.commit) {
+            return Err("invalid prepared checksum".into());
+        }
+        if !current || repo(&["rev-parse", &name])? != p.commit {
+            repo(&["refs", "--force", &format!("--create={name}"), &p.commit])?;
+        }
+    } else if current {
+        repo(&["refs", "--delete", &name])?;
+    }
+    crate::system_update::remove_state(Path::new("/var/lib/apk-ostree/stage-intent.json"))
 }

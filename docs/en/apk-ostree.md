@@ -6,9 +6,17 @@
 
 The reference is rpm-ostree v2026.3. Numbers refer to the five software stages in the [roadmap](roadmap.md). Each command row lists upstream long option names. Short forms share the same operation. Source coverage means a corresponding Alcard operation exists. Independent verification comes from the [boot fixtures](testing.md) and [compose fixture](../../tools/fixtures/ostree-compose.sh). Open entries still require implementation, a distribution-specific equivalent or acceptance.
 
+The CLI passes the selected stateroot through D-Bus. Mutations must match the running system. Use `--sysroot` with an explicit `--stateroot` for offline administration of multi-system disks. In JSON, `boot_default` is the global BLS choice while `default` and `rollback` describe the selected system. The CLI rejects `--peer` and unsupported repository switches for search. Text and JSON use the same APK query.
+
+`status --json` reports the live commit, source, mount and reset state under `live`. A nested mount below /usr prevents live installation. After a live update, `cleanup --pending` leaves its private checkout usable until `apply-live --reset` or reboot. A live failure after publication leaves the persistent deployment available. At boot the client seeds missing regular files and directories in /var from local packages. Removal and rollback preserve user state.
+
+APK comparisons include version, architecture and C: checksum. New compose locks also pin SHA-256 of changed archives. Regenerate legacy locks from trusted inputs. A single package cannot be requested, removed and replaced at once. Override reset clears both removal and replacement. File overwrite permission expires with the operation. Disabled repositories stay disabled when the Alpine series changes.
+
+Only a current-channel upgrade refreshes `available.json`. Malformed cached results are ignored with a diagnostic. `--download-only` seals an offline transaction after verification and resolution. The receipt binds the selected deployment, key, digest and package plan. Use the same inputs for `--cache-only`. Cleanup can discard compressed layers while retaining the verified OSTree ref and private APK cache. A malformed `automatic.json` stops automatic actions. The daemon retains the last valid idle policy.
+
 ## Command surface
 
-Common options include `--help` `--peer` `--quiet` `--stateroot` `--sysroot` `--version`. The client runs directly on the booted Alcard stateroot. D-Bus is available separately. The CLI supports quiet output and command help. With an offline physical sysroot, status, package inventory, boot configuration, history and rollback address that disk. Offline signed provisioning is available through deploy-from-self. Offline changes lock the target and run APK against its checkout and shared state in a separate mount namespace.
+Common options include `--help` `--quiet` `--stateroot` `--sysroot` `--version`. The client runs directly on the booted Alcard stateroot. D-Bus is available separately. The CLI supports quiet output and command help. With an offline physical sysroot, status, package inventory, boot configuration, history and rollback address that disk. Offline signed provisioning is available through deploy-from-self. Offline changes lock the target and run APK against its checkout and shared state in a separate mount namespace.
 
 | Stage | Upstream command | Options with a source implementation | Open options |
 | --- | --- | --- | --- |
@@ -28,7 +36,7 @@ Common options include `--help` `--peer` `--quiet` `--stateroot` `--sysroot` `--
 | 3 | `db list` | `--advisories` `--repo` | — |
 | 3 | `db diff` | `--advisories` `--base` `--changelogs` `--format` `--repo` | — |
 | 3 | `db version` | `--repo` | — |
-| 3 | `search` | `--all` `--allow-inactive` `--apply-live` `--assumeyes` `--cache-only` `--disablerepo` `--download-only` `--dry-run` `--enablerepo` `--force-replacefiles` `--idempotent` `--install` `--lock-finalization` `--reboot` `--releasever` `--unchanged-exit-77` `--uninstall` | — |
+| 3 | `search` | `--all` `--cache-only` `--json` | `--disablerepo` `--enablerepo` `--releasever` |
 | 3 | `refresh-md` | `--force` | — |
 | 3 | `status` | `--advisories` `--booted` `--json` `--jsonpath` `--pending-exit-77` `--verbose` | — |
 | 3 | `ex history` | `--all` `--json` `--limit` `--verbose` | — |
@@ -66,7 +74,7 @@ Use `boot-config [INDEX] --json` and `kargs --deploy-index=INDEX` with the curre
 
 ## Registry releases
 
-On a managed OCI channel, `system-update --releases` prints JSON with version, OSTree commit and SHA-256 digest for the head and available older images. The signed manifest provides the history. Legacy ancestors without a registry digest establish continuity only. Local `history` still lists boots. Both check commands verify the Cosign signature, target, architecture, branch, version and fast-forward history without fetching OS layers or contacting the OSTree remote. A check does not calculate an APK diff. Use `upgrade --preview` for that operation. Installation resolves the tag again, copies by the verified digest, verifies the embedded Ed25519 signature and branch binding, and checks the imported identity and parent. Local APK requests are reapplied before the boot entry is published. Recomposition may need configured APK repositories. Offline apply requires the downloaded base, unchanged keys and cached package inputs.
+On a managed OCI channel, `system-update --releases` prints JSON with version, OSTree commit and SHA-256 digest for the head and available older images. The signed manifest provides the history. Legacy ancestors without a registry digest establish continuity only. Local `history` still lists boots. Both check commands verify the Cosign signature, target, architecture, branch, version and fast-forward history without fetching OS layers or contacting the OSTree remote. Checks also resolve local package requests against the installed base. A changed OCI base gives a metadata-only result. Use `upgrade --preview` to resolve against the new inventory before `db diff available`. Installation resolves the tag again, copies by the verified digest, verifies the embedded Ed25519 signature and branch binding, and checks the imported identity and parent. Local APK requests are reapplied before the boot entry is published. Recomposition may need configured APK repositories. Offline apply requires the downloaded base, unchanged keys and cached package inputs.
 
 ```sh
 apk-ostree system-update --releases

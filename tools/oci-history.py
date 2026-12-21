@@ -18,6 +18,9 @@ def history(repo, ref, trust, digests):
     current = ostree("rev-parse", ref)
     entries = []
     while True:
+        # At a signed boundary the older manifest is the next page.
+        if len(entries) >= 64 and entries[-1]["digest"]:
+            break
         parent = re.search(r"^Parent:\s+([a-f0-9]{64})$", ostree("show", current), re.MULTILINE)
         if not parent:
             break

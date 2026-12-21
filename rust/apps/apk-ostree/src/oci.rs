@@ -124,7 +124,10 @@ fn import_at(
     cache: &Path,
     verified: Option<(&str, &[u8])>,
 ) -> Result<String> {
-    let reference = cache_ref(source)?;
+    let reference = match verified {
+        Some((digest, _)) => format!("apk-ostree/oci/{}/{digest}", crate::cli::stateroot()),
+        None => cache_ref(source)?,
+    };
     if cached {
         let rev = at(repo, &["rev-parse", &reference])?;
         source.verify_at(repo, key, &rev)?;
@@ -183,13 +186,18 @@ fn import_at(
         // refreshing the tag. Only a verified embedded commit becomes a boot target.
         let digest = reference.rsplit('/').next().ok_or("invalid cache ref")?;
         let dir = cache.join(digest);
+        if verified.is_some() {
+            registry::collect(cache, Some(digest))?;
+        }
         std::fs::create_dir_all(&dir)?;
         local = format!("oci:{}:release", dir.display());
         crate::events::phase("Downloading system content");
         let (digest, raw) = manifest.as_ref().ok_or("missing registry manifest")?;
-        let progress = crate::events::enabled()
-            .then(|| progress::Download::new(&dir, raw))
-            .flatten();
+        let progress = progress::Download::new(&dir, raw);
+        if let Some(download) = &progress {
+            progress::check_capacity(&dir, download.total)?;
+        }
+        let progress = progress.filter(|_| crate::events::enabled());
         let mut child = Command::new("/usr/bin/skopeo")
             .args([
                 "copy",

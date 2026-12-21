@@ -1,5 +1,5 @@
 {
-  "revision": "7a00dab71bfca981680188e9d8ac74bef072f30a",
+  "revision": "ab1c9902f9cd1eaf2e58fb9b0a19c876266768a8",
   "packages": {
     "alcairn-atomic-init": {
       "pkgver": "0.1.0",
@@ -69,13 +69,13 @@
     },
     "apk-ostree-oci": {
       "pkgver": "1.17.5",
-      "pkgrel": "2",
+      "pkgrel": "4",
       "depends": "skopeo ostree umoci cosign>=3",
       "makedepends": "cargo rust git pkgconf build-base ostree-dev glib-dev openssl-dev zstd-dev zlib-dev fuse3-dev util-linux-dev linux-headers clang-dev"
     },
     "apk-ostree": {
       "pkgver": "0.1.0",
-      "pkgrel": "27",
+      "pkgrel": "31",
       "depends": "ostree apk-tools openrc dbus dbus-daemon-launch-helper patch mkinitfs cpio bubblewrap coreutils util-linux curl",
       "makedepends": "cargo pkgconf ostree-dev glib-dev build-base"
     }

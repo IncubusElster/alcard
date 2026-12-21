@@ -521,8 +521,37 @@ fn install(
         }
         requests.push(format!("!{name}"));
     }
+    let private_cache = tempfile::tempdir_in(work.path())?;
+    let apk_cache = opts
+        .cache
+        .as_deref()
+        .unwrap_or_else(|| private_cache.path());
     let mut add = Command::new("/sbin/apk");
     opts.apk(&mut add)?;
+    if opts.cache.is_none() {
+        add.arg("--cache-dir")
+            .arg(apk_cache.canonicalize()?)
+            .arg("--cache-packages");
+    }
+    // APK simulation reads only cached indexes. A new isolated compose
+    // cache is empty even when the host has already run apk update.
+    if !opts.offline && (!t.recommends || opts.preview) && !requests.is_empty() {
+        let mut update = Command::new("/sbin/apk");
+        opts.apk(&mut update)?;
+        if !update
+            .arg("--root")
+            .arg(&tree)
+            .args(["--arch", &t.arch, "--repositories-file"])
+            .arg(&repos)
+            .arg("--cache-dir")
+            .arg(apk_cache.canonicalize()?)
+            .arg("update")
+            .status()?
+            .success()
+        {
+            return Err("failed to refresh compose APK indexes".into());
+        }
+    }
     if !t.packages_local_fileoverride.is_empty() {
         add.arg("--force-overwrite");
     }
@@ -539,8 +568,16 @@ fn install(
     }
     add.arg("--");
     add.args(&requests);
-    if let Some(lock) = &t.lock {
-        let pins: BTreeMap<String, String> = serde_json::from_reader(fs::File::open(lock)?)?;
+    let locked = t
+        .lock
+        .as_ref()
+        .map(|file| -> Result<PackageLock> { Ok(serde_json::from_reader(fs::File::open(file)?)?) })
+        .transpose()?;
+    if let Some(lock) = &locked {
+        if lock.base != base {
+            return Err("lockfile base changed".into());
+        }
+        let pins = &lock.packages;
         // Use a temporary world to constrain dependencies without marking every
         // locked dependency explicitly requested in the resulting system.
         let world = tree.join("etc/apk/world");
@@ -554,12 +591,15 @@ fn install(
             }
         }
         requested.push('\n');
-        add.args(pins.iter().map(|(name, v)| format!("{name}={v}")));
+        add.args(
+            pins.iter()
+                .map(|(name, v)| format!("{name}={}", crate::db::version_of(v))),
+        );
         crate::weak::run(&mut add, &tree, t.recommends, opts.preview)?;
         if opts.preview {
             return Ok(());
         }
-        if inventory(&tree)? != pins {
+        if &inventory(&tree)? != pins {
             return Err("installed package set differs from lockfile".into());
         }
         let world: std::collections::BTreeSet<_> =
@@ -577,10 +617,46 @@ fn install(
     if opts.preview {
         return Ok(());
     }
+    let packages = inventory(&tree)?;
+    let mut archives = BTreeMap::new();
+    for (name, id) in &packages {
+        if before.get(name) == Some(id) {
+            continue;
+        }
+        let prefix = format!("{name}-{}.", crate::db::version_of(id));
+        let mut candidates = Vec::new();
+        for entry in fs::read_dir(apk_cache)? {
+            let entry = entry?;
+            let filename = entry.file_name();
+            let filename = filename.to_string_lossy();
+            if filename.starts_with(&prefix) && filename.ends_with(".apk") {
+                candidates.push(entry.path());
+            }
+        }
+        for spec in requests.iter().filter(|v| v.ends_with(".apk")) {
+            if crate::layer::local_name(Path::new(spec))? == *name {
+                candidates = vec![spec.into()];
+                break;
+            }
+        }
+        let [file] = candidates.as_slice() else {
+            return Err(format!("expected one cached artifact for {name}").into());
+        };
+        archives.insert(name.clone(), crate::db::artifact_digest(file)?);
+    }
+    let result = PackageLock {
+        base: base.clone(),
+        packages,
+        archives,
+    };
+    if locked.is_some_and(|lock| lock != result) {
+        return Err("APK artifact digest differs from lockfile".into());
+    }
     fs::write(
         work.path().join("packages.lock.json"),
-        serde_json::to_vec_pretty(&inventory(&tree)?)?,
+        serde_json::to_vec_pretty(&result)?,
     )?;
+    drop(private_cache);
     if let Some(dest) = &opts.write_lock {
         fs::copy(work.path().join("packages.lock.json"), dest)?;
     }
@@ -635,6 +711,14 @@ fn install(
     )?;
     fs::rename(work.path(), dest)?;
     Ok(())
+}
+
+#[derive(serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct PackageLock {
+    base: String,
+    packages: BTreeMap<String, String>,
+    archives: BTreeMap<String, String>,
 }
 
 fn inventory(tree: &Path) -> Result<BTreeMap<String, String>> {
@@ -828,9 +912,9 @@ fn commit(work: &Path, opts: &Options) -> Result<String> {
     {
         return Err("run compose postprocess before commit".into());
     }
-    let pins: BTreeMap<String, String> =
+    let pins: PackageLock =
         serde_json::from_reader(fs::File::open(work.join("packages.lock.json"))?)?;
-    if pins != inventory(&tree)? {
+    if pins.base != b.base || pins.packages != inventory(&tree)? {
         return Err("package inventory changed after compose install".into());
     }
     let repo = repository(opts.repo.as_deref().map(Path::new).unwrap_or(&b.repository))?;

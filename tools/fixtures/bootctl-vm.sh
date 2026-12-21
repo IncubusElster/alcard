@@ -7,7 +7,10 @@ test -f /run/ostree-booted
 case " $(cat /proc/cmdline) " in
     *' bootprobe=stage '*)
         apk info --exists alcard-bootctl alcard-board-zero-v5
-        /usr/libexec/apk-ostree/platform-boot applicable
+        adapter=/usr/libexec/apk-ostree/platform-boot
+        "$adapter" applicable
+        test "$("$adapter" abi-version)" = 2
+        test "$("$adapter" transaction-status)" = "$(alcard-bootctl status --json)"
         alcard-bootctl status
         alcard-bootctl stage
         if alcard-bootctl confirm; then exit 1; fi
@@ -26,6 +29,9 @@ MOCK
         echo 0 >/run/test-flag
         mount --bind /run/test-mailbox "$mailbox"
         alcard-bootctl trial
+        test "$(cat /run/test-flag)" = 1
+        # A transaction must never disarm the operator's manual trial.
+        "$adapter" abort "$(printf '%064d' 0)"
         test "$(cat /run/test-flag)" = 1
         alcard-bootctl cancel
         test "$(cat /run/test-flag)" = 0

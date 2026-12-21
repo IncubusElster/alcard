@@ -39,6 +39,18 @@ pub fn lock() -> Result<File> {
     guard
         .try_lock()
         .map_err(|e| format!("cannot acquire transaction lock: {e}"))?;
+    if !crate::cli::offline() {
+        let status = read_status()?;
+        if !status
+            .deployments
+            .iter()
+            .any(|d| d.booted && d.stateroot == crate::cli::stateroot())
+        {
+            return Err("refusing mutation outside the running stateroot".into());
+        }
+    }
+    crate::system_update::recover()?;
+    crate::prepared::reconcile()?;
     Ok(guard)
 }
 
@@ -571,12 +583,6 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         return Ok(());
     }
     let _lock = lock()?;
-    // Resolve a required adapter before publishing a new default deployment.
-    let boot_adapter = if system && !mode.check && !releases {
-        crate::system_update::begin()?
-    } else {
-        None
-    };
     let status = read_status()?;
     let default = status
         .deployments
@@ -596,6 +602,9 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         .ok_or("missing deployment")?;
     if default.stateroot != crate::cli::stateroot() || booted.stateroot != crate::cli::stateroot() {
         return Err("expected the Alcard stateroot".into());
+    }
+    if command == "cancel" {
+        crate::system_update::invalidate()?;
     }
     if command == "cancel" || command == "finalize-deployment" {
         let expected: Vec<_> = args.iter().copied().filter(|a| checksum(a)).collect();
@@ -774,14 +783,21 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
     if releases && registry.is_none() {
         return Err("release listing requires a managed OCI channel".into());
     }
+    let mut downloaded = None;
     let target = if command == "deploy" && mode.cliwrap.is_some() && revision.is_none() {
         requests.base().to_owned()
     } else if let Some(device) = registry {
         if mode.detached {
             return Err("cannot detach from an OCI channel".into());
         }
-        let manifest =
-            crate::oci::registry::Manifest::resolve(device, &source, revision, mode.cached)?;
+        let manifest = crate::oci::registry::Manifest::resolve(
+            device,
+            &source,
+            revision,
+            mode.cached,
+            upgrading.then_some(requests.base()),
+            releases,
+        )?;
         if releases {
             return manifest.print_releases();
         }
@@ -798,18 +814,25 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
                 return Err("use --preview to resolve package changes against OCI".into());
             }
             let release = manifest.release;
-            crate::automation::record_update(&crate::automation::Update {
-                previous: default.checksum.clone(),
-                source: if upgrading {
-                    old_origin.clone()
-                } else {
-                    refspec.into()
-                },
-                checksum: release.commit.clone(),
-                version: release.version.clone(),
-                packages: crate::db::Diff::new(),
-            })?;
-            if release.commit == requests.base() && refspec == old_origin {
+            let same = release.commit == requests.base();
+            let plan = if !requests.empty() {
+                // For a new base the local plan is informative only. Exact
+                // reconciliation needs the new vendor database during preview.
+                requests.plan(requests.base(), &default.checksum, false, false)?
+            } else {
+                crate::db::Diff::new()
+            };
+            if upgrading && channel.is_none() {
+                crate::automation::record_update(&crate::automation::Update {
+                    previous: default.checksum.clone(),
+                    source: old_origin.clone(),
+                    checksum: release.commit.clone(),
+                    version: release.version.clone(),
+                    state: if same { "planned" } else { "metadata-only" }.into(),
+                    packages: plan.clone(),
+                })?;
+            }
+            if same && refspec == old_origin && plan.is_empty() {
                 println!("Already default: {} {}", release.version, release.commit);
                 if mode.unchanged_exit || upgrading {
                     return Err(Unchanged.into());
@@ -820,7 +843,9 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
             return Ok(());
         }
         manifest.import(&source, device, mode.cached)?;
-        manifest.release.commit
+        let commit = manifest.release.commit.clone();
+        downloaded = Some(manifest);
+        commit
     } else {
         resolve(&source, refspec, revision, &mode)?
     };
@@ -860,7 +885,8 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
     }
     let changed = target != requests.base() || refspec != old_origin || updated != requests;
     let layered = !updated.empty();
-    let inspect = mode.preview
+    let inspect = (mode.cached && registry.is_some())
+        || mode.preview
         || mode.download
         || (layered && (!changed || matches!(command, "upgrade" | "update")));
     if inspect && layered && !mode.cached && mode.preview {
@@ -873,21 +899,47 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
             }
         }
     }
+    if mode.download && downloaded.is_some() && layered {
+        crate::oci::registry::Manifest::isolate_packages()?;
+    }
     let plan = if inspect && (layered || !mode.check) {
         updated.plan(&target, &default.checksum, mode.cached, mode.download)?
     } else {
         crate::db::Diff::new()
     };
-    if mode.check {
+    if let Some(manifest) = downloaded.as_ref().filter(|_| mode.download || mode.cached) {
+        manifest.seal(
+            &source,
+            revision,
+            (
+                &default.identity(),
+                &updated,
+                &plan,
+                crate::automation::config()?.recommends,
+            ),
+            &updated,
+            mode.cached,
+        )?;
+    }
+    if (mode.preview || mode.download)
+        && upgrading
+        && channel.is_none()
+        && mode.install.is_empty()
+        && mode.uninstall.is_empty()
+    {
         crate::automation::record_update(&crate::automation::Update {
             previous: default.checksum.clone(),
-            source: if matches!(command, "upgrade" | "update") {
-                old_origin.clone()
-            } else {
-                refspec.into()
-            },
+            source: old_origin.clone(),
             checksum: target.clone(),
             version: release.clone(),
+            state: if mode.download {
+                "downloaded"
+            } else if mode.check && !layered {
+                "metadata-only"
+            } else {
+                "planned"
+            }
+            .into(),
             packages: plan.clone(),
         })?;
     }
@@ -900,7 +952,16 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
             return Err(Unchanged.into());
         }
         if system && !mode.preview {
-            crate::system_update::complete(boot_adapter, &default.checksum, mode.reboot)?;
+            crate::system_update::apply(
+                default,
+                &default.checksum,
+                requests.base(),
+                refspec,
+                || Ok(()),
+            )?;
+            if mode.reboot {
+                reboot()?;
+            }
         }
         return Ok(());
     }
@@ -920,16 +981,20 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         crate::prepared::stage(&commit, &release, refspec, default, mode.locked)?;
         println!("Prepared {release} {commit}");
     } else {
-        publish(&commit, &release, refspec)?;
+        if system {
+            crate::system_update::apply(default, &commit, &target, refspec, || {
+                publish(&commit, &release, refspec)
+            })?;
+        } else {
+            publish(&commit, &release, refspec)?;
+        }
         println!("Next boot: {release} {commit}");
     }
     if command == "rebase" && refspec != old_origin {
         crate::cleanup::retire_origin(&old_origin, mode.keep_origin)?;
     }
     record_label(refspec, &mode)?;
-    if system {
-        crate::system_update::complete(boot_adapter, &commit, mode.reboot)?;
-    } else if mode.reboot {
+    if mode.reboot {
         reboot()?;
     }
     Ok(())

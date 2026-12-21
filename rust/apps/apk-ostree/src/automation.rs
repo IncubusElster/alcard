@@ -197,6 +197,8 @@ pub fn automatic() -> Result<()> {
 
 #[derive(Serialize, Deserialize)]
 pub struct Update {
+    #[serde(default)]
+    pub state: String,
     pub previous: String,
     pub source: String,
     pub checksum: String,
@@ -227,6 +229,9 @@ pub fn available(default: &crate::deployment::Deployment) -> Result<Option<Updat
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
         };
+    if !transaction::checksum(&update.checksum) || !transaction::component(&update.version) {
+        return Err("invalid cached update identity".into());
+    }
     Ok((update.previous == default.checksum
         && update.source == origin(default)?
         && (!update.packages.is_empty()

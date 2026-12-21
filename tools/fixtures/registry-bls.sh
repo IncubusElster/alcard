@@ -44,8 +44,9 @@ install -Dm644 cosign.pub client/usr/lib/apk-ostree/cosign.pub
 python3 "$root/tools/atomic-factory-key.py" secret client/etc/apk-ostree/keys/vendor.pub
 key=$work/client/etc/apk-ostree/keys/vendor.pub
 branch=releases/v5/channels/dev/alcard-shell
+arch=$(apk --print-arch)
 cat >client/usr/lib/apk-ostree/target.json <<JSON
-{"name":"test","architecture":"aarch64","os_id":"test","board":"test","desktop":"shell",
+{"name":"test","architecture":"$arch","os_id":"test","board":"test","desktop":"shell",
 "stateroot":"test","boot":"bls","platform_boot_required":false,"recovery":"none",
 "remote":"vendor","key":"/etc/apk-ostree/keys/vendor.pub","factory_ref":"releases/v5/alcard-shell",
 "history_url":"https://127.0.0.1:1/unreachable","apk_url":"https://127.0.0.1:1/unreachable",
@@ -61,7 +62,7 @@ mount --bind client/sysroot/ostree/deploy/test/var client/var
 mkdir -p tree/usr/{lib/modules/1,lib/apk/db,etc/apk}
 install -Dm644 cosign.pub tree/usr/lib/apk-ostree/cosign.pub
 install -Dm644 "$key" tree/usr/etc/apk-ostree/keys/vendor.pub
-echo aarch64 > tree/usr/etc/apk/arch
+echo "$arch" > tree/usr/etc/apk/arch
 echo kernel > tree/usr/lib/modules/1/vmlinuz
 echo initrd > tree/usr/lib/modules/1/initramfs.img
 if [[ -n ${TEST_APK_DIR:-} ]]; then
@@ -77,7 +78,7 @@ if [[ -n ${TEST_APK_DIR:-} ]]; then
     cp -a /etc/apk/keys tree/usr/etc/apk/
     rm -rf tree/etc tree/dev
 else
-    printf 'P:test\nV:1\n' > tree/usr/lib/apk/db/installed
+    printf 'P:test\nV:1\nA:%s\nC:Q1abc\n' "$arch" > tree/usr/lib/apk/db/installed
 fi
 
 # Under qemu-user the namespace owner must run natively. The client, APK
@@ -119,6 +120,7 @@ publish_image() {
     # only has this fixture's descriptor, keys and loopback destination.
     local bundle="$work/publisher/.alcard-local/releases/v5/$version"
     mkdir -p "$bundle/assets" publisher/.alcard-local/work
+    install -Dm755 "$root/tools/oci-guard.py" publisher/tools/oci-guard.py
     install -Dm755 "$root/scripts/publish-release-oci.sh" publisher/scripts/publish-release-oci.sh
     install -Dm644 client/usr/lib/apk-ostree/target.json publisher/board/cardputer-zero/targets/alcairn-alcard-v5.json
     install -Dm644 "$key" publisher/packaging/apk/alcard-keys/alcard-rc.pub
@@ -144,7 +146,7 @@ for n in 1 2; do
         "${admin[@]}" deploy --os=test --origin-file="$work/origin" --karg=quiet "$commit"
         run_client boot-config --json | grep -q quiet
         test ! -f client/sysroot/boot/loader/uEnv.txt
-        if [[ -n ${TEST_APK_DIR:-} ]]; then
+        if [[ -n ${TEST_APK_DIR:-} && -z ${TEST_OLD_APK_DIR:-} ]]; then
             run_client install /test.apk
             run_client status --json >first.json
             first=$(python3 -c 'import json; d=json.load(open("first.json"))["deployments"][0]; assert d["local-packages"]==["oniguruma"];print(d["checksum"])')
@@ -153,7 +155,7 @@ for n in 1 2; do
     fi
     history=$(python3 "$root/tools/oci-history.py" repo "$branch" "$key" digests.json)
     "$client" compose container-encapsulate repo "$commit" "oci:$work/layout:$n" \
-        --label org.alcairn.target=test --label org.alcairn.architecture=aarch64 \
+        --label org.alcairn.target=test --label org.alcairn.architecture="$arch" \
         --label "org.alcairn.branch=$branch" --label "org.alcairn.history=$history" \
         --label "org.opencontainers.image.version=$version"
     push_image "$n" "$n"
@@ -163,6 +165,38 @@ for n in 1 2; do
         grep -q 'Cosign verification failed' error.log
     fi
     publish_image
+    if [[ $n == 1 && -n ${TEST_OLD_APK_DIR:-} ]]; then
+        # Change only the APK index. Keep the signed OCI manifest fixed.
+        mkdir -p "packages/$arch"
+        cp "$TEST_APK_DIR"/musl-[0-9]*.apk "$TEST_OLD_APK_DIR"/oniguruma-*.apk "$TEST_APK_DIR"/oniguruma-*.apk "packages/$arch/"
+        cp "$TEST_OLD_APK_DIR/APKINDEX.tar.gz" "packages/$arch/"
+        touch -t 202001010000 "packages/$arch/APKINDEX.tar.gz"
+        python3 -m http.server 18137 --bind 127.0.0.1 --directory packages >http.log 2>&1 & http=$!
+        trap 'kill "$server" "$http" 2>/dev/null || :' EXIT
+        echo http://127.0.0.1:18137 >client/etc/apk/repositories
+        sleep 1
+        run_client install oniguruma
+        run_client upgrade --check && exit 1
+        test "$?" = 77
+        cp "$TEST_APK_DIR/APKINDEX.tar.gz" "packages/$arch/"
+        start=$(wc -l < registry.log)
+        run_client upgrade --check
+        run_client db diff available --json >available.json
+        python3 -c 'import json; a,b=json.load(open("available.json"))["oniguruma"]; assert a!=b and len(a.split())==len(b.split())==3'
+        skopeo inspect --raw "oci:$work/layout:1" >manifest.json
+        tail -n "+$((start+1))" registry.log >check.log
+        python3 -c 'import json; assert all(x["digest"] not in open("check.log").read() for x in json.load(open("manifest.json"))["layers"])'
+        run_client upgrade --download-only
+        kill "$http" "$server"
+        wait "$http" "$server" || true
+        trap - EXIT
+        run_client cleanup --repomd
+        run_client upgrade --cache-only
+        run_client db list default --json >applied.json
+        python3 -c 'import json; assert json.load(open("applied.json"))["oniguruma"] == json.load(open("available.json"))["oniguruma"][1]'
+        echo 'Verified APK-only update on a fixed OCI head, exact offline plan and no OS layer transfer during check'
+        exit 0
+    fi
     printf '{"%s":"%s"}\n' "$commit" "$(cut -d: -f2 digest)" >digests.json
 done
 sed -i 's/"name":"test"/"name":"another-board"/' client/usr/lib/apk-ostree/target.json
@@ -178,7 +212,60 @@ tail -n "+$((start+1))" registry.log >check.log
 python3 -c 'import json; assert all(x["digest"] not in open("check.log").read() for x in json.load(open("manifest.json"))["layers"])'
 # Resolve the previous release by version through the signed digest list.
 run_client deploy 3.25.1-rc1 --download-only
+cp client/var/lib/apk-ostree/available.json before-check
+run_client deploy 3.25.1-rc1 --check
+cmp before-check client/var/lib/apk-ostree/available.json
+if run_client db diff available >error.log 2>&1; then exit 1; fi
+grep -q -- '--preview' error.log
+# A failed adapter must leave the previous checkout selected.
+sed -i 's/"platform_boot_required":false/"platform_boot_required":true/' client/usr/lib/apk-ostree/target.json
+cat >client/usr/libexec/apk-ostree/platform-boot <<'MOCK'
+#!/bin/sh
+case $1 in
+applicable) exit 0 ;;
+abi-version) echo 2 ;;
+transaction-status) echo '{}' ;;
+prepare) echo "$3" >/run/test-trial; exit 1 ;;
+abort) test "$(cat /run/test-trial)" = "$2" && rm /run/test-trial ;;
+*) exit 2 ;;
+esac
+MOCK
+chmod +x client/usr/libexec/apk-ostree/platform-boot
+if run_client system-update >error.log 2>&1; then exit 1; fi
+grep -q 'platform boot preparation failed' error.log
+test ! -e client/run/test-trial
+test ! -e client/var/lib/apk-ostree/system-update.json
+# Simulate a process dying after intent sync and before the BLS swap.
+run_client status --json > before-interrupt.json
+python3 - "$commit" <<'PYTHON'
+import json, sys
+from pathlib import Path
+state = json.load(open("before-interrupt.json"))
+journal = dict(previous=state["boot_default"], commit=sys.argv[1], platform=True, prepared=None)
+Path("client/var/lib/apk-ostree/system-update.json").write_text(json.dumps(journal))
+PYTHON
+echo "$commit" > client/run/test-trial
+"${local_repo[@]}" refs --create=apk-ostree/prepared-roots/test "$commit"
+run_client cancel
+test ! -e client/var/lib/apk-ostree/system-update.json
+test ! -e client/run/test-trial
+test -z "$("${local_repo[@]}" refs --list apk-ostree/prepared-roots/test)"
+test "$("${admin[@]}" status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["deployments"][0]["checksum"])')" = "$first"
+sed -i 's/"platform_boot_required":true/"platform_boot_required":false/' client/usr/lib/apk-ostree/target.json
+echo 'Verified platform failure before BLS and preview isolation'
 run_client upgrade --download-only
+if run_client upgrade --download-only --install not-a-real-package-xyz >error.log 2>&1;then exit 1;fi
+echo '{' > client/var/lib/apk-ostree/available.json
+run_client status --json >check.json 2>diagnostic
+grep -q 'available.json' diagnostic
+# GC must keep the previous verified download and its private APK cache,
+# and drop a failed plan and a stale digest while preserving foreign pins.
+stale=$(printf '%064d' 9)
+mkdir "client/var/cache/apk-ostree/oci/$stale"
+"${local_repo[@]}" refs --create="apk-ostree/oci/other/$stale" "$commit"
+run_client cleanup --repomd
+test ! -d "client/var/cache/apk-ostree/oci/$stale"
+test "$("${local_repo[@]}" rev-parse "apk-ostree/oci/other/$stale")" = "$commit"
 kill "$server"
 wait "$server" || true
 trap - EXIT
@@ -200,7 +287,23 @@ if sys.argv[3]:
 else:
     assert a["checksum"] == sys.argv[1]
 PY
-run_client rollback
+# Simulate interruption after BLS publication, with a subsequently
+# changed platform trial. Recovery must restore the former boot target.
+sed -i 's/"platform_boot_required":false/"platform_boot_required":true/' client/usr/lib/apk-ostree/target.json
+python3 - <<'AFTER'
+import json
+from pathlib import Path
+prev = json.load(open("before-interrupt.json"))["boot_default"]
+target = json.load(open("status.json"))["boot_default"]
+Path("client/run/test-trial").write_text(target["checksum"])
+journal = dict(previous=prev, commit=target["checksum"], platform=True,
+               prepared=dict(deployment=prev, platform={"trial":"missing"}))
+Path("client/var/lib/apk-ostree/system-update.json").write_text(json.dumps(journal))
+AFTER
+run_client cancel
+test ! -e client/run/test-trial
+test ! -e client/var/lib/apk-ostree/system-update.json
+sed -i 's/"platform_boot_required":true/"platform_boot_required":false/' client/usr/lib/apk-ostree/target.json
 run_client boot-config --json | grep -q quiet
 test "$("${admin[@]}" status --json | python3 -c 'import json,sys;print(json.load(sys.stdin)["deployments"][0]["checksum"])')" == "$first"
 # The same deployment API must regenerate the Cardputer backend as well.
@@ -241,6 +344,8 @@ printf '[origin]\nrefspec=vendor:%s\n' "$branch" >card.origin
 "${admin[@]}" pin 0
 ln -s "deploy/alcard/deploy/$commit.0" client/sysroot/ostree/alcard-factory
 card() { run_client --stateroot=alcard "$@"; }
+run_client status --json >multi.json
+python3 -c 'import json; s=json.load(open("multi.json"));assert s["boot_default"]["stateroot"]=="alcard";assert [d["stateroot"] for d in s["deployments"] if d["default"]]==["test"]'
 card kargs --append=panic=7
 card status --json >card.json
 python3 - <<'PY'

@@ -74,7 +74,7 @@ case "$step" in
     apk-ostree upgrade --check
     report_writes check
     status | jq -e '.available.packages | (.jq[0] != .jq[1]) and (.oniguruma[0] != .oniguruma[1])'
-    apk-ostree upgrade --preview | grep "^jq $old_version -> "
+    apk-ostree upgrade --preview | grep "^jq $old_version .* -> "
     report_writes preview
     apk-ostree upgrade --download-only
     report_writes download

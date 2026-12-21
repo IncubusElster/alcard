@@ -28,3 +28,25 @@ fn distinguish_explicit_layers_from_already_satisfied_requests() {
         ["base=1", "local", "openssh", "ssh-client"]
     );
 }
+
+#[test]
+fn overrides_are_exclusive_and_permissions_do_not_persist() {
+    let mut r = Requests::default();
+    r.packages.insert("foo".into(), "foo".into());
+    r.removals.insert("foo".into());
+    assert!(r.validate().is_err());
+    r.removals.clear();
+    r.replacements.insert("foo".into(), "foo=1".into());
+    assert!(r.validate().is_err());
+    r.packages.clear();
+    assert!(r.validate().is_ok());
+    r.force_replacefiles = true;
+    let mut data = serde_json::to_value(&r).unwrap();
+    assert!(data.get("force_replacefiles").is_none());
+    data["force_replacefiles"] = true.into();
+    assert!(
+        !serde_json::from_value::<Requests>(data)
+            .unwrap()
+            .force_replacefiles
+    );
+}

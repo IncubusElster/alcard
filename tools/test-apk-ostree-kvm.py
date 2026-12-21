@@ -30,7 +30,11 @@ def atomic_root(work, binary, transport):
     shutil.copy2(binary, tree / "usr/bin/apk-ostree")
     helper = tree / "usr/libexec/apk-ostree/container"
     helper.parent.mkdir(parents=True)
-    shutil.copy2(transport, helper)
+    if transport:
+        shutil.copy2(transport, helper)
+    policy = tree / "usr/lib/apk-ostree/initramfs-init.patch"
+    policy.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src / "tools/fixtures/initramfs-init.patch", policy)
     recipes = src / "packaging/apk/apk-ostree"
     for service in ("apk-ostree-finalize", "apk-ostreed"):
         dest = tree / "etc/init.d" / service
@@ -49,7 +53,7 @@ def atomic_root(work, binary, transport):
     (tree / "etc/fstab").write_text("")
     init = work / "init"
     run("patch", "--fuzz=0", "-o", init, tree / "usr/share/mkinitfs/initramfs-init",
-        src / "rust/apps/apk-ostree/data/initramfs-init.patch")
+        src / "tools/fixtures/initramfs-init.patch")
     abi, = (tree / "usr/lib/modules").iterdir()
     run("mkinitfs", "-F", "base ext4 virtio ostree", "-P", tree / "etc/mkinitfs/features.d",
         "-i", init, "-b", tree, "-o", tree / "boot/initramfs-virt", abi.name)
@@ -80,7 +84,7 @@ def install_kernel(tree, package, work):
     init = work / "kernel-init"
     init.unlink(missing_ok=True)
     run("patch", "--fuzz=0", "-o", init, tree / "usr/share/mkinitfs/initramfs-init",
-        src / "rust/apps/apk-ostree/data/initramfs-init.patch")
+        src / "tools/fixtures/initramfs-init.patch")
     run("mkinitfs", "-F", "base ext4 virtio ostree", "-P", tree / "etc/mkinitfs/features.d",
         "-i", init, "-b", tree, "-o", tree / "boot/initramfs-virt", abi.name)
     (abi / "vmlinuz").unlink(missing_ok=True)
@@ -312,7 +316,147 @@ def test(binary, transport, output):
     offline_target(binary, root, repo, secret, keys / "trial.pub")
 
 
+def grub_test(binary, output):
+    """Execute the libostree-generated GRUB menu on each boot, including rollback."""
+    work = Path(tempfile.mkdtemp(prefix="grub-kvm-", dir=output))
+    print(f"Disposable guest and evidence: {work}", flush=True)
+    tree = atomic_root(work, binary, None)
+    (tree / "usr/local").mkdir(exist_ok=True)
+    shutil.copy2("/usr/libexec/apk-ostree/boot", tree / "usr/libexec/apk-ostree/boot")
+    activation = tree / "usr/share/dbus-1/system-services/org.alcard.ApkOstree1.service"
+    activation.parent.mkdir(exist_ok=True, parents=True)
+    shutil.copyfile(src / "packaging/apk/apk-ostree" / activation.name, activation)
+    vendor = tree / "usr/etc"
+    (vendor / "apk/repositories").write_text("")
+    key = work / "fixture.rsa"
+    run("openssl", "genrsa", "-out", key, "2048")
+    run("openssl", "rsa", "-in", key, "-pubout", "-out", vendor / "apk/keys/fixture.rsa.pub")
+    defaults = work / "seed/var/lib/guest"
+    defaults.mkdir(parents=True)
+    for version in ("1", "2"):
+        (defaults / "config").write_text(version)
+        (defaults / version).touch()
+        run("apk", "mkpkg", "--sign-key", key, "--files", work / "seed",
+            "-I", "name:guest-seed", "-I", f"version:{version}-r0", "-I", "arch:x86_64",
+            "-o", work / f"seed{version}.apk")
+    key.unlink()
+    (vendor / "alcard-boot-test").write_text("""#!/bin/sh
+set -eux
+trap 'sync; poweroff -f' EXIT
+n=$(cat /var/step || echo 0)
+apk-ostree status --json
+case "$n" in
+    0)
+        bus() { dbus-send --system --print-reply --dest=org.alcard.ApkOstree1 /org/alcard/ApkOstree1 "org.alcard.ApkOstree1.$1" "$2"; }
+        dbus-send --system --print-reply --dest=org.alcard.ApkOstree1 /org/alcard/ApkOstree1 org.alcard.ApkOstree1.Status
+        mkdir -p /etc/apk-ostree /var/lib/apk-ostree
+        echo '{' >/etc/apk-ostree/automatic.json
+        echo '{' >/var/lib/apk-ostree/available.json
+        sleep 2
+        dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.alcard.ApkOstree1 | grep 'boolean true'
+        if bus Start array:string:rollback,--stateroot=wrong; then exit 1; fi
+        if apk-ostree automatic; then exit 1; fi
+        rm /etc/apk-ostree/automatic.json
+        apk-ostree kargs --append=grub_test=1 ;;
+
+    1) grep -qw grub_test=1 /proc/cmdline; apk-ostree rollback ;;
+    2)
+        if grep -qw grub_test=1 /proc/cmdline; then exit 1; fi
+        before=$(apk-ostree status --jsonpath '$.boot_default.checksum')
+        mount --bind /usr/local /usr/local
+        if apk-ostree install -A /var/test.apk; then exit 1; fi
+        umount /usr/local
+        test "$before" = "$(apk-ostree status --jsonpath '$.boot_default.checksum')"
+        apk-ostree install -A /var/test.apk
+        apk-ostree status --json | grep '"mounted":true'
+        apk-ostree cleanup --pending
+        apk info --exists oniguruma
+        apk-ostree apply-live --reset
+        if apk info --exists oniguruma; then exit 1; fi
+        apk-ostree install --dry-run /var/seed1.apk | grep "guest-seed - -> 1-r0 x86_64 Q1"
+        apk-ostree install /var/seed1.apk
+        test ! -e /var/lib/guest/config ;;
+    3)
+        apk-ostree sync-boot-repos
+        test "$(cat /var/lib/guest/config)" = 1
+        echo mine >/var/lib/guest/config
+        apk-ostree install /var/seed2.apk ;;
+    4)
+        apk-ostree sync-boot-repos
+        test -f /var/lib/guest/2
+        test "$(cat /var/lib/guest/config)" = mine
+        apk-ostree uninstall guest-seed ;;
+    5)
+        apk-ostree sync-boot-repos
+        if apk info --exists guest-seed; then exit 1; fi
+        test "$(cat /var/lib/guest/config)" = mine
+        apk-ostree rollback ;;
+    6)
+        apk-ostree sync-boot-repos
+        apk info --exists guest-seed
+        test "$(cat /var/lib/guest/config)" = mine ;;
+
+    *) exit 1 ;;
+esac
+GRUB2_BOOT_DEVICE_ID=fixture GRUB2_PREPARE_ROOT_CACHE='set root=(hd0)' ostree admin instutil grub2-generate >/var/menu
+sed -E 's#^(linux|initrd)(16)? /ostree/#\\1 /boot/ostree/#' /var/menu >/var/grub.cfg
+echo $((n+1)) >/var/step
+echo "GRUB_TEST_OK $n"
+""")
+    root = work / "sysroot"
+    root.mkdir()
+    run("ostree", "admin", "init-fs", "--modern", root)
+    repo = f"--repo={root}/ostree/repo"
+    admin = ["ostree", "admin", f"--sysroot={root}"]
+    run(*admin, "os-init", "alcard")
+    run("ostree", repo, "config", "set", "sysroot.bootloader", "none")
+    run("ostree", repo, "config", "set", "sysroot.readonly", "true")
+    run("ostree", repo, "commit", "--tree=dir=" + str(tree), "-b", "test/os", "-s", "guest",
+        "--add-metadata-string=version=3.25.1-r1")
+    run(*admin, "deploy", "--os=alcard", "--karg=root=/dev/vda", "--karg=rootfstype=ext4",
+        "--karg=console=ttyS0", "--karg=panic=1", "test/os")
+    menu = run(*admin, "instutil", "grub2-generate", capture_output=True, text=True,
+               env={**os.environ, "GRUB2_BOOT_DEVICE_ID": "fixture",
+                    "GRUB2_PREPARE_ROOT_CACHE": "set root=(hd0)"}).stdout
+    import re
+    shared = root / "ostree/deploy/alcard/var"
+    run("apk", "fetch", "-o", shared, "oniguruma")
+    archive, = shared.glob("oniguruma-*.apk")
+    archive.rename(shared / "test.apk")
+    for seed in work.glob("seed*.apk"):
+        seed.rename(shared / seed.name)
+    (shared / "grub.cfg").write_text(re.sub(r"^(linux|initrd)(16)? /ostree/", r"\1 /boot/ostree/", menu, flags=re.M))
+    iso = work / "iso/boot/grub"
+    iso.mkdir(parents=True)
+    (iso / "grub.cfg").write_text("""serial --speed=115200
+terminal_input serial
+terminal_output serial
+function load_video { insmod all_video; }
+set timeout=0
+insmod ext2
+set root=(hd0)
+source /ostree/deploy/alcard/var/grub.cfg
+""")
+    run("grub-mkrescue", "-o", work / "grub.iso", work / "iso")
+    disk = work / "root.img"
+    run("truncate", "-s", "3G", disk)
+    run("mkfs.ext4", "-q", "-F", "-d", root, disk)
+    for n in range(7):
+        log = work / f"boot-{n}.log"
+        with log.open("w") as stream:
+            run("qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "2", "-m", "1024",
+                "-nographic", "-no-reboot", "-monitor", "none", "-net", "none",
+                "-drive", f"file={disk},format=raw,if=virtio", "-cdrom", work / "grub.iso",
+                "-boot", "d", stdout=stream, stderr=subprocess.STDOUT, timeout=150)
+        if f"GRUB_TEST_OK {n}" not in log.read_text(errors="replace").splitlines():
+            raise RuntimeError(f"GRUB boot failed, see {log}")
+        print(f"Verified GRUB boot {n}", flush=True)
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 4 or platform.machine() != "x86_64" or not Path("/dev/kvm").exists() or not Path("/run/.containerenv").exists():
         sys.exit("Run inside a disposable Alpine x86_64 Podman container with KVM: CLIENT OCI-HELPER WORK")
-    test(*(Path(arg).resolve(strict=True) for arg in sys.argv[1:]))
+    if sys.argv[2] == "--grub":
+        grub_test(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[3]).resolve(strict=True))
+    else:
+        test(*(Path(arg).resolve(strict=True) for arg in sys.argv[1:]))

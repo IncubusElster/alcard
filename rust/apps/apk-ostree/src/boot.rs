@@ -46,13 +46,16 @@ pub fn deploy(
     origin: &Path,
     args: &[String],
 ) -> Result<()> {
+    if root == Path::new("/") {
+        crate::system_update::invalidate()?;
+    }
     let output = helper()
         .arg("deploy")
         .arg(root)
         .args([os, commit])
         .arg(origin)
         .args(args)
-        .args(Platform::for_os(os).version_arg(version))
+        .args(Platform::at(root, os)?.version_arg(version))
         .output()?;
     if !output.status.success() {
         return Err(format!(
@@ -68,6 +71,7 @@ pub fn rollback(d: &Deployment) -> Result<()> {
     if d.stateroot != crate::cli::stateroot() {
         return Err("rollback would switch stateroot".into());
     }
+    crate::system_update::invalidate()?;
     invoke(sysroot(), d, "rollback")?;
     Ok(())
 }
@@ -104,12 +108,34 @@ pub enum Platform {
 }
 
 impl Platform {
-    pub fn for_os(os: &str) -> Self {
-        if os == "alcard" {
-            Self::Cardputer
+    pub fn at(root: &Path, os: &str) -> Result<Self> {
+        let target = if root == Path::new("/")
+            || (!crate::cli::offline() && root == Path::new("/sysroot"))
+        {
+            crate::target::Target::installed()?
+        } else if root.join("ostree/repo/config").exists() {
+            let default = crate::deployment::default_at(root)?;
+            crate::target::Target::at(&root.join(format!(
+                "ostree/deploy/{os}/deploy/{}.{}/usr/lib/apk-ostree/target.json",
+                default.checksum, default.serial
+            )))?
         } else {
-            Self::Bls
-        }
+            None
+        };
+        let card = if let Some(t) = target {
+            t.stateroot == os
+                && t.boot == "uboot"
+                && t.recovery == "fat-recovery"
+                && matches!(
+                    t.board.as_str(),
+                    "alcard-board-zero-v5" | "alcard-board-zero-v5-lite"
+                )
+        } else {
+            os == "alcard"
+                && (root.join("ostree/alcard-factory").is_symlink()
+                    || Path::new("/usr/bin/alcard-bootctl").exists())
+        };
+        Ok(if card { Self::Cardputer } else { Self::Bls })
     }
     pub fn version_arg(&self, version: &str) -> Option<String> {
         match self {

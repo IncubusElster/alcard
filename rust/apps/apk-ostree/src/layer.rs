@@ -27,7 +27,11 @@ pub struct Requests {
     no_recommends: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cliwrap: Option<bool>,
-    #[serde(default)]
+    #[serde(
+        default,
+        skip_serializing,
+        deserialize_with = "ignore_legacy_overwrite"
+    )]
     force_replacefiles: bool,
     packages: BTreeMap<String, String>,
     replacements: BTreeMap<String, String>,
@@ -75,7 +79,23 @@ fn providers<'a>(
     Ok(result)
 }
 
+fn ignore_legacy_overwrite<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<bool, D::Error> {
+    bool::deserialize(d).map(|_| false)
+}
+
 impl Requests {
+    fn validate(&self) -> Result<()> {
+        for name in self.packages.keys().chain(self.replacements.keys()) {
+            if self.removals.contains(name)
+                || (self.packages.contains_key(name) && self.replacements.contains_key(name))
+            {
+                return Err(format!("conflicting requests for {name}: reset the override or uninstall the layer first").into());
+            }
+        }
+        Ok(())
+    }
     pub fn load(deployment: &Deployment) -> Result<Self> {
         let path = PathBuf::from(format!(
             "{}/ostree/deploy/{}/deploy/{}.{}/{}",
@@ -213,7 +233,6 @@ impl Requests {
                         if !inventory.contains_key(&name) {
                             return Err(format!("no base package named {name}").into());
                         }
-                        self.removals.remove(&name);
                         self.replacements.insert(name, value);
                     } else {
                         if self.packages.get(&name) == Some(&value)
@@ -239,7 +258,6 @@ impl Requests {
                     }
                 }
                 "remove" if package_name(arg) && inventory.contains_key(arg) => {
-                    self.replacements.remove(arg);
                     self.removals.insert(arg.into());
                 }
                 "override-reset" if arg == "--all" => {
@@ -256,13 +274,8 @@ impl Requests {
                 _ => return Err(USAGE.into()),
             }
         }
-        if options.overwrite {
-            self.force_replacefiles = true;
-        }
-        if self.empty() {
-            self.force_replacefiles = false;
-        }
-        Ok(())
+        self.force_replacefiles = options.overwrite && !self.empty();
+        self.validate()
     }
 
     pub fn with_packages(
@@ -290,6 +303,7 @@ impl Requests {
     }
 
     pub fn resolve_packages(&self, base: &str, release: &str, cached: bool) -> Result<String> {
+        self.validate()?;
         let mut configured = self.clone();
         configured.no_recommends = !crate::automation::config()?.recommends;
         if !configured.empty() || configured.initramfs.active() || configured.cliwrap.is_some() {
@@ -344,7 +358,11 @@ impl Requests {
                 if !checksum(hash) {
                     return Err("invalid local APK checksum".into());
                 }
-                cmd.arg(Path::new(STORE).join(format!("{hash}.apk")));
+                let file = Path::new(STORE).join(format!("{hash}.apk"));
+                if crate::db::artifact_digest(&file)? != hash {
+                    return Err("cached APK digest mismatch".into());
+                }
+                cmd.arg(file);
             } else {
                 cmd.arg(value);
             }
@@ -371,7 +389,13 @@ impl Requests {
         manifest.base = base.to_owned();
         fs::write(
             work.path().join("request"),
-            serde_json::to_vec(&(manifest, release, cached))?,
+            serde_json::to_vec(&(
+                manifest,
+                release,
+                cached,
+                self.force_replacefiles,
+                crate::db::transaction_cache(),
+            ))?,
         )?;
         let status = Command::new("/usr/bin/bwrap")
             .args([
@@ -385,7 +409,13 @@ impl Requests {
                 "--cap-add",
                 "ALL",
             ])
-            .args(["--", "/usr/bin/apk-ostree", "compose-checkout"])
+            .args([
+                "--",
+                "/usr/bin/apk-ostree",
+                "--stateroot",
+                crate::cli::stateroot(),
+                "compose-checkout",
+            ])
             .arg(work.path())
             .status()?;
         if !status.success() {
@@ -472,6 +502,7 @@ impl Requests {
             let repos = crate::repositories::for_release(release, work)?;
             let mut add = self.add_command(&tree, cached, &repos)?;
             crate::weak::run(&mut add, &tree, !self.no_recommends, false)?;
+            crate::var_seed::capture(&upper, &tree)?;
         }
         if let Some(enabled) = self.cliwrap {
             crate::cli::wrapper_profile(&tree.join("etc"), enabled)?;
@@ -521,11 +552,21 @@ pub fn checkout_worker(path: &Path) -> Result<()> {
     if !meta.is_dir() || meta.uid() != 0 || meta.mode() & 0o077 != 0 {
         return Err("unsafe composition workspace".into());
     }
-    let (requests, release, cached): (Requests, String, bool) =
-        serde_json::from_slice(&fs::read(path.join("request"))?)?;
+    let (mut requests, release, cached, overwrite, cache): (
+        Requests,
+        String,
+        bool,
+        bool,
+        Option<String>,
+    ) = serde_json::from_slice(&fs::read(path.join("request"))?)?;
     if !checksum(&requests.base) || !crate::transaction::component(&release) {
         return Err("invalid package composition request".into());
     }
+    if let Some(ref path) = cache {
+        crate::db::select_cache(Path::new(path))?;
+    }
+    requests.force_replacefiles = overwrite;
+    requests.validate()?;
     let result = requests.compose_checkout(path, &release, cached)?;
     fs::write(path.join("result"), result)?;
     Ok(())
@@ -665,7 +706,10 @@ pub fn run(action: &str, args: &[String]) -> Result<()> {
         return Err(USAGE.into());
     }
     let query = boot_config && args.is_empty();
-    let guard = (!query).then(lock).transpose()?;
+    let _guard = (!query).then(lock).transpose()?;
+    if options.live {
+        crate::live::preflight()?;
+    }
     if !query && crate::automation::config()?.lock_layering {
         return Err("local package changes are disabled in /etc/apk-ostree/automatic.json".into());
     }
@@ -752,9 +796,13 @@ pub fn run(action: &str, args: &[String]) -> Result<()> {
     }
     publish(&commit, &release, &source)?;
     println!("Next boot: {release} {commit}");
-    drop(guard);
     if options.live {
-        crate::live::run(&[])?;
+        let selected = crate::deployment::default_at(crate::boot::sysroot())?;
+        if selected.checksum != commit {
+            return Err("deployment saved, live target changed".into());
+        }
+        crate::live::apply_locked(&[], Some(selected.identity()))
+            .map_err(|e| format!("deployment saved, live apply failed: {e}"))?;
     }
     if options.reboot {
         crate::transaction::reboot()?;

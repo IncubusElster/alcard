@@ -85,3 +85,18 @@ impl Download {
         complete.saturating_add(partial).min(self.total)
     }
 }
+
+pub(super) fn check_capacity(dir: &Path, required: u64) -> crate::backend::Result<()> {
+    use std::os::fd::AsRawFd;
+    let file = fs::File::open(dir)?;
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: the descriptor stays open and fstatvfs initializes stats on success.
+    if unsafe { libc::fstatvfs(file.as_raw_fd(), stats.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    let stats = unsafe { stats.assume_init() };
+    if stats.f_bavail.saturating_mul(stats.f_frsize) < required.saturating_add(32 * 1024 * 1024) {
+        return Err("insufficient space for OCI transfer and recovery reserve".into());
+    }
+    Ok(())
+}

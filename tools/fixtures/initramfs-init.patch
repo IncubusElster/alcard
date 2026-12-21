@@ -1,0 +1,46 @@
+--- initramfs-init
++++ initramfs-init
+@@ -859,6 +859,43 @@
+ 
+ 	eend $?
+ 
++	# Alpine has mounted the physical root. OSTree needs its own handoff
++	# here because the generic mount-move loop would move its submounts.
++	case " $(cat /proc/cmdline) " in
++	*" ostree="*)
++		ebegin "Preparing OSTree deployment"
++		if mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run &&
++		   /usr/lib/ostree/ostree-prepare-root "$sysroot"; then
++			# OpenRC does not run the systemd generator that exposes the
++			# shared ext4 boot directory starting with libostree 2026.4.
++			boot="$sysroot/sysroot/boot"
++			[ -L "$boot/loader" ] || { echo "Missing OSTree boot entries"; exit 1; }
++			if [ "$(stat -c '%d:%i' "$boot")" != "$(stat -c '%d:%i' "$sysroot/boot")" ]; then
++				mount -o bind "$boot" "$sysroot/boot" || exit 1
++				mount -o remount,bind,ro "$sysroot/boot" || exit 1
++			fi
++			state="$sysroot/var/lib/alcard-etc"
++			# Existing cards retain their shared overlay until an offline migration.
++			if { [ -e "$state" ] || [ -L "$state" ]; } && [ ! -f "$sysroot/etc/.alcairn-deployment-etc" ]; then
++				[ ! -L "$state" ] && [ -d "$state" ] &&
++					[ "$(stat -c '%u:%g:%a' "$state")" = 0:0:700 ] || exit 1
++				mkdir -p "$state/upper" "$state/work" || exit 1
++				# The upper root supplies the visible /etc permissions.
++				chmod 0755 "$state/upper" && modprobe overlay || exit 1
++				mount -t overlay -o "lowerdir=$sysroot/etc,upperdir=$state/upper,workdir=$state/work,index=off,metacopy=off,xino=off,redirect_dir=nofollow" \
++					overlay "$sysroot/etc" || { echo "Cannot mount persistent /etc"; exit 1; }
++			fi
++			for dir in dev sys run proc; do
++				mount -o move "/$dir" "$sysroot/$dir" || exit 1
++			done
++			exec switch_root $switch_root_opts "$sysroot" "$KOPT_init" $KOPT_init_args
++		fi
++		# Never fall through to the physical root after a failed selection.
++		eend 1
++		exit 1
++		;;
++	esac
++
+ 	if [ -r "$sysroot/etc/fstab" ] && [ "$KOPT_usrflags" != "disable" ]; then
+ 		while read -r dev mnt fs mntopts _chk; do
+ 			if [ "$mnt" = "/usr" ]; then

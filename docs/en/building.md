@@ -44,6 +44,8 @@ Release preparation requires an existing PEM public key at `.alcard-local/keys/c
 
 After reviewing the release, use the [publisher](../../scripts/publish-release-oci.sh) with Cosign 3, skopeo, OSTree and authenticated GHCR write access. It uses `.alcard-local/keys/cosign.key` or `ALCARD_COSIGN_KEY` and verifies the public key against the tree. The key-based signing configuration omits the public transparency log. This permits independent verification with GHCR and the provisioned key and provides no Rekor audit trail. Preserve signatures and versioned tags such as `dev-3.25.0-rc8`. The publisher verifies signatures by digest before advancing channel tags. Multiple channel moves are separate registry operations. Publishing the native OSTree archive remains independent.
 
+Only a verified publication adds installable digests to `oci-digests.json` and the profile’s `.published.json`. Preserve both along with version tags. The publisher checks the historical tags and their Cosign signatures before promotion. Retry the same bundle after a partial publication. A conflicting immutable tag or divergent channel head stops promotion. Serialize publishers across hosts because registry tag writes are separate operations. Signed history pages generally hold 64 ancestors. Each page continues through the last digest. Ancestors that predate registry publication carry no digest.
+
 ```sh
 bash scripts/publish-release-oci.sh v5 3.25.0-rc8
 ```

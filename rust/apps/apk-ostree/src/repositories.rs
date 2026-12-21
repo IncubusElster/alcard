@@ -98,6 +98,25 @@ pub fn run(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// apk-tools reads file repositories directly, without a cached APKINDEX.
+pub fn local_indexes(config: &str, arch: &str) -> impl Iterator<Item = std::path::PathBuf> {
+    config
+        .lines()
+        .filter_map(|line| {
+            let e = entry(line, 0)?;
+            if !e.enabled {
+                return None;
+            }
+            let mut fields = e.repository.split_whitespace();
+            let url = fields.find(|s| !s.starts_with('@'))?;
+            let path = Path::new(url.strip_prefix("file://").unwrap_or(url));
+            path.is_absolute()
+                .then(|| path.join(arch).join("APKINDEX.tar.gz"))
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
 /// Release-layer solvers run on the old host before the target deployment boots.
 pub fn for_release(release: &str, work: &Path) -> Result<std::path::PathBuf> {
     let original = fs::read_to_string(FILE)?;
@@ -122,7 +141,11 @@ fn managed_for_release(config: &str, release: &str) -> String {
     }
     let mut result = String::with_capacity(config.len());
     for line in config.split_inclusive('\n') {
-        let content = line.split('#').next().unwrap_or("").trim();
+        let Some(parsed) = entry(line, 0) else {
+            result.push_str(line);
+            continue;
+        };
+        let content = parsed.repository.split('#').next().unwrap_or("").trim();
         let url = content.split_whitespace().last().unwrap_or("");
         let replacement = [
             (

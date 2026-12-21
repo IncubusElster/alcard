@@ -115,3 +115,34 @@ fn pinned_factory_outside_the_menu_is_not_the_reserve() {
     assert!(status.reboot_required && status.deployments[1].rollback);
     assert!(status.deployments[2].factory_recovery && !status.deployments[2].rollback);
 }
+
+#[test]
+fn selected_default_is_not_global_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut input = inventory();
+    input.deployments[0].stateroot = "other".into();
+    let status = from_inventory(dir.path(), input).unwrap();
+    assert!(status.deployments[1].default);
+    assert!(!status.deployments[0].default);
+}
+
+#[test]
+fn reject_peer_and_search_override() {
+    assert!(crate::cli::Global::parse(vec!["--peer".into()]).is_err());
+    for option in ["--releasever=3.24", "--disablerepo=*", "--enablerepo=main"] {
+        assert!(crate::db::run("search", &[option.into(), "musl".into()])
+            .unwrap_err()
+            .to_string()
+            .contains("unsupported"));
+    }
+}
+
+#[test]
+fn apk_build_identity_matters() {
+    let db = |a: &str, c: &str| {
+        crate::db::parse_inventory(&format!("P:example\nV:1-r0\nA:{a}\nC:{c}\n")).unwrap()
+    };
+    let first = db("aarch64", "Q1a");
+    assert_ne!(first, db("aarch64", "Q1b"));
+    assert_ne!(first, db("x86_64", "Q1a"));
+}

@@ -11,6 +11,8 @@ bundle="$ROOT/.alcard-local/releases/$profile/$version"
 target="$ROOT/board/cardputer-zero/targets/alcairn-alcard-$profile.json"
 public=${ALCARD_COSIGN_PUBLIC_KEY:-$ROOT/.alcard-local/keys/cosign.pub}
 private=${ALCARD_COSIGN_KEY:-$ROOT/.alcard-local/keys/cosign.key}
+exec 9>"$ROOT/.alcard-local/work/publish-$profile.lock"
+flock -x 9
 test -s "$private"
 test -s "$public"
 work=$(mktemp -d "$ROOT/.alcard-local/work/publish.XXXXXXXX")
@@ -56,13 +58,52 @@ while read -r tag repository digest commit; do
     ostree --repo="$bundle/history" sign --verify --keys-file="$ROOT/packaging/apk/alcard-keys/alcard-rc.pub" "$commit"
     ostree --repo="$bundle/history" cat "$commit" /usr/lib/apk-ostree/cosign.pub | cmp - "$public"
     src="oci:$bundle/oci:$tag"
+    python3 "$ROOT/tools/oci-guard.py" "$src" "$repository" "$tag" "$version" "$digest" "$public"
     skopeo copy --preserve-digests --digestfile "$work/pushed" "$src" "docker://$repository:$tag-$version"
     [[ $(cat "$work/pushed") == "$digest" ]]
-    cosign sign -y --key "$private" --signing-config "$work/config.json" "$repository@$digest"
+    if [[ $tag == dev || $tag == stable ]]; then
+        skopeo copy --preserve-digests "$src" "docker://$repository:$version"
+    fi
+    if ! cosign verify --key "$public" --insecure-ignore-tlog "$repository@$digest" >"$work/verified" 2>&1; then
+        cosign sign -y --key "$private" --signing-config "$work/config.json" "$repository@$digest"
+    fi
     cosign verify --key "$public" --insecure-ignore-tlog "$repository@$digest" >/dev/null
 done < "$work/channels"
 while read -r tag repository digest commit; do
+    python3 "$ROOT/tools/oci-guard.py" "oci:$bundle/oci:$tag" "$repository" "$tag" "$version" "$digest" "$public" promote
     skopeo copy --preserve-digests "oci:$bundle/oci:$tag" "docker://$repository:$tag"
     actual=$(skopeo inspect --raw "docker://$repository:$tag" | sha256sum)
     [[ sha256:${actual%% *} == "$digest" ]]
 done < "$work/channels"
+
+# A local prepare never makes a digest installable. Record only the set
+# whose channel and immutable references have been verified remotely.
+python3 - "$bundle" "$work/channels" <<'CATALOG'
+import json, os, sys, tempfile
+from pathlib import Path
+path = Path(sys.argv[1]) / "oci-digests.json"
+published = path.parent.parent / ".published.json"
+catalog = json.loads(published.read_text()) if published.exists() else {}
+for line in Path(sys.argv[2]).read_text().splitlines():
+    _, _, digest, commit = line.split()
+    if catalog.setdefault(commit, digest[7:]) != digest[7:]:
+        raise ValueError("conflicting release record")
+def record(dest, data):
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False, mode="w") as tmp:
+        json.dump(data, tmp, indent=2)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+    os.replace(tmp.name, dest)
+    fd = os.open(dest.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+record(published, catalog)
+prior = json.loads(path.read_text()) if path.exists() else {}
+for commit, digest in catalog.items():
+    if prior.setdefault(commit, digest) != digest:
+        raise ValueError("conflicting publication receipts")
+record(path, prior)
+CATALOG

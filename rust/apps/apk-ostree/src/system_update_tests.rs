@@ -30,3 +30,31 @@ fn required_platform_accepts_only_a_matching_abi() {
         assert_eq!(select(&helper, Some(true)).is_ok(), version == 2);
     }
 }
+
+#[test]
+fn readiness_binds_serial_root_and_trial_state() {
+    use super::*;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ready");
+    let ready = Ready {
+        deployment: Identity {
+            stateroot: "primary".into(),
+            checksum: "a".repeat(64),
+            serial: 0,
+        },
+        platform: Some(serde_json::json!({"trial":"A"})),
+    };
+    write_state(&path, &ready).unwrap();
+    let mut read: Ready = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(ready, read);
+    read.deployment.serial = 1;
+    assert_ne!(ready, read);
+    read.deployment.serial = 0;
+    read.deployment.stateroot = "other".into();
+    assert_ne!(ready, read);
+    read.deployment.stateroot = "primary".into();
+    read.platform = None;
+    assert_ne!(ready, read);
+    remove_state(&path).unwrap();
+    remove_state(&path).unwrap();
+}

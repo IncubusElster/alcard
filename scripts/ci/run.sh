@@ -225,6 +225,7 @@ if [[ $mode == hello ]]; then
     current_stage=complete
     exit 0
 fi
+stage 00-oci-publication-policy 60 python3 -B scripts/ci/test-oci-history.py
 stage 01-native-source-apk-runtime 1800 \
     docker run --rm --init --name "$CONTAINER" \
     -e "ALCAIRN_GIT_BASE=${ALCAIRN_GIT_BASE:-$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER}" \
@@ -236,6 +237,11 @@ stage 01-native-source-apk-runtime 1800 \
     --mount "type=bind,src=$OUT/power-supply,dst=/sys/class/power_supply,readonly" \
     --mount "type=bind,src=$OUT/backlight,dst=/sys/class/backlight,readonly" \
     alpine:3.25 sh /work/scripts/ci/container.sh run
+stage 01b-atomic-client 600 \
+    docker run --rm --init --name "$CONTAINER" -e ALCARD_CI_CONTAINER=1 \
+    --mount "type=bind,src=$ROOT,dst=/work,readonly" \
+    --mount "type=bind,src=$CACHE,dst=/alcard-cache" \
+    alpine:3.25 sh /work/scripts/ci/atomic-client.sh
 stage 02-stage-same-signed-apks 30 python3 - "$ROOT" "$PACKAGES" "$INPUT" <<'PY_STAGE'
 from pathlib import Path
 import shutil

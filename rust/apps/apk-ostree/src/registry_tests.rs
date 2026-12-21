@@ -74,3 +74,31 @@ fn pinning_preserves_port_and_discards_mutable_tag() {
         format!("docker://host:5000/os/release@sha256:{d}")
     );
 }
+
+#[test]
+fn signed_page_boundary_is_exact_and_acyclic() {
+    let mut raw = image();
+    let mut page = image();
+    page["annotations"]["org.alcairn.history"] =
+        json!([{"version":"3.25.1-rc1","commit":"d".repeat(64)}])
+            .to_string()
+            .into();
+    raw["annotations"]["org.opencontainers.image.version"] = "3.25.1-rc11".into();
+    raw["annotations"]["ostree.commit"] = "e".repeat(64).into();
+    raw["annotations"]["org.alcairn.history"] =
+        json!([{"version":"3.25.1-rc10","commit":"a".repeat(64),"digest":"0".repeat(64)}])
+            .to_string()
+            .into();
+    let mut head = parse(raw).unwrap();
+    head.extend(parse(page.clone()).unwrap()).unwrap();
+    assert!(head
+        .check_upgrade(&"d".repeat(64), "3.25.1-rc1", true)
+        .is_ok());
+    assert!(head.extend(parse(page).unwrap()).is_err());
+}
+
+#[test]
+fn transfer_reserves_space_before_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(super::super::progress::check_capacity(dir.path(), u64::MAX).is_err());
+}

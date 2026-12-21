@@ -5,29 +5,218 @@ use std::{path::Path, process::Command};
 const ADAPTER: &str = "/usr/libexec/apk-ostree/platform-boot";
 const READY: &str = "/run/apk-ostree-reboot-ready";
 
-pub fn begin() -> Result<Option<&'static Path>> {
-    if !crate::cli::offline() {
-        match std::fs::remove_file(READY) {
-            Ok(()) => (),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-            Err(e) => return Err(e.into()),
-        }
-    }
-    adapter()
+use crate::deployment::Identity;
+use serde::{Deserialize, Serialize};
+use std::fs;
+const JOURNAL: &str = "/var/lib/apk-ostree/system-update.json";
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+struct Ready {
+    deployment: Identity,
+    platform: Option<serde_json::Value>,
 }
 
-/// Called under the transaction lock, after the default boot entry is published.
-pub fn complete(helper: Option<&Path>, commit: &str, restart: bool) -> Result<()> {
-    if let Some(helper) = helper {
-        prepare(helper)?;
-    }
-    if restart {
-        return crate::transaction::reboot();
-    }
-    if !crate::cli::offline() {
-        std::fs::write(READY, commit)?;
+#[derive(Serialize, Deserialize)]
+struct Intent {
+    previous: Identity,
+    commit: String,
+    platform: bool,
+    // None until the adapter has successfully prepared the candidate.
+    prepared: Option<Ready>,
+}
+
+pub fn write_state(path: &Path, state: &impl Serialize) -> Result<()> {
+    let dir = path.parent().ok_or("missing state directory")?;
+    let tmp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(tmp.as_file(), state)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path)?;
+    fs::File::open(dir)?.sync_all()?;
+    Ok(())
+}
+pub fn remove_state(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => fs::File::open(path.parent().unwrap())?.sync_all()?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
     }
     Ok(())
+}
+fn state(helper: Option<&Path>) -> Result<Option<serde_json::Value>> {
+    let Some(h) = helper else { return Ok(None) };
+    let output = Command::new(h).arg("transaction-status").output()?;
+    if !output.status.success() {
+        return Err("platform adapter lacks transactional status".into());
+    }
+    Ok(Some(serde_json::from_slice(&output.stdout)?))
+}
+
+fn current() -> Result<Identity> {
+    let d = deployment::read_status()?
+        .deployments
+        .into_iter()
+        .find(|d| !d.staged)
+        .ok_or("no boot default")?;
+    if d.stateroot != crate::cli::stateroot() {
+        return Err("global boot default belongs to another stateroot".into());
+    }
+    Ok(d.identity())
+}
+
+fn pending() -> Result<Option<Intent>> {
+    match fs::read(JOURNAL) {
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn abort(intent: &Intent) -> Result<()> {
+    if intent.platform
+        && !Command::new(ADAPTER)
+            .args(["abort", &intent.commit])
+            .status()?
+            .success()
+    {
+        return Err("cannot disarm platform trial, retaining recovery journal".into());
+    }
+    remove_state(Path::new(JOURNAL))
+}
+
+// The libostree BLS swap is the commit point. A killed process may leave
+// either inventory on disk, including after a helper reports an I/O error.
+pub fn recover() -> Result<()> {
+    let Some(intent) = pending()? else {
+        return Ok(());
+    };
+    let now = current()?;
+    if now == intent.previous && (intent.prepared.is_none() || now.checksum != intent.commit) {
+        return abort(&intent);
+    }
+    if now.stateroot != intent.previous.stateroot
+        || now.checksum != intent.commit
+        || intent.prepared.is_none()
+    {
+        return Err("unexpected boot order during update recovery".into());
+    }
+    let mut ready = intent.prepared.as_ref().unwrap().clone();
+    if ready.deployment != now {
+        if ready.deployment != intent.previous {
+            return Err("deployment serial changed during recovery".into());
+        }
+        ready.deployment = now;
+    }
+    // /run is cleared on reboot. Never recreate readiness for an already booted OS.
+    let status = deployment::read_status()?;
+    if !status
+        .deployments
+        .iter()
+        .any(|d| d.booted && d.identity() == ready.deployment)
+    {
+        if ready.platform != state(adapter()?)? {
+            if ready.deployment != intent.previous {
+                let previous = status
+                    .deployments
+                    .iter()
+                    .find(|d| d.identity() == intent.previous)
+                    .ok_or("cannot recover previous deployment")?;
+                crate::boot::rollback(previous)?;
+            }
+            return abort(&intent);
+        }
+        write_state(Path::new(READY), &ready)?;
+    }
+    remove_state(Path::new(JOURNAL))
+}
+
+pub fn invalidate() -> Result<()> {
+    if !crate::cli::offline() {
+        if let Ok(bytes) = fs::read(READY) {
+            if let Ok(ready) = serde_json::from_slice::<Ready>(&bytes) {
+                if ready.platform.is_some()
+                    && !Command::new(ADAPTER)
+                        .args(["abort", &ready.deployment.checksum])
+                        .status()?
+                        .success()
+                {
+                    return Err("cannot disarm pending system trial".into());
+                }
+            }
+        }
+        remove_state(Path::new(READY))?;
+    }
+    Ok(())
+}
+
+pub fn apply(
+    previous: &deployment::Deployment,
+    commit: &str,
+    base: &str,
+    source: &str,
+    publish: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    invalidate()?;
+    let helper = adapter()?;
+    if current()? != previous.identity() {
+        return Err("boot default changed".into());
+    }
+    if helper.is_some() {
+        crate::transaction::Source::parse(source)?.verify(base)?;
+        state(helper)?;
+    }
+    crate::layer::store()?;
+    let mut intent = Intent {
+        previous: previous.identity(),
+        commit: commit.into(),
+        platform: helper.is_some(),
+        prepared: None,
+    };
+    let journal = Path::new(JOURNAL);
+    write_state(journal, &intent)?;
+    let result = (|| -> Result<()> {
+        if let Some(h) = helper {
+            events::phase("Preparing bootloader update");
+            if !Command::new(h)
+                .args(["prepare", base, commit])
+                .status()?
+                .success()
+            {
+                return Err("platform boot preparation failed".into());
+            }
+        }
+        intent.prepared = Some(Ready {
+            deployment: previous.identity(),
+            platform: state(helper)?,
+        });
+        write_state(journal, &intent)?;
+        publish()?;
+        let now = current()?;
+        if now.checksum != commit {
+            return Err("unexpected boot target".into());
+        }
+        let ready = intent.prepared.as_mut().unwrap();
+        ready.deployment = now;
+        if ready.platform != state(helper)? {
+            return Err("platform changed during publication".into());
+        }
+        write_state(Path::new(READY), ready)?;
+        remove_state(journal)
+    })();
+    if result.is_err() {
+        let now = current()?;
+        if now == intent.previous {
+            abort(&intent)?;
+        } else if now.checksum == intent.commit && now.stateroot == intent.previous.stateroot {
+            let previous = deployment::read_status()?
+                .deployments
+                .into_iter()
+                .find(|d| d.identity() == intent.previous)
+                .ok_or("cannot recover previous deployment")?;
+            crate::boot::rollback(&previous)?;
+            abort(&intent)?;
+        }
+    }
+    result
 }
 
 pub fn reboot_ready() -> Result<()> {
@@ -35,20 +224,15 @@ pub fn reboot_ready() -> Result<()> {
     if crate::cli::offline() {
         return Err("cannot reboot an offline sysroot".into());
     }
-    let expected = match std::fs::read_to_string(READY) {
-        Ok(commit) => commit,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err("no completed system update is ready to reboot".into())
-        }
-        Err(e) => return Err(e.into()),
-    };
-    let status = deployment::read_status()?;
-    if !status
-        .deployments
-        .iter()
-        .any(|d| d.default && d.stateroot == crate::cli::stateroot() && d.checksum == expected)
+    let ready: Ready = serde_json::from_slice(&fs::read(READY)?)?;
+    if ready
+        != (Ready {
+            deployment: current()?,
+            platform: state(adapter()?)?,
+        })
     {
-        return Err("the default deployment has changed since the system update".into());
+        remove_state(Path::new(READY))?;
+        return Err("deployment or platform changed since the system update".into());
     }
     crate::transaction::reboot()
 }
@@ -86,39 +270,12 @@ pub fn adapter() -> Result<Option<&'static Path>> {
 }
 
 pub fn finish() -> Result<()> {
+    let _guard = crate::transaction::lock()?;
+    crate::live::reconcile()?;
     if let Some(helper) = adapter()? {
         if !Command::new(helper).arg("finish").status()?.success() {
             return Err("platform boot finalization failed".into());
         }
-    }
-    Ok(())
-}
-
-pub fn prepare(helper: &Path) -> Result<()> {
-    let mut status = deployment::read_status()?;
-    status.load_details()?;
-    let target = status
-        .deployments
-        .iter()
-        .find(|d| d.default)
-        .ok_or("Missing default deployment")?;
-    if !target.base_signature_verified {
-        return Err(
-            "OS prepared. platform boot preparation requires a verified deployment signature"
-                .into(),
-        );
-    }
-    let base = target
-        .base_digest
-        .strip_prefix("sha256:")
-        .ok_or("Missing signed base")?;
-    events::phase("Preparing bootloader update");
-    if !Command::new(helper)
-        .args(["prepare", base, &target.checksum])
-        .status()?
-        .success()
-    {
-        return Err("OS prepared. Bootloader preparation failed; retry the system update".into());
     }
     Ok(())
 }

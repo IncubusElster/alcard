@@ -55,7 +55,20 @@ pub struct Deployment {
     pub base_signature_verified: bool,
 }
 
+#[derive(Clone, Deserialize, Serialize, Debug, PartialEq, Eq)]
+pub struct Identity {
+    pub stateroot: String,
+    pub checksum: String,
+    pub serial: u32,
+}
 impl Deployment {
+    pub fn identity(&self) -> Identity {
+        Identity {
+            stateroot: self.stateroot.clone(),
+            checksum: self.checksum.clone(),
+            serial: self.serial,
+        }
+    }
     fn verify_base(&self, base: &str) -> bool {
         let Some(source) = self
             .origin
@@ -89,6 +102,12 @@ impl Deployment {
 impl Status {
     pub fn json(&self) -> Result<serde_json::Value> {
         let mut value = serde_json::to_value(self)?;
+        if self.boot_mode == "ostree" {
+            value["live"] = crate::live::status();
+        }
+        if let Some(global) = self.deployments.iter().find(|d| !d.staged) {
+            value["boot_default"] = serde_json::to_value(global.identity())?;
+        }
         let target = if crate::cli::offline() {
             let Some(default) = self.deployments.iter().find(|d| d.default) else {
                 return Ok(value);
@@ -140,6 +159,12 @@ impl Status {
 
     pub fn print(&self, out: &mut impl Write) -> std::io::Result<()> {
         writeln!(out, "State: {}", self.state)?;
+        if self.boot_mode == "ostree" {
+            let live = crate::live::status();
+            if live["reset_required"] == true {
+                writeln!(out, "Live: {live}")?;
+            }
+        }
         if self.reboot_required {
             writeln!(out, "Reboot required: yes")?;
         }
@@ -284,7 +309,10 @@ pub fn read_status() -> Result<Status> {
     let inventory = inventory_at(crate::boot::sysroot())?;
     let mut status = from_inventory(root, inventory)?;
     if let Some(d) = status.deployments.iter().find(|d| d.default) {
-        status.available = crate::automation::available(d)?;
+        status.available = crate::automation::available(d).unwrap_or_else(|e| {
+            eprintln!("Ignoring invalid available.json: {e}");
+            None
+        });
     }
     status.prepared = crate::prepared::load()?;
     status.reboot_required |=
@@ -317,7 +345,7 @@ pub fn default_at(root: &Path) -> Result<Deployment> {
     inventory_at(root)?
         .deployments
         .into_iter()
-        .find(|d| !d.staged)
+        .find(|d| !d.staged && d.stateroot == crate::cli::stateroot())
         .ok_or_else(|| "missing default deployment".into())
 }
 
@@ -329,12 +357,15 @@ fn from_inventory(root: &Path, mut inventory: Inventory) -> Result<Status> {
     }
     // libostree orders deployments by BLS version. Staged trees have no
     // published BLS entry. Keep the old JSON field only as a display hint.
-    let mut published = inventory.deployments.iter_mut().filter(|d| !d.staged);
+    let mut published = inventory
+        .deployments
+        .iter_mut()
+        .filter(|d| !d.staged && d.stateroot == crate::cli::stateroot());
     let default = published.next().ok_or("missing default deployment")?;
     default.default = true;
     let os = default.stateroot.clone();
     let reserve = published.find(|d| d.stateroot == os).map(|d| d.index);
-    let factory = crate::boot::Platform::for_os(&os).factory(root)?;
+    let factory = crate::boot::Platform::at(root, &os)?.factory(root)?;
     for d in &mut inventory.deployments {
         let path = root
             .join("ostree/deploy")
