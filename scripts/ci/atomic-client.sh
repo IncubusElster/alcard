@@ -9,6 +9,7 @@ export CARGO_HOME=/alcard-cache/cargo-home CARGO_TARGET_DIR=/alcard-cache/cargo-
 cd /work
 target=$(rustc -vV | sed -n 's/^host: //p')
 cargo build --offline --locked --target "$target" --manifest-path rust/Cargo.toml --bin apk-ostree
+cargo test --offline --locked --target "$target" --manifest-path rust/Cargo.toml -p apk-ostree -- --test-threads=1
 cc -Os -o /tmp/boot rust/apps/apk-ostree/boot.c $(pkg-config --cflags --libs ostree-1)
 if /tmp/boot invalid; then exit 1; fi
 client=$CARGO_TARGET_DIR/$target/debug/apk-ostree

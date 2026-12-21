@@ -109,8 +109,9 @@ impl Target {
             || self.architecture != next.architecture
             || self.boot != next.boot
             || self.recovery != next.recovery
-            || (next.platform_boot_required == Some(true)
-                && self.platform_boot_required == Some(false))
+            || matches!((self.platform_boot_required, next.platform_boot_required),
+                (Some(a), Some(b)) if a != b)
+            || (next.platform_boot_abi.is_some() && next.platform_boot_required != Some(true))
             || next
                 .platform_boot_abi
                 .is_some_and(|v| !(2..=3).contains(&v))

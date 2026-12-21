@@ -202,14 +202,25 @@ pub fn apply(
     if current()? != previous.identity() {
         return Err("boot default changed".into());
     }
-    if let Some(h) = helper {
-        crate::transaction::Source::parse(source)?.verify(base)?;
-        if crate::target::from_commit(crate::backend::SYSTEM_REPO, base)?
-            .is_some_and(|t| t.platform_boot_abi == Some(3))
-            && Command::new(h).arg("abi-version").output()?.stdout != b"3\n"
-        {
-            return Err("signed target requires platform adapter ABI 3".into());
+    if Target::installed()?.is_some() {
+        let target = Target::parse(
+            crate::backend::repo(&["cat", base, "/usr/lib/apk-ostree/target.json"])?.as_bytes(),
+        )?;
+        if let Some(required) = target.platform_boot_abi {
+            let h = helper.ok_or("signed target requires platform adapter")?;
+            let abi = Command::new(h).arg("abi-version").output()?;
+            if !abi.status.success()
+                || !matches!(abi.stdout.as_slice(), b"2\n" | b"3\n")
+                || (required == 3 && abi.stdout != b"3\n")
+            {
+                return Err(
+                    format!("signed target requires platform adapter ABI {required}").into(),
+                );
+            }
         }
+    }
+    if helper.is_some() {
+        crate::transaction::Source::parse(source)?.verify(base)?;
         state(helper)?;
     }
     crate::layer::store()?;

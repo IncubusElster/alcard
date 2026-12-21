@@ -62,6 +62,8 @@ mount --bind client/sysroot/ostree/deploy/test/var client/var
 mkdir -p tree/usr/{lib/modules/1,lib/apk/db,etc/apk}
 install -Dm644 cosign.pub tree/usr/lib/apk-ostree/cosign.pub
 cp client/usr/lib/apk-ostree/target.json tree/usr/lib/apk-ostree/
+# A legacy signed descriptor permits the fixture to exercise both installed adapter policies.
+sed -i 's/"platform_boot_required":false,//' tree/usr/lib/apk-ostree/target.json
 install -Dm644 "$key" tree/usr/etc/apk-ostree/keys/vendor.pub
 echo "$arch" > tree/usr/etc/apk/arch
 echo kernel > tree/usr/lib/modules/1/vmlinuz
@@ -245,6 +247,22 @@ skopeo inspect --raw "oci:$work/layout:2" >manifest.json
 tail -n "+$((start+1))" registry.log >check.log
 python3 -c 'import json; assert all(x["digest"] not in open("check.log").read() for x in json.load(open("manifest.json"))["layers"])'
 # Resolve the previous release by version through the signed digest list.
+# Resume a verified publication under overlap. A new-only verifier can
+# authenticate the re-signed head while history still uses the former key.
+ALCARD_COSIGN_KEY=$work/cosign.key ALCARD_COSIGN_PUBLIC_KEY=$work/cosign.pub \
+    ALCARD_COSIGN_BRIDGE_KEY=$work/rotated/cosign.key ALCARD_COSIGN_BRIDGE_PUBLIC=$work/rotated/cosign.pub \
+    bash publisher/scripts/publish-release-oci.sh v5 "$version"
+python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["dev"]["phase"] == "verified"' \
+    "publisher/.alcard-local/releases/v5/$version/promotion.json"
+echo '{"schema":1,"epoch":3,"active":["next.pub"],"history":["cosign.pub"],"revoked":[]}' >"$trust/trust.json"
+run_client system-update --check | grep -q "$commit"
+run_client deploy 3.25.1-rc1 --check
+old_hash=$(sha256sum "$trust/cosign.pub" | cut -d' ' -f1)
+printf '{"schema":1,"epoch":4,"active":["next.pub"],"history":["cosign.pub"],"revoked":["%s"]}\n' "$old_hash" >"$trust/trust.json"
+if run_client deploy 3.25.1-rc1 --check >error.log 2>&1; then exit 1; fi
+grep -q 'Cosign verification failed' error.log
+rm "$trust/trust.json"
+echo 'Verified promotion resume, bridge signatures, history-only keys and revocation'
 run_client deploy 3.25.1-rc1 --download-only
 cp client/var/lib/apk-ostree/available.json before-check
 run_client deploy 3.25.1-rc1 --check

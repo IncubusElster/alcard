@@ -226,6 +226,8 @@ if [[ $mode == hello ]]; then
     exit 0
 fi
 stage 00-oci-publication-policy 60 python3 -B scripts/ci/test-oci-history.py
+stage 00b-publisher-lease 60 bash tools/fixtures/publisher-lease.sh
+stage 00c-factory-transport 60 bash tools/fixtures/factory-transport.sh
 stage 01-native-source-apk-runtime 1800 \
     docker run --rm --init --name "$CONTAINER" \
     -e "ALCAIRN_GIT_BASE=${ALCAIRN_GIT_BASE:-$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER}" \

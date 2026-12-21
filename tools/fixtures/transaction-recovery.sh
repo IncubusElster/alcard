@@ -125,3 +125,25 @@ sed -i 's/"board":"test"/"board":"different"/' tree/usr/lib/apk-ostree/target.js
 if client rebase "vendor:$branch" >err 2>&1; then exit 1; fi
 grep -q 'incompatible' err
 echo 'Verified emergency rollback, damaged journals, staged platform failure, retry and signed incompatible BSP'
+# A signed change of adapter policy must not silently disable a platform.
+sed -i 's/"board":"different"/"board":"test"/;s/"platform_boot_required":true/"platform_boot_required":false/' tree/usr/lib/apk-ostree/target.json
+commit_policy() {
+    "${repo[@]}" commit -b "$branch" -s policy --tree=dir=tree --add-metadata-string=version=3.25.1-rc5 --add-metadata-string=org.alcairn.target=test --sign-type=ed25519 --sign-from-file=secret
+}
+commit_policy
+if client rebase "vendor:$branch" --check >err 2>&1; then exit 1; fi
+grep -q incompatible err
+sed -i 's/"platform_boot_required":false/"platform_boot_required":true,"platform_boot_abi":3/' tree/usr/lib/apk-ostree/target.json
+commit_policy
+adapter=root/usr/libexec/apk-ostree/platform-boot
+sed -i 's/applicable) exit 0/applicable) exit 77/' "$adapter"
+if client rebase "vendor:$branch" >err 2>&1; then exit 1; fi
+grep -q 'requires platform adapter' err
+sed -i 's/applicable) exit 77/applicable) exit 0/;s/abi-version) echo 2/abi-version) echo 3/; /transaction-status)/i verify) echo "{\\"trial\\":false}" ;;' "$adapter"
+if client rebase "vendor:$branch" >err 2>&1; then exit 1; fi
+grep -q 'readback failed' err
+test ! -e root/run/test-trial
+sed -i 's/^verify).*/verify) echo "{}" ;;/' "$adapter"
+client rebase "vendor:$branch"
+test -s "$state/platform-trial.json"
+echo 'Verified policy mismatch, missing ABI 3 adapter, readback mismatch and signed ABI 3 publication'
