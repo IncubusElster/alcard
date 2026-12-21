@@ -85,7 +85,13 @@ pub fn pull(remote: &str, revision: &str, mode: &str) -> Result<()> {
     } else {
         b"bounded-pull-progress".as_slice()
     };
+    // The progress helper relies on libostree's automatic HTTP verification.
+    // For local media use the explicit checksum check even with older helpers.
     if enabled()
+        && {
+            let url = crate::backend::repo(&["remote", "show-url", remote])?;
+            url.starts_with("https://") || url.starts_with("http://")
+        }
         && CAPABILITIES
             .get_or_init(|| {
                 Command::new(helper)
@@ -130,6 +136,7 @@ pub fn pull(remote: &str, revision: &str, mode: &str) -> Result<()> {
     } else {
         let mut args = vec![
             "pull",
+            "--untrusted",
             "--network-retries=0",
             "--low-speed-limit-bytes=1",
             "--low-speed-time-seconds=20",

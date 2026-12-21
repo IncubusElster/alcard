@@ -917,6 +917,7 @@ pub fn run(command: &str, args: &[String]) -> Result<()> {
         if source.image.is_none() && !mode.cached && (mode.preview || mode.check) {
             repo(&[
                 "pull",
+                "--untrusted",
                 "--disable-static-deltas",
                 "--network-retries=0",
                 "--subpath=/usr/lib/apk-ostree/target.json",

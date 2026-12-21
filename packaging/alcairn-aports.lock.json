@@ -1,5 +1,5 @@
 {
-  "revision": "2d9d146cd2db32dd1923f41e65f68154f360cffa",
+  "revision": "5bac80ebb0ad174def0f1475f22c5478449713e3",
   "packages": {
     "alcairn-atomic-init": {
       "pkgver": "0.1.0",
@@ -75,7 +75,7 @@
     },
     "apk-ostree": {
       "pkgver": "0.1.0",
-      "pkgrel": "32",
+      "pkgrel": "33",
       "depends": "ostree apk-tools openrc dbus dbus-daemon-launch-helper patch mkinitfs cpio bubblewrap coreutils util-linux curl",
       "makedepends": "cargo pkgconf ostree-dev glib-dev build-base"
     }

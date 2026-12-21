@@ -80,6 +80,15 @@ for n in 1 2 3; do
         "${admin[@]}" deploy --os=test --origin-file="$dir/origin" --karg=quiet "$rev"
     fi
 done
+# Reject a valid object under the wrong digest before it can poison the
+# destination. A repaired source must work without changing the sysroot.
+old=$("${repo[@]}" rev-parse "$rev^")
+object() { printf 'root/mirror/objects/%s/%s.commit' "$(printf %.2s "$1")" "$(printf %s "$1" | cut -c3-)"; }
+obj=$(object "$rev")
+mv "$obj" intact
+cp "$(object "$old")" "$obj"
+if client upgrade --check >err 2>&1; then exit 1; fi
+mv intact "$obj"
 client upgrade --check | grep -F "$rev"
 for file in prepared system-update stage-intent; do
     echo '{' > "$state/$file.json"
