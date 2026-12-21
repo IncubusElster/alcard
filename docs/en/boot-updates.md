@@ -218,6 +218,8 @@ Standard v5 now declares `platform_boot_abi=3`. The adapter compares `verify BAS
 
 On an interrupted update inspect `apk-ostree status --json` and `doas alcard-bootctl status --json`. An emergency `doas apk-ostree rollback` keeps the journals. If the trial cannot be disarmed from the normal system, boot a compatible pinned FAT Recovery, check the board and ROOT/BOOT pairing, then use `doas alcard-bootctl cancel` and read back status. Older Recovery versions may refuse this command. Keep the original card and use a verified spare if the installed Recovery lacks support.
 
+A newer bootctl binary alone may lack the matching signed DT index in an older Recovery. Use the complete verified package and check that the hardware reports `tryboot_armed=false` and the FAT selector reports `trial=null` after cancellation.
+
 A dispatcher mismatch stops ordinary slot staging. Migrate the dispatcher, global firmware or Recovery separately on a spare. The offline tool accepts a regular, clean v5 factory disk image and a complete FAT partition image with matching selectors, UUID and pinned Recovery. The lab must verify the candidate boot files and kernel/module compatibility against the signed vendor release before authorizing the replacement. Use an independently pinned Ed25519 maintenance key. Keep the private key offline. The signed manifest binds the exact original disk and replacement partition. It cannot be reused for a different card image.
 
 ```sh

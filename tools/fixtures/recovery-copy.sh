@@ -18,7 +18,7 @@ openssl pkeyutl -sign -rawin -inkey key -in manifest -out sig
 apply_copy() { python3 "$tool" apply "$disk" fat pub manifest sig "$1"; }
 apply_copy new.img
 cmp -n 1048576 "$disk" new.img
-cmp -i 135266304 "$disk" new.img
+cmp "$disk" new.img 135266304 135266304
 test "$(mtype -i new.img@@1048576 ::generation)" = next
 if apply_copy new.img; then exit 1; fi
 cp sig bad

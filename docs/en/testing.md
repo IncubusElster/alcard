@@ -56,6 +56,8 @@ python3 tools/test-apk-ostree-kvm.py "$CLIENT" "$OCI_HELPER" "$VM_WORK"
 sh tools/fixtures/ostree-compose.sh "$CLIENT" "$OCI_HELPER" "$VM_WORK"
 ```
 
+The KVM test substitutes a different signed commit at the requested digest, checks rejection and retries with the original bytes.
+
 The KVM guest verifies the initramfs and kernel selected for each boot, including a quoted kernel argument. It exercises transfer progress, denied/concurrent requests, a signed local HTTPS registry, live apply of the default and an explicitly selected deployment, an independent offline sysroot, and writable state shared across rollback. The build fixture requires skopeo, umoci and yq-go. It needs network access for signed Alpine APKs and uses temporary directories for every output.
 
 The KVM fixture also needs the matching installed `/usr/libexec/apk-ostree/boot`. For focused testing run the [registry and BLS fixture](../../tools/fixtures/registry-bls.sh) as root inside a disposable Alpine aarch64 builder with mount namespaces, OverlayFS, the native OCI importer, skopeo, Cosign 3 and docker-registry. Supply the new client and boot helper. The test uses temporary keys, a local registry, synthetic kernels and a separate sysroot. It checks signature rejection, metadata traffic, cached installation and rollback. It does not boot a kernel or verify firmware.
@@ -65,6 +67,8 @@ bash tools/fixtures/registry-bls.sh "$CLIENT" "$BOOT_HELPER"
 ```
 
 Use `python3 tools/test-apk-ostree-kvm.py "$CLIENT" --grub "$VM_WORK"` in disposable x86_64 Alpine with KVM, grub-mkrescue, xorriso, mtools and OpenSSL. Seven boots exercise GRUB, kargs, rollback, reboot readiness after cancellation and kargs, D-Bus isolation, malformed state, live overlay cleanup and a signed APK whose mutable defaults survive upgrade, uninstall and rollback. The registry fixture injects interrupted updates on either side of the BLS switch. It limits the OCI cache to an 8 MiB tmpfs and checks that a failed download preserves the previous offline plan. It also accepts x86_64 APKs on x86_64. The separate Cardputer VM runs the packaged U-Boot up to kernel handoff. Its kernel probes emulate firmware state. Only hardware can qualify CM0 tryboot and power cuts. Run `python3 -B scripts/ci/test-oci-history.py` for the offline publication policy tests. The manual acceptance workflow runs them and the Alpine CLI checks in separate stages.
+
+The GRUB guest interrupts first-boot state initialization with a file size limit. It checks atomic directory publication, access and default ACLs, then verifies that a retry preserves a user change.
 
 Set `TEST_APK_DIR` to an absolute directory with one signed native APK each for musl and oniguruma. This optional test removes the input APK after installation, reapplies the local package from cache with the registry stopped and checks the previous layered checkout on rollback. Both modes also switch to a signed file-based OSTree remote without the registry key. The Cardputer case checks the pinned recovery link across a kernel argument edit and rollback with two deployment serials of the same commit.
 
@@ -123,6 +127,8 @@ Use a disposable Alpine 3.25 builder with root inside the container, the checkou
 ```sh
 python3 tools/test-key-rotation.py "$ATOMIC_IMAGE" "$IMAGE_OSTREE_REPO" "$NEW_WORK"
 ```
+
+The rotation fixture uses the enrollment script from the pinned key package.
 
 The probe builds three versions of the key package and checks signed APK indexes and payloads. It boots the old, overlap and new defaults, then the overlap reserve using the second U-Boot entry and the pinned factory deployment using the FAT kernel and initramfs. Each boot checks the installed trust and the available update path. Each cold pull verifies signed metadata through the parent chain and fetches the key list from the selected commit. QEMU reads the generated U-Boot entries directly. The physical menu and the keys on an existing factory card require a device check. Serial logs remain in the work directory.
 

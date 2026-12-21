@@ -40,7 +40,8 @@ for phase in old overlap new; do
     esac
     pkg="$keys/$phase/aports/alcard/alcard-keys"
     mkdir -p "$pkg"
-    sources=()
+    cp "$keys/source/alcairn/alcard-keys/alcard-enroll-rc" "$pkg/"
+    sources=(alcard-enroll-rc)
     for name in "${signers[@]}"; do
         sources+=("rotation-$name.rsa.pub")
         cp "$keys/trust/rotation-$name.rsa.pub" "$pkg/"

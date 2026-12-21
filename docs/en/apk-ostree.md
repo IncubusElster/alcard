@@ -85,7 +85,7 @@ apk-ostree upgrade --cache-only
 
 On standard v5 use `apk-ostree rebase alcard-rc:releases/v5/channels/dev/alcard-shell` to persist the native Ed25519 transport. Use `apk-ostree system-update --channel=dev` to select the configured registry. Substitute the board branch for Lite. A registry failure never triggers fallback. A deliberate `deploy VERSION` can select an older signed release. Rollback only needs the retained local checkout.
 
-For a local OSTree remote (`file://`), the client checks object digests during import as well as verifying signed commits. Replace damaged media and retry the transaction.
+For a local OSTree remote (`file://`), the client checks object digests during import as well as verifying signed commits. Replace damaged media and retry the transaction. For local transfers, progress events require a helper advertising `verified-pull-progress`. With an older helper the client uses `ostree pull --untrusted` and omits object counters.
 
 On a native OSTree channel with layered requests, `upgrade --check` refreshes the APK indexes and records available changes even if the signed base commit stays the same. `upgrade --preview` shows the package version changes, including dependencies. These operations write metadata and cache indexes. `--download-only` also fills the cache with package payloads. Composition and boot menu updates happen on apply. After a successful download, use `upgrade --cache-only` with the same repositories and requests to apply offline. During a daemon transaction, `status --json` reports its command, phase and transferred bytes when the transport supplies them.
 

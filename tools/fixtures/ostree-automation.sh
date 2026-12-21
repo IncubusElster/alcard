@@ -17,6 +17,35 @@ extra() {
         api Status | grep -q 'schema_version'
         api Query array:string:history,--json | grep -q boot_id
         if su -s /bin/sh nobody -c 'dbus-send --system --print-reply --dest=org.alcard.ApkOstree1 /org/alcard/ApkOstree1 org.alcard.ApkOstree1.Start array:string:rollback'; then exit 1; fi
+        # Substitute a different, correctly signed commit at the requested digest.
+        # Signature checks alone cannot establish the identity of a local object.
+        (
+            set -eu
+            src=/var/check-source
+            dst=/var/check-destination
+            mkdir /var/check-tree
+            ostree --repo="$src" init --mode=archive
+            ostree --repo="$dst" init --mode=bare
+            ostree --repo="$dst" remote add --no-gpg-verify --sign-verify=ed25519=file:/etc/apk-ostree/keys/trial.pub probe "file://$src"
+            signed() {
+                ostree --repo="$src" commit -b "$1" -s "$1" --tree=dir=/var/check-tree --sign-type=ed25519 --sign-from-file=/var/test-secret
+            }
+            object() {
+                printf '%s/objects/%.2s/%s.commit' "$src" "$1" "$(echo "$1" | cut -c3-)"
+            }
+            good=$(object "$(signed original)")
+            alt=$(object "$(signed other)")
+            for suffix in '' meta; do
+                mv "$good$suffix" "$good$suffix.saved"
+                cp "$alt$suffix" "$good$suffix"
+            done
+            helper=/usr/libexec/apk-ostree/container
+            if "$helper" pull-progress "$dst" probe original commit; then exit 1; fi
+            for suffix in '' meta; do mv "$good$suffix.saved" "$good$suffix"; done
+            "$helper" pull-progress "$dst" probe original commit
+            ostree --repo="$dst" fsck
+            echo VERIFIED_LOCAL_PROGRESS
+        )
         current=$(default_commit)
         mkfifo /var/probe.apk
         id=$(api Start array:string:install,/var/probe.apk | sed -n 's/.*string "\([^"]*\)"/\1/p')

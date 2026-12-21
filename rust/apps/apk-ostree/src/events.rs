@@ -85,26 +85,32 @@ pub fn pull(remote: &str, revision: &str, mode: &str) -> Result<()> {
     } else {
         b"bounded-pull-progress".as_slice()
     };
-    // The progress helper relies on libostree's automatic HTTP verification.
-    // For local media use the explicit checksum check even with older helpers.
-    if enabled()
-        && {
-            let url = crate::backend::repo(&["remote", "show-url", remote])?;
-            url.starts_with("https://") || url.starts_with("http://")
-        }
-        && CAPABILITIES
-            .get_or_init(|| {
-                Command::new(helper)
-                    .arg("alcard-capabilities")
-                    .output()
-                    .ok()
-                    .filter(|out| out.status.success())
-                    .map(|out| out.stdout)
-                    .unwrap_or_default()
+    let use_progress = if enabled() {
+        let capabilities = CAPABILITIES.get_or_init(|| {
+            Command::new(helper)
+                .arg("alcard-capabilities")
+                .output()
+                .ok()
+                .filter(|out| out.status.success())
+                .map(|out| out.stdout)
+                .unwrap_or_default()
+        });
+        let supports = |name: &[u8]| {
+            capabilities
+                .split(|b| b.is_ascii_whitespace())
+                .any(|v| v == name)
+        };
+        // Older helpers rely on libostree's automatic HTTP verification.
+        // Local imports must verify object digests even without progress.
+        supports(capability)
+            && (supports(b"verified-pull-progress") || {
+                let url = crate::backend::repo(&["remote", "show-url", remote])?;
+                url.starts_with("https://") || url.starts_with("http://")
             })
-            .split(|b| b.is_ascii_whitespace())
-            .any(|v| v == capability)
-    {
+    } else {
+        false
+    };
+    if use_progress {
         let mut child = Command::new(helper)
             .args([
                 "pull-progress",

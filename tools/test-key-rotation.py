@@ -31,7 +31,7 @@ def boot_sequence(image, work, manifest):
     hello["configure_uart"](work / "raspi3b.dtb")
     for index, (step, trust) in enumerate((("old", "old"), ("overlap", "overlap"), ("new", "new"),
                                           ("reserve", "overlap"), ("factory", "old"))):
-        hello["boot_step"](deep, work, step, True, reserve=(step == "reserve"))
+        hello["boot_step"](deep, work, step)
         booted = "overlap" if step == "reserve" else step
         marker = f"ALCARD_ROTATION_OK {index} {booted} {trust}"
         if marker not in (work / f"{step}.log").read_text(errors="replace").splitlines():

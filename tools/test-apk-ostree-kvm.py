@@ -22,7 +22,7 @@ def atomic_root(work, binary, transport):
     (tree / "usr/lib").mkdir(parents=True)
     (tree / "lib").symlink_to("usr/lib")
     run("apk", "--root", tree, "--initdb", "--keys-dir", "/etc/apk/keys",
-        "--repositories-file", "/etc/apk/repositories", "add", "alpine-base", "linux-virt",
+        "--repositories-file", "/etc/apk/repositories", "add", "alpine-base", "linux-virt", "acl",
         "busybox-extras", "ostree", "ostree-mkinitfs", "dbus", "dbus-openrc", "dbus-daemon-launch-helper",
         "util-linux", "libgcc", "coreutils", "mkinitfs", "patch", "cpio", "bubblewrap", "skopeo")
     shutil.copyfile("/etc/apk/repositories", tree / "etc/apk/repositories")
@@ -369,6 +369,26 @@ case "$n" in
         mark_ready() {
             printf '{"deployment":%s,"platform":null}' "$(apk-ostree status --jsonpath '$.boot_default')" > "$ready"
         }
+        # Seed an ext4 subtree under a file size limit and retry after SIGXFSZ.
+        # Use an isolated bind mount to keep the real deployment read-only.
+        seed=/var/fixture/var-seed/seed-probe
+        dest=/var/seed-probe
+        mkdir -p "$seed"
+        dd if=/dev/zero of="$seed/data" bs=4096 count=8
+        setfacl -m u:65534:r-- "$seed/data"
+        setfacl -m d:u:65534:r-x "$seed"
+        mount --bind /var/fixture /usr/lib/apk-ostree
+        if (ulimit -c 0; ulimit -f 1; exec apk-ostree sync-boot-repos); then exit 1; else code=$?; fi
+        test "$code" = 153
+        test ! -e "$dest"
+        apk-ostree sync-boot-repos
+        cmp "$seed/data" "$dest/data"
+        getfacl -cn "$dest/data" | grep -qx 'user:65534:r--'
+        getfacl -cn "$dest" | grep -qx 'default:user:65534:r-x'
+        setfacl -x u:65534 "$dest/data"
+        apk-ostree sync-boot-repos
+        if getfacl -cn "$dest/data" | grep -q '^user:65534:'; then exit 1; fi
+        umount /usr/lib/apk-ostree
         mark_ready
         apk-ostree cancel
         test ! -e "$ready"

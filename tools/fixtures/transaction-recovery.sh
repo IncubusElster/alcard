@@ -53,7 +53,9 @@ transaction-status)
         if test -f /run/armed; then kill -KILL "$PPID"; else touch /run/armed; fi
     fi
     echo '{}' ;;
-prepare) echo "$3" >/run/test-trial; if test -f /run/kill-before; then kill -KILL "$PPID"; fi; test ! -f /run/fail ;;
+prepare)
+    if test -f /run/kill-initial; then kill -KILL "$PPID"; exit 1; fi
+    echo "$3" >/run/test-trial; if test -f /run/kill-before; then kill -KILL "$PPID"; fi; test ! -f /run/fail ;;
 abort) rm -f /run/test-trial ;;
 *) exit 2 ;;
 esac
@@ -101,16 +103,39 @@ for file in prepared system-update stage-intent; do
     grep -qx '{' "$state/$file.json"
     rm "$state/$file.json"
 done
-for phase in before after; do
+# Stop the caller on either side of the real libostree boot order switch.
+boot=root/usr/libexec/apk-ostree/boot
+mv "$boot" "$boot.real"
+cat >"$boot" <<'BOOT'
+#!/bin/sh
+set -eu
+if test "$1" = deploy && test -f /run/kill-before-deploy; then kill -KILL "$PPID"; exit 1; fi
+"$0.real" "$@"
+if test "$1" = deploy && test -f /run/kill-after-deploy; then kill -KILL "$PPID"; fi
+BOOT
+chmod +x "$boot"
+default_sha() { client status --json | python3 -c 'import sys,json;print(json.load(sys.stdin)["boot_default"]["checksum"])'; }
+before=$(default_sha)
+for phase in initial before before-deploy after-deploy after; do
+    rm -f root/run/armed
     touch "root/run/kill-$phase"
     if client upgrade; then exit 1; else test "$?" = 137; fi
     rm "root/run/kill-$phase"
     test -s "$state/system-update.json"
+    test ! -e root/run/apk-ostree-reboot-ready
+    case "$phase" in
+        after*) test "$(default_sha)" = "$rev" ;;
+        *) test "$(default_sha)" = "$before" ;;
+    esac
     client cancel
     test ! -f root/run/test-trial
     test ! -f "$state/system-update.json"
-    if [[ $phase == after ]]; then client rollback; fi
+    test ! -e root/run/apk-ostree-reboot-ready
+    if [[ $phase == after* ]]; then client rollback; fi
+    test "$(default_sha)" = "$before"
+    echo "Verified recovery after SIGKILL ($phase)"
 done
+mv "$boot.real" "$boot"
 touch root/run/fail
 if client upgrade >err 2>&1; then exit 1; fi
 grep -q 'platform boot preparation failed' err
