@@ -117,18 +117,45 @@ impl Operation {
         })
     }
     pub fn terminal_command(&self, value: &str) -> io::Result<Option<Command>> {
+        self.authorized_command(value, admin_command, true)
+    }
+
+    /// Request authorization through the session's polkit agent.
+    pub fn graphical_command(&self, value: &str) -> io::Result<Option<Command>> {
+        self.authorized_command(
+            value,
+            |program| {
+                let mut cmd = Command::new("/usr/bin/pkexec");
+                cmd.args(["--disable-internal-agent", program]);
+                cmd
+            },
+            false,
+        )
+    }
+
+    fn authorized_command(
+        &self,
+        value: &str,
+        authorize: impl Fn(&str) -> Command,
+        interactive_terminal: bool,
+    ) -> io::Result<Option<Command>> {
         if matches!(self, Self::Reboot) {
             let mut command = Command::new("/usr/bin/apk-ostree");
             command.args(["system-update", "--reboot-ready"]);
             return Ok(Some(command));
         }
         if let Self::Boot(action) = self {
-            let mut command = admin_command(super::boot::CLIENT);
+            let mut command = authorize(super::boot::CLIENT);
             command.args(action.args());
             return Ok(Some(command));
         }
+        // Display adjustment belongs to login1's active session. Never
+        // offer pkexec or doas as a fallback for a denied session.
+        if matches!(self, Self::System("brightness")) {
+            return Ok(None);
+        }
         if let Self::System(key) = self {
-            let mut command = admin_command("/usr/sbin/alcard-setupd");
+            let mut command = authorize("/usr/sbin/alcard-setupd");
             command.args(["--setting", key, value]);
             return Ok(Some(command));
         }
@@ -161,10 +188,12 @@ impl Operation {
             _ => return Ok(None),
         };
         if network_admin(permissions) {
-            let mut command = admin_command(network::NMCLI);
-            command
-                .args(["--wait", "30", "--ask"])
-                .args(self.network_args(value)?);
+            let mut command = authorize(network::NMCLI);
+            command.args(["--wait", "30"]);
+            if interactive_terminal {
+                command.arg("--ask");
+            }
+            command.args(self.network_args(value)?);
             return Ok(Some(command));
         }
         Ok(None)
@@ -219,6 +248,7 @@ impl Operation {
                         .unwrap_or(alcard_l10n::Locale::En),
                 )?;
             }
+            Self::System("brightness") => super::adjustment::set_brightness(value)?,
             Self::System(_) | Self::Boot(_) | Self::Reboot => return Err(invalid()),
         }
         Ok(())

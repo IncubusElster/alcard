@@ -58,7 +58,7 @@ Changes use the current verified active local graphical session's elogind `Sessi
 
 Left/Right moves by approximately five percentage points of the raw range. The normal lower target is `ceil(max_brightness / 100)`, at least one raw step; Shell does not intentionally lower a positive normal level to zero. An externally set value already below that floor is not made lower by Decrease. These are the kernel's configured brightness units, not measured panel luminance, actual PWM duty or proof of hardware power savings.
 
-Both Settings interfaces use the privileged `brightnessctl` operation. The control stops dimming at 5% and groups consecutive presses into one request. The backend still accepts 0–100%. Setting brightness to zero does not lock the session. The lowest usable brightness needs verification on the panel.
+Both Settings interfaces read the backlight with `brightnessctl` and use elogind to set it in the caller’s active, unlocked local seat. The control stops dimming at 5% and groups consecutive presses into one request. If the session is unavailable or denies the request, Settings reports the error without trying `pkexec` or `doas`. The lowest usable brightness needs verification on the panel.
 
 ## Session audio stack
 

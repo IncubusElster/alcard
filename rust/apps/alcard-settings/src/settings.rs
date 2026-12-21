@@ -445,7 +445,7 @@ impl Browser {
         }
         Ok(())
     }
-    // Coalesce rapid key presses into one privileged backlight change.
+    // Coalesce rapid key presses into one login1 backlight change.
     pub fn flush_adjustments(&mut self, terminal: &mut DefaultTerminal) -> io::Result<bool> {
         if self.job.is_some() || self.steps.is_some() {
             return Ok(false);

@@ -149,7 +149,7 @@ The shared installed Bluetooth configuration disables automatic adapter power-on
 
 In **Display and power**, highlight a numeric setting and press Left/Right or Z/C. In graphical Settings you can also use the controller D-pad. The value appears on the right, for example `< 75% >` or `< 300 s >`. Each press changes brightness or a battery threshold by five percentage points, or a timer by five seconds. Enter keeps the list open.
 
-Brightness appears when `brightnessctl` can read the backlight. Dimming stops at 5%. Settings previews consecutive changes and requests authorization once after a 300 ms pause. The displayed charge is read-only.
+Brightness appears when `brightnessctl` can read the backlight. Dimming stops at 5%. After a 300 ms pause, Settings sends the final value to `login1.SetBrightness` for the active, unlocked local session. No administrator password is requested. The displayed charge is read-only.
 
 With Shell installed, set the lock and screen-off timers and keep the critical battery threshold below the warning threshold. Zero disables a timer. To disable automatic lock, first reduce screen-off to the lock time and press Left again to reach zero. Right from zero restores screen-off at the lock time if locking is enabled. Automatic suspend remains a separate switch. See [Power and audio](power-audio.md) for limits and defaults.
 

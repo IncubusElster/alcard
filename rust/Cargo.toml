@@ -21,10 +21,10 @@ license = "GPL-3.0-or-later"
 version = "0.1.0"
 
 [workspace.metadata.alcairn-libs]
-revision = "01a174ef1f9da542473c400b4d2f5cc2244235e6"
+revision = "49a156ba31e66f0ec28998d5bd1bd3f38f0ae90a"
 
 [workspace.metadata.alcard-settings]
-revision = "92bd82b1071f4a2767a2020d643ef7d1fa7ffac9"
+revision = "c49e899133f7ffa8e115d0b8e7c5b1db671f505c"
 
 [workspace.metadata.alcard-shell]
 revision = "db09c8dafa68848d1ce28a7c1839816e8a17866b"
