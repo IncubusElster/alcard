@@ -57,6 +57,7 @@ fn run(args: &[String]) -> Result<()> {
                 | ["status", "--json"]
                 | ["prepare-system", _, _]
                 | ["finish-system"]
+                | ["cancel-system", _]
                 | ["trial", "--reboot"]
         ),
         USAGE,
@@ -177,7 +178,17 @@ fn run(args: &[String]) -> Result<()> {
                     card.confirm()
                 }
             }
-            "cancel" => {
+            "cancel" | "cancel-system" => {
+                if action == "cancel-system" {
+                    if !automatic::marker().try_exists()? {
+                        return Ok(());
+                    }
+                    let marker = fs::read_to_string(automatic::marker())?;
+                    check(
+                        marker.split_whitespace().next() == Some(args[1]),
+                        "Different system trial pending",
+                    )?;
+                }
                 if card.trial_slot()?.is_none() && !automatic::marker().try_exists()? {
                     return Err("No managed trial to cancel".into());
                 }
@@ -190,6 +201,9 @@ fn run(args: &[String]) -> Result<()> {
             }
             _ => {
                 status["fat"] = card.inventory()?;
+                if automatic::marker().try_exists()? {
+                    status["system_trial"] = fs::read_to_string(automatic::marker())?.into();
+                }
                 status["fat"]["update_available"] = (status["fat"]["current"] == false
                     && version
                         .as_deref()

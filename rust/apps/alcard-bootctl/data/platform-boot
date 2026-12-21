@@ -3,6 +3,8 @@
 set -eu
 case "$1" in
     abi-version) echo 2 ;;
+    abort) exec /usr/bin/alcard-bootctl cancel-system "$2" ;;
+    transaction-status) exec /usr/bin/alcard-bootctl status --json ;;
     status) exec /usr/bin/alcard-bootctl status --json ;;
     applicable)
         [ -r /proc/device-tree/compatible ] &&
