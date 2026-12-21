@@ -357,7 +357,16 @@ case "$n" in
         if bus Start array:string:rollback,--stateroot=wrong; then exit 1; fi
         if apk-ostree automatic; then exit 1; fi
         rm /etc/apk-ostree/automatic.json
-        apk-ostree kargs --append=grub_test=1 ;;
+        ready=/run/apk-ostree-reboot-ready
+        mark_ready() {
+            printf '{"deployment":%s,"platform":null}' "$(apk-ostree status --jsonpath '$.boot_default')" > "$ready"
+        }
+        mark_ready
+        apk-ostree cancel
+        test ! -e "$ready"
+        mark_ready
+        apk-ostree kargs --append=grub_test=1
+        test ! -e "$ready" ;;
 
     1) grep -qw grub_test=1 /proc/cmdline; apk-ostree rollback ;;
     2)

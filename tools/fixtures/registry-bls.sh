@@ -217,6 +217,18 @@ run_client deploy 3.25.1-rc1 --check
 cmp before-check client/var/lib/apk-ostree/available.json
 if run_client db diff available >error.log 2>&1; then exit 1; fi
 grep -q -- '--preview' error.log
+# A real cache filesystem smaller than the recovery reserve must fail
+# before layer transfer. The previous download remains usable underneath.
+cache=client/var/cache/apk-ostree/oci
+mount -t tmpfs -o size=8m tmpfs "$cache"
+start=$(wc -l <registry.log)
+if run_client upgrade --download-only >error.log 2>&1; then exit 1; fi
+grep -q 'insufficient space for OCI transfer' error.log
+tail -n "+$((start+1))" registry.log >capacity.log
+python3 -c 'import json; assert all(x["digest"] not in open("capacity.log").read() for x in json.load(open("manifest.json"))["layers"])'
+umount "$cache"
+run_client deploy 3.25.1-rc1 --cache-only --check
+echo 'Verified OCI recovery reserve on an 8 MiB filesystem'
 # A failed adapter must leave the previous checkout selected.
 sed -i 's/"platform_boot_required":false/"platform_boot_required":true/' client/usr/lib/apk-ostree/target.json
 cat >client/usr/libexec/apk-ostree/platform-boot <<'MOCK'
@@ -235,6 +247,22 @@ if run_client system-update >error.log 2>&1; then exit 1; fi
 grep -q 'platform boot preparation failed' error.log
 test ! -e client/run/test-trial
 test ! -e client/var/lib/apk-ostree/system-update.json
+# Check the exact trial and checkout recorded at publication. The worker
+# has a private /run. Test online cancellation in the booted GRUB guest.
+sed -i 's/test-trial; exit 1/test-trial; exit 0/' client/usr/libexec/apk-ostree/platform-boot
+run_client system-update
+run_client status --json > after-prepare.json
+python3 - <<'READY'
+import json
+ready = json.load(open("client/run/apk-ostree-reboot-ready"))
+assert ready["deployment"] == json.load(open("after-prepare.json"))["boot_default"]
+assert ready["platform"] == {}
+assert ready["deployment"]["checksum"] == open("client/run/test-trial").read().strip()
+READY
+chroot client /usr/libexec/apk-ostree/platform-boot abort "$(cat client/run/test-trial)"
+test ! -e client/run/test-trial
+rm client/run/apk-ostree-reboot-ready
+run_client rollback
 # Simulate a process dying after intent sync and before the BLS swap.
 run_client status --json > before-interrupt.json
 python3 - "$commit" <<'PYTHON'
