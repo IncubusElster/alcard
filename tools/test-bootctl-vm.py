@@ -53,7 +53,7 @@ def check_uboot(work, disk, dtb, fat, slot):
             while time.monotonic() < deadline:
                 data = log.read_bytes()
                 if f"Alcard boot script: {path}boot.scr".encode() in data and (
-                    b"Trying recovery kernel" in data or b"Starting kernel" in data
+                    b"Starting kernel" in data
                 ):
                     return
                 if process.poll() is not None:
