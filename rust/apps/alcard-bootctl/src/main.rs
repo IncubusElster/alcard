@@ -44,6 +44,11 @@ fn property(name: &str) -> Option<Vec<u8>> {
     fs::read(Path::new("/proc/device-tree").join(name)).ok()
 }
 const USAGE: &str = "alcard-bootctl status [--json] | stage | trial [--reboot] | confirm | cancel | prepare-system BASE DEPLOYMENT | finish-system";
+fn recovery_cancel(action: &str, line: &str) -> bool {
+    action == "cancel"
+        && card::token(line, "alcard.boot") == Some("fat")
+        && card::token(line, "ostree") == Some("/ostree/alcard-factory")
+}
 fn run(args: &[String]) -> Result<()> {
     let args: Vec<_> = args.iter().map(String::as_str).collect();
     if matches!(&args[..], ["--help" | "-h"]) {
@@ -135,7 +140,7 @@ fn run(args: &[String]) -> Result<()> {
         .open("/run/alcard-bootctl.lock")?;
     lock.try_lock()
         .map_err(|_| "Another boot partition operation is running")?;
-    if action != "status" {
+    if action != "status" && !recovery_cancel(action, &cmdline) {
         check(
             version.is_some()
                 && matches!(
@@ -201,6 +206,7 @@ fn run(args: &[String]) -> Result<()> {
             }
             _ => {
                 status["fat"] = card.inventory()?;
+                status["tryboot_armed"] = system::flags().ok().map(|flags| flags & 1 != 0).into();
                 if automatic::marker().try_exists()? {
                     status["system_trial"] = fs::read_to_string(automatic::marker())?.into();
                 }

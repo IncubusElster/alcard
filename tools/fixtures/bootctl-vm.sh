@@ -9,7 +9,7 @@ case " $(cat /proc/cmdline) " in
         apk info --exists alcard-bootctl alcard-board-zero-v5
         adapter=/usr/libexec/apk-ostree/platform-boot
         "$adapter" applicable
-        test "$("$adapter" abi-version)" = 2
+        test "$("$adapter" abi-version)" = 3
         test "$("$adapter" transaction-status)" = "$(alcard-bootctl status --json)"
         alcard-bootctl status
         alcard-bootctl stage
@@ -30,9 +30,11 @@ MOCK
         mount --bind /run/test-mailbox "$mailbox"
         alcard-bootctl trial
         test "$(cat /run/test-flag)" = 1
+        "$adapter" transaction-status | grep -q '"tryboot_armed":true'
         # A transaction must never disarm the operator's manual trial.
         "$adapter" abort "$(printf '%064d' 0)"
         test "$(cat /run/test-flag)" = 1
+        "$adapter" transaction-status | grep -q '"tryboot_armed":true'
         alcard-bootctl cancel
         test "$(cat /run/test-flag)" = 0
         alcard-bootctl trial

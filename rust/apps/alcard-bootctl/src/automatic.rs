@@ -81,6 +81,12 @@ pub fn marker() -> PathBuf {
     PathBuf::from(MARKER)
 }
 
+pub fn bound(binding: &serde_json::Value, booted: &serde_json::Value, receipt: &str) -> bool {
+    binding["deployment"] == *booted
+        && binding["platform"]["system_trial"] == receipt
+        && binding["platform"]["tryboot_armed"] == true
+}
+
 pub fn finish(card: &Card<'_>) -> Result<()> {
     let receipt = fs::read_to_string(MARKER)?;
     let mut fields = receipt.split_whitespace();
@@ -109,6 +115,12 @@ pub fn finish(card: &Card<'_>) -> Result<()> {
     }
     let status: serde_json::Value =
         serde_json::from_str(&output("/usr/bin/apk-ostree", &["status", "--json"])?)?;
+    let binding: serde_json::Value =
+        serde_json::from_slice(&fs::read("/var/lib/apk-ostree/platform-trial.json")?)?;
+    check(
+        bound(&binding, &status["boot_default"], &receipt),
+        "Missing or mismatched platform trial binding",
+    )?;
     let booted = status["deployments"]
         .as_array()
         .and_then(|d| {

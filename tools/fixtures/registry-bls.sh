@@ -61,6 +61,7 @@ mkdir -p client/sysroot/ostree/deploy/test/var/{lib,cache}
 mount --bind client/sysroot/ostree/deploy/test/var client/var
 mkdir -p tree/usr/{lib/modules/1,lib/apk/db,etc/apk}
 install -Dm644 cosign.pub tree/usr/lib/apk-ostree/cosign.pub
+cp client/usr/lib/apk-ostree/target.json tree/usr/lib/apk-ostree/
 install -Dm644 "$key" tree/usr/etc/apk-ostree/keys/vendor.pub
 echo "$arch" > tree/usr/etc/apk/arch
 echo kernel > tree/usr/lib/modules/1/vmlinuz

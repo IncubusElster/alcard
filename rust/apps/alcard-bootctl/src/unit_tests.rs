@@ -267,3 +267,30 @@ fn rc7_trial_remains_legacy_until_a_separate_dt_trial() {
     booted.trial().unwrap();
     assert_eq!(booted.trial_slot().unwrap(), Some("b"));
 }
+
+#[test]
+fn cancel_from_recovery_only_on_the_factory_link() {
+    assert!(super::recovery_cancel(
+        "cancel",
+        "alcard.boot=fat ostree=/ostree/alcard-factory"
+    ));
+    assert!(!super::recovery_cancel(
+        "stage",
+        "alcard.boot=fat ostree=/ostree/alcard-factory"
+    ));
+    assert!(!super::recovery_cancel(
+        "cancel",
+        "alcard.boot=fat ostree=/ostree/other"
+    ));
+}
+
+#[test]
+fn trial_must_match_selected_serial_and_bundle() {
+    let d = serde_json::json!({"checksum":"c","serial":2,"stateroot":"alcard"});
+    let binding = serde_json::json!({"deployment":d,"platform":{"system_trial":"c b a boot\n","tryboot_armed":true}});
+    assert!(super::automatic::bound(&binding, &d, "c b a boot\n"));
+    let mut other = d.clone();
+    other["serial"] = 1.into();
+    assert!(!super::automatic::bound(&binding, &other, "c b a boot\n"));
+    assert!(!super::automatic::bound(&binding, &d, "c x a boot\n"));
+}
