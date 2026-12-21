@@ -139,3 +139,20 @@ pub fn finish(card: &Card<'_>) -> Result<()> {
     fs::remove_file(MARKER)?;
     Ok(())
 }
+
+pub fn validate_trial(s: &serde_json::Value, commit: &str, bundle: &str) -> Result<()> {
+    if let Some(receipt) = s["system_trial"].as_str() {
+        let fields = receipt.split_whitespace().collect::<Vec<_>>();
+        if fields.len() != 4
+            || fields[0] != commit
+            || fields[1] != bundle
+            || s["fat"]["trial"] != fields[2]
+            || s["tryboot_armed"] != true
+        {
+            return Err("platform trial does not match signed boot bundle or firmware flag".into());
+        }
+    } else if s["tryboot_armed"] != false || !s["fat"]["trial"].is_null() {
+        return Err("unverified platform trial state".into());
+    }
+    Ok(())
+}

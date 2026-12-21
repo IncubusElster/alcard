@@ -12,6 +12,7 @@ case "$1" in
             apk info --exists alcard-board-zero-v5 >/dev/null || exit 77
         ;;
     finish) exec /usr/bin/alcard-bootctl finish-system ;;
+    verify) exec /usr/bin/alcard-bootctl verify-system "$2" "$3" ;;
     prepare) shift; exec /usr/bin/alcard-bootctl prepare-system "$@" ;;
     *) exit 2 ;;
 esac

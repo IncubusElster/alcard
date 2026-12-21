@@ -307,3 +307,15 @@ fn reject_unknown_protocol_before_any_fat_write() {
     }
     assert!(Bundle::parse(fixture.tmp.path(), &manifest).is_err());
 }
+
+#[test]
+fn firmware_readback_and_trial_receipt_must_agree() {
+    use super::automatic::validate_trial;
+    let c = "c".repeat(64);
+    let b = "b".repeat(64);
+    let mut status = serde_json::json!({"tryboot_armed":true,"fat":{"trial":"a"},"system_trial":format!("{c} {b} a boot\n")});
+    assert!(validate_trial(&status, &c, &b).is_ok());
+    assert!(validate_trial(&status, &b, &c).is_err());
+    status["tryboot_armed"] = false.into();
+    assert!(validate_trial(&status, &c, &b).is_err());
+}

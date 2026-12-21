@@ -60,7 +60,7 @@ fn run(args: &[String]) -> Result<()> {
             &args[..],
             ["status" | "stage" | "trial" | "confirm" | "cancel"]
                 | ["status", "--json"]
-                | ["prepare-system", _, _]
+                | ["prepare-system" | "verify-system", _, _]
                 | ["finish-system"]
                 | ["cancel-system", _]
                 | ["trial", "--reboot"]
@@ -150,7 +150,7 @@ fn run(args: &[String]) -> Result<()> {
             "Boot normally through U-Boot before changing BOOT",
         )?;
     }
-    system::with_fat(action != "status", |fat| {
+    system::with_fat(!matches!(action, "status" | "verify-system"), |fat| {
         let card = Card {
             fat,
             bundle: &bundle,
@@ -221,6 +221,28 @@ fn run(args: &[String]) -> Result<()> {
             }
         }
     })?;
+    if action == "verify-system" {
+        check(
+            bundle::is_digest(args[1]) && bundle::is_digest(args[2]),
+            "Invalid system trial identity",
+        )?;
+        let manifest = output(
+            "ostree",
+            &[
+                "--repo=/sysroot/ostree/repo",
+                "cat",
+                args[1],
+                automatic::MANIFEST,
+            ],
+        )?;
+        let digest = manifest
+            .lines()
+            .nth(1)
+            .filter(|d| bundle::is_digest(d))
+            .ok_or("Missing signed bundle digest")?;
+        automatic::validate_trial(&status, args[2], digest)?;
+        return display(&status, true);
+    }
     if action == "status" {
         return display(&status, args.len() == 2);
     }
