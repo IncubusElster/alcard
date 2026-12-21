@@ -90,6 +90,19 @@ cosign_key=${ALCARD_COSIGN_PUBLIC_KEY:-$ROOT/.alcard-local/keys/cosign.pub}
 if [[ -f $cosign_key ]]; then
     openssl pkey -pubin -in "$cosign_key" -pubout -out "$tree/usr/lib/apk-ostree/cosign.pub"
     chmod 644 "$tree/usr/lib/apk-ostree/cosign.pub"
+    echo oci > "$tree/usr/lib/apk-ostree/default-transport"
+    if [[ -n ${ALCARD_COSIGN_POLICY_DIR:-} ]]; then
+        install -m644 "$ALCARD_COSIGN_POLICY_DIR"/trust.json "$tree/usr/lib/apk-ostree/"
+        for pub in "$ALCARD_COSIGN_POLICY_DIR"/*.pub; do
+            [[ -f $pub && ${pub##*/} != cosign.pub ]] || continue
+            openssl pkey -pubin -in "$pub" -pubout -out "$tree/usr/lib/apk-ostree/${pub##*/}"
+        done
+    fi
+elif [[ -n ${ALCARD_RELEASE_STAGE:-} || -n ${ALCARD_COSIGN_PUBLIC_KEY:-} ]]; then
+    echo "Missing required Cosign key" >&2
+    exit 1
+else
+    echo ostree > "$tree/usr/lib/apk-ostree/default-transport"
 fi
 channel=$(python3 - "$target" "$tree" "$active_version" <<'TARGET'
 import json, sys

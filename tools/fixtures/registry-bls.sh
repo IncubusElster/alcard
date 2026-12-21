@@ -228,6 +228,18 @@ fi
 start=$(wc -l <registry.log)
 run_client system-update --check | grep -q "$commit"
 run_client system-update --releases > releases.json
+# The next trust root can overlap the original one. A history-only
+# key must not authenticate the mutable channel head.
+mkdir rotated
+(cd rotated && cosign generate-key-pair)
+trust=client/usr/lib/apk-ostree
+cp rotated/cosign.pub "$trust/next.pub"
+echo '{"schema":1,"epoch":2,"active":["next.pub","cosign.pub"],"history":[],"revoked":[]}' >"$trust/trust.json"
+run_client system-update --check | grep -q "$commit"
+echo '{"schema":1,"epoch":3,"active":["next.pub"],"history":["cosign.pub"],"revoked":[]}' >"$trust/trust.json"
+if run_client system-update --check >error.log 2>&1; then exit 1; fi
+grep -q 'Cosign verification failed' error.log
+rm "$trust/trust.json"
 python3 -c 'import json; assert [x["version"] for x in json.load(open("releases.json"))] == ["3.25.1-rc2","3.25.1-rc1"]'
 skopeo inspect --raw "oci:$work/layout:2" >manifest.json
 tail -n "+$((start+1))" registry.log >check.log

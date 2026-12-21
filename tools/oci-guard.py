@@ -3,6 +3,7 @@
 """Validate a signed parent and immutable tags before each registry write."""
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -35,7 +36,14 @@ def guard(layout, repository, tag, version, expected, key, promotion=False):
                 or any(metadata[k] != labels[k] for k in
                        ("org.alcairn.target", "org.alcairn.architecture", "org.alcairn.branch"))):
             raise ValueError("historical tag changed")
-        verify(repository, old, key)
+        # Only immutable, digest-bound history may use retired keys.
+        try:
+            verify(repository, old, key)
+        except subprocess.CalledProcessError:
+            historical = os.environ.get("ALCARD_COSIGN_HISTORY_KEY")
+            if not historical:
+                raise
+            verify(repository, old, historical)
         if parent is None:
             parent = old
     for name in [f"{tag}-{version}"] + ([version] if tag in ("dev", "stable") else []):
