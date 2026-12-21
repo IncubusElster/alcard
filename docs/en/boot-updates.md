@@ -216,6 +216,19 @@ For a live trial of an additive package change, use `apply-live` and `apply-live
 
 Standard v5 now declares `platform_boot_abi=3`. The adapter compares `verify BASE DEPLOYMENT` with `transaction-status`, including the firmware tryboot flag, FAT slot, deployment and signed bundle digest. Boot confirmation checks the persisted binding in `/var/lib/apk-ostree/platform-trial.json` against the booted default and serial. Lite explicitly disables this adapter. Bundle protocol 2 is explicit. Older bundles without a protocol use version 1. Before enabling the ABI 3 requirement on an older fleet, deploy a compatible client and adapter together with unchanged firmware and finish existing trials. A legacy trial lacks the new binding. Do not manufacture one.
 
+### Moving a standard v5 from ABI 2 to ABI 3
+
+Check `/usr/libexec/apk-ostree/platform-boot abi-version` on the running system. An ABI 2 client cannot persist the deployment binding needed to confirm a new ABI 3 trial. On that system, finish or cancel any existing trial before starting the transition. Keep a bootable reserve and the pinned FAT Recovery.
+
+For a one-time transition on a standard v5, an operator can run matching signed `apk-ostree`, `apk-ostree-oci` and `alcard-bootctl` packages in a private mount namespace. Verify each APK with the enrolled key and compare its SHA-256 with the approved release before extracting it into a root-only directory under `/run`. Inside `unshare --mount --propagation private`, use bind mounts for `/usr/bin/apk-ostree`, `/usr/bin/alcard-bootctl`, the `boot`, `container` and `platform-boot` helpers in `/usr/libexec/apk-ostree`, and the whole `/usr/share/alcard/bootctl` directory at the corresponding installed paths. Keep the installed target descriptor and trust keys. Run the client directly as root in that namespace so an older running daemon cannot handle the request.
+
+1. Check adapter ABI 3, `apk-ostree status --json` and `alcard-bootctl status --json`. Stop on a pending trial, a foreign target or recovery diagnostics.
+2. Check the signed channel with `apk-ostree system-update --releases` and `apk-ostree system-update --check`. Verify the intended version, digest and base commit before downloading with `apk-ostree upgrade --download-only`.
+3. Run `apk-ostree upgrade --cache-only --lock-finalization`. Verify the prepared base, origin and version and that the old deployment is still the default. Run `apk-ostree finalize-deployment CHECKSUM` with the exact prepared commit, including any local layers. An older OpenRC shutdown hook must not finalize this transition.
+4. Check the new default, reserve and Recovery. If a trial was armed, verify its slot, bundle digest and deployment against the persistent binding. Run `apk-ostree system-update --reboot-ready` in the same namespace. After reboot check the OpenRC service `apk-ostree-finalize`, the booted default and the active slot. A completed trial leaves `trial=null` and `tryboot_armed=false`.
+
+### Interrupted trials and Recovery
+
 On an interrupted update inspect `apk-ostree status --json` and `doas alcard-bootctl status --json`. An emergency `doas apk-ostree rollback` keeps the journals. If the trial cannot be disarmed from the normal system, boot a compatible pinned FAT Recovery, check the board and ROOT/BOOT pairing, then use `doas alcard-bootctl cancel` and read back status. Older Recovery versions may refuse this command. Keep the original card and use a verified spare if the installed Recovery lacks support.
 
 A newer bootctl binary alone may lack the matching signed DT index in an older Recovery. Use the complete verified package and check that the hardware reports `tryboot_armed=false` and the FAT selector reports `trial=null` after cancellation.
