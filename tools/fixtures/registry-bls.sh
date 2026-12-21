@@ -263,6 +263,28 @@ python3 -c 'import json; assert all(x["digest"] not in open("capacity.log").read
 umount "$cache"
 run_client deploy 3.25.1-rc1 --cache-only --check
 echo 'Verified OCI recovery reserve on an 8 MiB filesystem'
+# Lose the transaction worker at both helper completion boundaries. The
+# previous receipt must still activate offline and a retry must reap scratch.
+for tool in /usr/bin/skopeo /usr/libexec/apk-ostree/container; do
+    mv "client$tool" "client$tool.real"
+    cat >"client$tool" <<'FAULT'
+#!/bin/sh
+set -eu
+"$0.real" "$@"
+case "$1 ${2-}" in
+    "copy "*|"container unencapsulate")
+        touch /run/fault
+        kill -KILL "$PPID" ;;
+esac
+FAULT
+    chmod +x "client$tool"
+    if run_client upgrade --download-only >error.log 2>&1; then exit 1; fi
+    test -e client/run/fault
+    rm client/run/fault
+    mv "client$tool.real" "client$tool"
+    run_client deploy 3.25.1-rc1 --cache-only --check
+done
+echo 'Verified interruption at Skopeo and OCI import boundaries'
 # A failed adapter must leave the previous checkout selected.
 sed -i 's/"platform_boot_required":false/"platform_boot_required":true/' client/usr/lib/apk-ostree/target.json
 cat >client/usr/libexec/apk-ostree/platform-boot <<'MOCK'
@@ -316,6 +338,7 @@ test "$("${admin[@]}" status --json | python3 -c 'import json,sys;print(json.loa
 sed -i 's/"platform_boot_required":true/"platform_boot_required":false/' client/usr/lib/apk-ostree/target.json
 echo 'Verified platform failure before BLS and preview isolation'
 run_client upgrade --download-only
+test -z "$(find "$cache" -maxdepth 2 -type d -name repo -print -quit)"
 if run_client upgrade --download-only --install not-a-real-package-xyz >error.log 2>&1;then exit 1;fi
 echo '{' > client/var/lib/apk-ostree/available.json
 run_client status --json >check.json 2>diagnostic
