@@ -182,6 +182,8 @@ for n in 1 2; do
         run_client upgrade --check && exit 1
         test "$?" = 77
         cp "$TEST_APK_DIR/APKINDEX.tar.gz" "packages/$arch/"
+        # A disabled repository left an unreadable index in the shared cache.
+        echo stale >client/var/cache/apk-ostree/apk/APKINDEX.deadbeef.tar.gz
         start=$(wc -l < registry.log)
         run_client upgrade --check
         run_client db diff available --json >available.json
@@ -194,6 +196,16 @@ for n in 1 2; do
         wait "$http" "$server" || true
         trap - EXIT
         run_client cleanup --repomd
+        cp client/etc/apk/repositories repo-before
+        echo '# changed' >>client/etc/apk/repositories
+        if run_client upgrade --cache-only >error.log 2>&1; then exit 1; fi
+        grep -q 'plan changed' error.log
+        cp repo-before client/etc/apk/repositories
+        file=$(find client/var/cache/apk-ostree/oci -name 'oniguruma*.apk' | head -1)
+        cp "$file" saved.apk
+        echo changed >>"$file"
+        if run_client upgrade --cache-only >error.log 2>&1; then exit 1; fi
+        cp saved.apk "$file"
         run_client upgrade --cache-only
         run_client db list default --json >applied.json
         python3 -c 'import json; assert json.load(open("applied.json"))["oniguruma"] == json.load(open("available.json"))["oniguruma"][1]'
@@ -206,6 +218,13 @@ sed -i 's/"name":"test"/"name":"another-board"/' client/usr/lib/apk-ostree/targe
 if run_client system-update --check >error.log 2>&1; then exit 1; fi
 grep -q 'does not match this target' error.log
 sed -i 's/"name":"another-board"/"name":"test"/' client/usr/lib/apk-ostree/target.json
+if [[ -n ${TEST_APK_DIR:-} ]]; then
+    echo http://127.0.0.1:1/broken >client/etc/apk/repositories
+    run_client upgrade --check | grep -q "$commit"
+    run_client status --json >partial.json
+    python3 -c 'import json; u=json.load(open("partial.json"))["available"]; assert u["layer_error"] and u["version"]=="3.25.1-rc2"'
+    : >client/etc/apk/repositories
+fi
 start=$(wc -l <registry.log)
 run_client system-update --check | grep -q "$commit"
 run_client system-update --releases > releases.json
@@ -370,6 +389,11 @@ PY
 echo "Verified registry, metadata-only check, offline apply, BLS rollback, U-Boot and native transport"
 # Cardputer identifies the pinned FAT target by checkout, even when the
 # checksum is reused with another serial after a kernel argument edit.
+# Give the second stateroot its actual hardware descriptor. Reusing
+# the test/BLS descriptor would intentionally disable Cardputer policy.
+sed -i 's/"stateroot":"test"/"stateroot":"alcard"/;s/"board":"test"/"board":"alcard-board-zero-v5"/;s/"boot":"bls"/"boot":"uboot"/;s/"recovery":"none"/"recovery":"fat-recovery"/' tree/usr/lib/apk-ostree/target.json
+commit=$(ostree --repo=repo commit -b "$branch" -s card --tree=dir=tree --add-metadata-string="version=$version" --add-metadata-string=org.alcairn.target=test --sign-type=ed25519 --sign-from-file=secret)
+"${local_repo[@]}" pull-local "$work/repo" "$commit"
 "${admin[@]}" os-init alcard
 printf '[origin]\nrefspec=vendor:%s\n' "$branch" >card.origin
 "${admin[@]}" deploy --os=alcard --origin-file="$work/card.origin" --retain \

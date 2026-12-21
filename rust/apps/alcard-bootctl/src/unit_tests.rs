@@ -294,3 +294,16 @@ fn trial_must_match_selected_serial_and_bundle() {
     assert!(!super::automatic::bound(&binding, &other, "c b a boot\n"));
     assert!(!super::automatic::bound(&binding, &d, "c x a boot\n"));
 }
+
+#[test]
+fn reject_unknown_protocol_before_any_fat_write() {
+    let fixture = Fixture::new();
+    let mut manifest = format!("board protocol=999\n{}", fixture.bundle.id);
+    for i in 0..4 {
+        manifest.push_str(&format!(
+            "\n{}",
+            bundle::digest(&fixture.bundle.source(i)).unwrap()
+        ));
+    }
+    assert!(Bundle::parse(fixture.tmp.path(), &manifest).is_err());
+}

@@ -46,6 +46,14 @@ impl Bundle {
     pub fn parse(root: &Path, manifest: &str) -> Result<Self> {
         let mut lines = manifest.lines();
         let version = lines.next().ok_or("Missing package versions")?.to_owned();
+        let protocols: Vec<_> = version
+            .split_whitespace()
+            .filter_map(|s| s.strip_prefix("protocol="))
+            .collect();
+        check(
+            matches!(protocols.as_slice(), [] | ["1"] | ["2"]),
+            "Unsupported boot bundle protocol",
+        )?;
         let id = lines.next().ok_or("Missing bundle identity")?.to_owned();
         let hashes: Vec<_> = lines.map(str::to_owned).collect();
         check(
